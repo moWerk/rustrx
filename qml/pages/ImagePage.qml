@@ -196,6 +196,14 @@ Page {
             property string failure
             function failed(text) { if (asked && !fullLoaded) failure = text }
 
+            // never an empty page: a spinner while the picture decodes, a
+            // line where its file is there but nothing can be drawn of it
+            // (a format Qt cannot read, one past PixelGate's limit, no
+            // picture in the file)
+            readonly property bool drawn: image.status === Image.Ready || gif.status === Image.Ready || deep.status === Image.Ready
+            readonly property bool decoding: image.status === Image.Loading || gif.status === Image.Loading
+            readonly property bool unshown: current && fullLoaded && !drawn && !decoding
+
             readonly property bool zoomed: flick.contentWidth > flick.width + 1
             readonly property bool pinching: pinchArea.pinch.active
 
@@ -297,7 +305,18 @@ Page {
                 topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0
                 opacity: slide.leaveArmed ? 1 - (1 - Tunables.imageLeaveFade) * Math.min(1, slide.drop / slide.leaveLine) : 1
 
-                onContentYChanged: if (dragging && slide.leaveArmed) slide.follow(-contentY)
+                // The room above is the swipe down's only: a whole picture at
+                // rest sits at the top. A Flickable keeps its view at the
+                // beginning when the margin grows, so the margin that came
+                // with the slide's size put the picture a screen below it, an
+                // empty page on every picture opened (jp26, 12-03); a zoom
+                // back to whole did the same
+                onContentYChanged: {
+                    if (dragging && slide.leaveArmed) slide.follow(-contentY)
+                    else if (contentY < 0 && !moving && !slide.leaveArmed && !slide.zoomed && !slide.pinching
+                             && !springBack.running && !page.leaving)
+                        contentY = 0
+                }
                 onDraggingChanged: {
                     if (dragging) {
                         springBack.stop()
@@ -424,7 +443,8 @@ Page {
                 BusyIndicator {
                     anchors.centerIn: parent
                     size: BusyIndicatorSize.Large
-                    running: slide.current && ((!slide.fullLoaded && !slide.failure.length) || page.exportingId === slide.eventId)
+                    running: slide.current && ((!slide.fullLoaded && !slide.failure.length) || page.exportingId === slide.eventId
+                                               || (slide.decoding && !slide.drawn))
                     visible: running
                 }
 
@@ -432,7 +452,10 @@ Page {
                     kind: "error"
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: Theme.paddingLarge
-                    text: slide.failure
+                    text: slide.failure.length ? slide.failure
+                          //: in the picture viewer, in place of a picture whose file is there but cannot be drawn
+                          //% "This picture cannot be shown"
+                          : slide.unshown ? qsTrId("rustrx-la-picture-unshown") : ""
                 }
             }
         }

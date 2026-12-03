@@ -928,6 +928,11 @@
         <extracomment>a picture&apos;s, video&apos;s or file&apos;s menu: a copy into Pictures, Videos, Music, Documents or Downloads</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-picture-unshown">
+        <source>This picture cannot be shown</source>
+        <extracomment>in the picture viewer, in place of a picture whose file is there but cannot be drawn</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-keys-exported">
         <source>Keys written to %1</source>
         <extracomment>%1 the file path</extracomment>

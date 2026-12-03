@@ -1546,7 +1546,7 @@ def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
     flick = s[s.index("SilicaFlickable {"):s.index("PushUpMenu {")]
     assert "topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0" in flick
     assert "transform" not in flick
-    assert "onContentYChanged: if (dragging && slide.leaveArmed) slide.follow(-contentY)" in flick
+    assert "if (dragging && slide.leaveArmed) slide.follow(-contentY)" in flick
     drag = flick[flick.index("onDraggingChanged:"):flick.index("onFlickStarted:")]
     assert "slide.leaveArmed = topMargin > 0" in drag
     assert "if (!slide.endDrop() || !page.leave()) springBack.start()" in drag
