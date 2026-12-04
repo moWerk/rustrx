@@ -31,6 +31,7 @@
 #include "Twemoji.h"
 #include "UnifiedPush.h"
 #include "Voip.h"
+#include "NativeCall.h"
 #include "CallRoute.h"
 #include "CallState.h"
 #include "CameraSizes.h"
@@ -308,6 +309,24 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
         }
     });
     connect(m_voip, &Voip::speakerChanged, m_callState, &CallState::setSpeaker);
+    // a native call (NativeCall.h) has Voip's face: the same earpiece, the
+    // same dark screen at the ear, the same CPU keepalive; its commands go
+    // to the account it runs on
+    m_rtc = new NativeCall(this);
+    connect(m_rtc, &NativeCall::command, this, [this](const QVariantMap &cmd) { commandTo(m_rtcKey, cmd); });
+    connect(m_rtc, &NativeCall::changed, this, &Rustrx::standInLeaveForPush);
+    connect(m_rtc, &NativeCall::audioNeeded, m_callRoute, &CallRoute::setActive);
+    connect(m_rtc, &NativeCall::speakerChanged, m_callRoute, &CallRoute::setSpeaker);
+    connect(m_rtc, &NativeCall::farAudioStarted, m_callRoute, [this] {
+        for (int ms : Keys::kCallRouteFollowMs)
+            QTimer::singleShot(ms, m_callRoute, &CallRoute::follow);
+    });
+    m_rtc->setKeepAlive(m_callState);
+    connect(m_rtc, &NativeCall::changed, m_callState, [this]() {
+        if (!m_handover.standIn() && !m_handover.pushWake())
+            m_callState->follow(m_rtc->state());
+    });
+    connect(m_rtc, &NativeCall::speakerChanged, m_callState, &CallState::setSpeaker);
     connect(m_callState, &CallState::blankedChanged, this, &Rustrx::callDarkChanged);
     connect(m_callState, &CallState::screenLockedChanged, this, &Rustrx::screenLockedChanged);
     m_callState->watchLock();
@@ -547,6 +566,25 @@ void Rustrx::declineAccountCall(const QString &account, const QString &roomId, c
         declineIn(account.toInt(), roomId, eventId);
 }
 
+void Rustrx::startNativeCall(const QString &roomId, const QString &peerName, bool answer)
+{
+    // one call at a time: a classic one running keeps the line
+    if (m_voip->state() != QLatin1String("idle")) {
+        qInfo() << "rtc: a classic call runs, native call not started";
+        return;
+    }
+    m_rtcKey = m_cur->key;
+    m_rtc->start(roomId, peerName, answer);
+}
+
+void Rustrx::directCall(const QString &roomId, const QString &invitee, const QString &name)
+{
+    if (m_voip->state() != QLatin1String("idle") || m_rtc->state() != QLatin1String("idle"))
+        return;
+    m_directCall = { { "room_id", roomId }, { "invitee", invitee }, { "name", name }, { "account", m_cur->key } };
+    commandTo(m_cur->key, { { "cmd", "rtc_pick" }, { "room_id", roomId } });
+}
+
 void Rustrx::declineIn(int key, const QString &roomId, const QString &eventId)
 {
     if (leaving("decline"))
@@ -731,6 +769,7 @@ bool Rustrx::activateWith(const QString &secret)
 void Rustrx::standInLeaveForPush()
 {
     if (!m_handover.standIn() || m_standInLeaving || m_voip->state() != QLatin1String("idle")
+            || m_rtc->state() != QLatin1String("idle")
             || !UnifiedPush::activeOnDisk(m_dataDir))
         return;
     m_standInLeaving = true;
@@ -2350,6 +2389,27 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         emit callRing(ev.value("room_id").toString(), ev.value("room_name").toString(),
                       ev.value("sender_name").toString(), ev.value("ring").toBool(),
                       ev.value("event_id").toString(), ev.value("expires_ms").toInt(), a->key);
+    } else if (type == QLatin1String("rtc_pick")) {
+        // the core's pick for "Direct call": the call it asked for, on the
+        // account it was asked on, unless a call began meanwhile
+        const QVariantMap d = m_directCall;
+        if (d.value("account").toInt() != a->key || d.value("room_id") != ev.value("room_id")
+                || m_voip->state() != QLatin1String("idle") || m_rtc->state() != QLatin1String("idle"))
+            return;
+        m_directCall.clear();
+        const QString roomId = d.value("room_id").toString(), name = d.value("name").toString();
+        qInfo().noquote() << "call: direct call" << (ev.value("native").toBool() ? "native" : "classic") << "by" << ev.value("why").toString();
+        if (a != m_cur)
+            return;
+        if (ev.value("native").toBool())
+            startNativeCall(roomId, name, ev.value("join").toBool());
+        else
+            placeCall(roomId, d.value("invitee").toString(), name, false);
+        emit directCallPlaced();
+    } else if (type == QLatin1String("rtc")) {
+        // the native call's state, from the account it runs on
+        if (a->key == m_rtcKey)
+            m_rtc->handleEvent(ev);
     } else if (type == QLatin1String("voip") || type == QLatin1String("turn_server") || type == QLatin1String("voip_sent")) {
         // the call belongs to the account it rings or runs on; another
         // account's call meanwhile is not taken (its caller hears nothing)

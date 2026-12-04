@@ -77,6 +77,9 @@ Links:
 %setup -q -n %{name}-%{version}
 
 %build
+# native calls: the stand-in libX11 that keeps WebRTC's audio device from
+# aborting on a system without X11 (src/x11-standin.c)
+%{__cc} %{optflags} -shared -fPIC -Wl,-soname,libX11.so.6 -o lib/librustrx-x11-standin.so src/x11-standin.c
 %qmake5 VERSION=%{version}
 %make_build
 # the sailfish-secrets plugin (loaded at run time; see secrets/secrets.pro)

@@ -3214,8 +3214,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-voip-call">
-        <source>Direct call (Matrix VoIP)</source>
-        <extracomment>a classic Matrix call with the one other person of a direct chat</extracomment>
+        <source>Direct call</source>
+        <extracomment>a call with the one other person of a direct chat, in whatever their app speaks</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-swipe-hint">

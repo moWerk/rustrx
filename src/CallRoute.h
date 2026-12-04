@@ -53,6 +53,12 @@ struct timeval;
 // Keys::kCallRouteTimeoutMs is given up and logged, and the connection is
 // dropped (the next step connects anew). The destructor gives a pending
 // restore Keys::kCallRouteQuitWaitMs, then stops that thread.
+// The PulseAudio client name of WebRTC's own audio device (libwebrtc's
+// audio_device_pulse_linux), which a native call plays and records through
+// (core rtc.rs); its streams carry no media.role. The xpolicy rule
+// (rpm/harbour-rustrx-xpolicy.conf) names it too.
+static constexpr const char *kWebRtcPulseClient = "WEBRTC VoiceEngine";
+
 class CallRoute : public QObject
 {
     Q_OBJECT
@@ -62,7 +68,9 @@ public:
 
     void setActive(bool on);
     void setSpeaker(bool on);
-    // mainline: a call stream that came after the switch joins the card's sink
+    // a call stream that came after the switch joins the call's sink
+    // (mainline: the card's new one; droid: a native call's, the low-latency
+    // output); also while the call runs, as PulseAudio reports a new stream
     void follow();
 
     // tests: no step queued or running
@@ -95,6 +103,7 @@ private:
 
     static void onKick(pa_mainloop_api *api, void *self);
     static void onState(pa_context *ctx, void *self);
+    static void onEvent(pa_context *ctx, int type, void *self);   // a pa_subscription_event_type_t
     static void onCard(pa_context *ctx, const pa_card_info *info, int eol, void *self);
     static void onSink(pa_context *ctx, const pa_sink_info *info, int eol, void *self);
     static void onSuccess(pa_context *ctx, int success, void *self);
@@ -126,8 +135,8 @@ private:
     bool m_ucm = false;
     CallRoutePlan::Card m_ucmCard;
     QList<uint32_t> m_cardIndexes;     // m_cards' PulseAudio indexes
-    uint32_t m_ucmCardIndex = uint32_t(-1);   // PA_INVALID_INDEX
-    uint32_t m_ucmSinkIndex = uint32_t(-1);   // PA_INVALID_INDEX
+    uint32_t m_cardIndex = uint32_t(-1);      // the call's card; PA_INVALID_INDEX
+    uint32_t m_ucmSinkIndex = uint32_t(-1);   // the call's sink; PA_INVALID_INDEX
     QList<uint32_t> m_ucmInputs;       // our call streams still to move
     QString m_targetProfile;           // the profile being set
 

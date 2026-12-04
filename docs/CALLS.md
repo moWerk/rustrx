@@ -8,6 +8,10 @@ ships a newer Gecko, see "Element Call in encrypted rooms (0.8.9)"). The
 first part is the classic calls; from "Element Call: plan and spike" on is
 the history of the second.
 
+A third kind: **native calls** (MatrixRTC in Rustrx itself, no WebView),
+see "Native calls" below the classic calls. "Direct call" places one
+where the other person's app speaks only MatrixRTC (Element X).
+
 ## Classic calls (0.6)
 
 **Signalling.** Matrix VoIP version 1: `m.call.invite`, `answer`,
@@ -290,6 +294,171 @@ relay-only filter; and that the outgoing RTP timestamps step by exactly
 one 20 ms frame while the microphone's thread is held up now and then,
 the capture clock's counting and gaps, and the CPU keepalive held and
 let go around every kind of call end.
+
+# Native calls (experimental, 0.9.0)
+
+MatrixRTC calls without the WebView, with the people Element X and
+Element Call call, in direct chats. There is no button and no setting of
+their own (the author's ask, 2026-12-04: no third call button):
+**"Direct call"** places whichever call the other person speaks ("Which
+call" below), and in a direct chat an Element Call ring's Answer and the
+room's "in a call" row join natively (`app.nativeIn`). A group room's
+call keeps Element Call's page ("Group call (Element Call)"). The classic
+calls stay as they are.
+
+**Which call.** "Direct call" asks the core (`rtc_pick`,
+docs/PROTOCOL.md), which looks, in this order, at: a MatrixRTC call
+running in the room (joined, ringing nobody); a call membership of the
+other person in the room's state, even an emptied one (they have been in
+a MatrixRTC call there); their devices' names, as their keys list them
+(Element X calls its devices "Element X iOS" and "Element X Android":
+native; known devices and none of them Element X: classic). With nothing
+known, as for another server's users, whose device names a server hides
+by default, the call is native: Element X shows a classic call only as
+"Unsupported call", while a client that speaks only classic calls was
+never asked before 0.9.0 either way. One rule, `pick` in rtc.rs, tested
+there.
+
+**Why.** Element X 26.12 (2026-12-02/03) ships native MatrixRTC calls next
+to the Element Call WebView, behind a developer toggle, and Element said
+on 2026-10-22 that native MatrixRTC replaces Element Call. A WebView call
+on the phone needs the Gecko 153 add-on for encryption (above), and an
+older phone spends seconds starting the web page before the call; a
+native call needs neither.
+
+**How.** All in the core, the UI only shows it:
+
+- Element's **matrix-rust-rtc** (v0.6.1, by its commit in Cargo.toml)
+  keeps who is in the call (MSC4143), the per-participant media keys
+  (sent as Olm-encrypted to-device messages, MSC4143/MSC4195), the dead
+  man's switch (MSC4140 delayed events) and the ring and decline
+  (MSC4075, MSC4310). Its crates do not depend on matrix-sdk except one,
+  `matrix-rtc-matrix-sdk`, the `MatrixBackend` over a `matrix_sdk::Client`
+  on the SDK's main branch. Two matrix-sdk versions cannot share a client,
+  so that crate is ported to 0.20 as `core/src/core/rtc_backend.rs`
+  (changes marked "Rustrx port"). 0.20 has the encrypted custom
+  to-device send (through `experimental-widgets`) and the MSC4140 requests
+  under their `msc4140` names; it cannot read **sticky events** (MSC4354,
+  no `Room::sticky_events`), so the backend refuses them and the call
+  joins in the **room-state format** (`org.matrix.msc3401.call.member`
+  room state, the SFU token from `/sfu/get`, `{user}:{device}` SFU
+  identities). That is Element X's default (element-call-android 0.1.2:
+  "Room state until the user changes it in Developer options") and the
+  only format Element Call on the web speaks. The newer format is a
+  matter of a later SDK and the two refusing methods.
+- **LiveKit's Rust client** (`livekit` 0.9.7, the versions in
+  matrix-rust-rtc's own Cargo.lock) with LiveKit's prebuilt libwebrtc,
+  linked statically: the SFU connection, the media and the frame
+  encryption (libwebrtc's FrameCryptor, AES-GCM, HKDF keys per
+  participant), exactly what Element X runs. The library grows from 58 to
+  84 MB, the RPM from 21.3 to 28.2 MB.
+- `rtc.rs`: `rtc_call` joins (in a direct chat as a one-to-one call that
+  rings the other member, unless it answers their ring or joins their
+  call; elsewhere a group call that rings nobody), follows the library's
+  status into "rtc" events (docs/PROTOCOL.md), publishes the microphone,
+  plays every remote voice. A call the library ended (declined,
+  unanswered, the other side left) is kept a few seconds until the
+  library's own leave is out: dropped at once, it closed the room under
+  the leave, which then went out in the wrong (sticky) format and the
+  membership stayed until the dead man's switch.
+- The sound is WebRTC's own: LiveKit's `PlatformAudio` makes libwebrtc
+  open PulseAudio itself (its Linux audio device), as a phone's WebRTC
+  does: the microphone feeds the call and remote voices play from WebRTC's
+  audio loop, echo cancelled there (AEC3 in software). An earlier own path
+  (`rtc_audio.rs`: libpulse streams, a mix, the APM between them) took the
+  voices off LiveKit's sink and queued them for PulseAudio; two clocks with
+  a queue between them were heard as half a second and more of delay on
+  the phone (2026-12-04), so it is now only the fallback when WebRTC's
+  device does not open. WebRTC's streams carry no `media.role`; they are
+  known by their PulseAudio client name, `WEBRTC VoiceEngine`, in the
+  xpolicy rule (aliencall, as the classic calls' role "phone") and in
+  CallRoute's choice of streams to move.
+- **The fast output.** The policy routes the aliencall group as VoIP,
+  and on the Jolla Phone VoIP's sink class is the media output
+  (`/etc/pulse/xpolicy.conf`: `sink_class_voip = $output_media_latency`,
+  `sink.deep_buffer`): 128 ms of the HAL's buffer and about as much
+  queued in front of it, a quarter of a second before the other person is
+  heard; App Support's calls pay the same. The droid card's low-latency
+  output (`sink.fast`, `droid.output.low_latency`) has 10 ms. CallRoute
+  moves a native call's streams there as PulseAudio reports them
+  (subscribed during the call, since WebRTC opens its playback only when
+  the far end's sound comes) and again after each port change; the
+  policy leaves a moved stream where it is, and the earpiece and the
+  loudspeaker reach it as before. Measured in a call, 2026-12-05: 10 ms
+  sink and 28 to 60 ms queued, against 128 and 138 ms. A classic call
+  stays on the policy's sink (its route is the author's, tested so).
+- **X11.** WebRTC's Linux audio device opens an X display as it starts
+  (typing detection), through LiveKit's lazy X11 stub, which aborts the
+  process when it cannot load `libX11.so.6`: Rustrx was gone at a call's
+  first sound (2026-12-04). SailfishOS has no X11. `src/x11-standin.c` is a
+  stand-in built by the spec with the SDK's compiler and installed next to
+  librustrx.so as `librustrx-x11-standin.so`, soname `libX11.so.6`; the core
+  loads it by its path before the device starts (`load_x11_standin`), so
+  glibc hands the stub this one ("no display": typing detection off). The
+  linker's `--wrap` and `--defsym` would be cleaner but zig's linker takes
+  neither. Shown in a Debian container with PulseAudio: the stub called the
+  stand-in's `XOpenDisplay` and the device opened.
+- The UI: `src/NativeCall.h` has Voip's properties and names (states
+  outgoing, connecting, connected, idle; end reasons in Voip's words where
+  VoipPage has a text), and Rustrx wires it as it wires Voip: CallRoute,
+  CallState (dark at the ear, proximity), the CPU keepalive, the
+  stand-in's stay. VoipPage shows either; `app.call` in harbour-rustrx.qml
+  is whichever call runs.
+
+**Licence.** matrix-rust-rtc is AGPL-3.0-only (or Element's commercial
+licence); `rtc_backend.rs` is a modified copy of it under the same terms.
+GPLv3 section 13 and AGPLv3 section 13 allow combining the two in one
+library; Rustrx's own code stays GPL-3.0-or-later, while the combined
+`librustrx.so` is conveyed under GPLv3 with AGPLv3's network clause for
+those parts (Rustrx's source is public, so its offer is met). LiveKit's
+crates are Apache-2.0, libwebrtc BSD-3-Clause. core/deny.toml lists
+AGPL-3.0-only. Whether that is acceptable is the author's call.
+
+**Building.** webrtc-sys compiles C++ against the Chromium libc++ shipped
+with LiveKit's libwebrtc: clang 21 or newer, set as the target's C++
+compiler (cargo-zigbuild would hand it zig's, whose libc++ clashes), and
+glib's headers for the target (an SDK target's, glib's directories only:
+the target's whole usr/include ahead of Chromium's libc++ breaks it).
+core/build-aarch64.sh does both (CLANGXX, SAILFISH_SYSROOT); the link
+stays zig's. The library then needs nothing but libc and libm, glibc
+symbols up to 2.35. A clean build fetches LiveKit's libwebrtc for
+linux-arm64 (about 65 MB static) from LiveKit's GitHub releases.
+
+**Interop, 2026-12-04** (a standalone prototype of the same stack on a
+Jolla Phone, SailfishOS 5.2.0.22, over SSH; a test homeserver with Synapse,
+MAS and LiveKit 1.13; an encrypted room and an encrypted direct chat;
+Element X 26.12 on an iPhone):
+
+| test | Element X native calls on | native calls off (Element Call WebView) |
+|---|---|---|
+| both in a call, audio both ways, frames decrypted | yes (membership to SFU 0.77 s) | yes |
+| voice instead of video (`m.call.intent` audio) | yes, Element X joined without camera | |
+| we ring, they answer | yes, about 3 s | |
+| we ring, they decline | yes, "declined" | |
+| we ring, nobody answers | Element X declines by itself after about 61 s (seen as "declined") | |
+| they ring, we answer / decline | yes / yes | yes / |
+| hang up on either side | yes | yes |
+
+Learned there: Element X sends a *ring* only in a direct chat (marked
+`is_direct`); in a group room it offers video only and sends a
+`notification`. Element Call's WebView sends 16-byte media keys
+(matrix-rust-rtc warns, decryption works).
+
+**In Rustrx, 2026-12-04/05** (the app on the same Jolla Phone, Element X
+26.12 on an iPhone; native calls in a direct chat): placed, answered,
+hung up on either side; earpiece, loudspeaker and back (CallRoute's
+log). With the media output the delay was heard as clearly more than
+the iPhone's; on the fast output as much better. Not tested in the app
+yet: a classic call picked by "Direct call".
+
+**Open.** Video; group calls natively (the core joins a group room's
+call as it is, but the page shows a call as a one-to-one one and it was
+tried with two people only, so the pulley's Group call keeps the
+WebView); answering a native call from the stand-in or a
+push-woken process without the app; the sticky format (a later SDK);
+Jolla's own call screen through a Telepathy connection manager (above,
+"The phone's own call screen") would suit native calls better than the
+WebView ever did, since the media is Rustrx's.
 
 # Element Call: plan and spike
 

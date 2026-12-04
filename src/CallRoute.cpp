@@ -181,7 +181,7 @@ void CallRoute::begin()
             connectPulse();
         return;
     case Op::Follow:
-        if (!m_routed || !m_ucm)
+        if (!m_routed)
             done();
         else if (ready)
             listUcmSink();
@@ -202,6 +202,9 @@ void CallRoute::connectPulse()
         return;
     }
     pa_context_set_state_callback(ctx, &CallRoute::onState, this);
+    pa_context_set_subscribe_callback(ctx, [](pa_context *c, pa_subscription_event_type_t type, uint32_t, void *self) {
+        CallRoute::onEvent(c, int(type), self);
+    }, this);
     // no autospawn: starting a sound server is not an app's business, and
     // it would wait here
     if (pa_context_connect(ctx, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) < 0 && m_ctx == ctx && m_step == Step::Connecting)
@@ -217,6 +220,10 @@ void CallRoute::onState(pa_context *ctx, void *self)
     if (state == PA_CONTEXT_READY) {
         if (r->m_step != Step::Connecting)
             return;
+        // new streams, for follow(): WebRTC opens its playback when the far
+        // end's sound comes, which may be long after the call connected
+        if (pa_operation *o = pa_context_subscribe(ctx, PA_SUBSCRIPTION_MASK_SINK_INPUT, nullptr, nullptr))
+            pa_operation_unref(o);
         switch (r->m_job.op) {
         case Op::Activate:
             r->listCards();
@@ -237,6 +244,25 @@ void CallRoute::onState(pa_context *ctx, void *self)
         else
             r->dropContext();
     }
+}
+
+// a stream came while the call is on our route: follow() it, once queued
+void CallRoute::onEvent(pa_context *ctx, int type, void *self)
+{
+    CallRoute *r = static_cast<CallRoute *>(self);
+    if (ctx != r->m_ctx || !r->m_routed
+            || (type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK) != PA_SUBSCRIPTION_EVENT_SINK_INPUT
+            || (type & PA_SUBSCRIPTION_EVENT_TYPE_MASK) != PA_SUBSCRIPTION_EVENT_NEW)
+        return;
+    for (const Job &j : r->m_queue)
+        if (j.op == Op::Follow)
+            return;
+    r->m_queue << Job{ Op::Follow, false };
+    {
+        QMutexLocker lock(&r->m_idleLock);
+        r->m_idle = false;
+    }
+    r->next();
 }
 
 void CallRoute::track(pa_operation *op)
@@ -288,8 +314,8 @@ void CallRoute::onCard(pa_context *, const pa_card_info *i, int eol, void *self)
         }
         r->m_ucm = true;
         r->m_ucmCard = r->m_cards.at(found);
-        r->m_ucmCardIndex = r->m_cardIndexes.at(found);
     }
+    r->m_cardIndex = r->m_cardIndexes.at(found);
     // a route that was never restored (PulseAudio gave up) keeps what was
     // there before it
     if (r->m_card.isEmpty()) {
@@ -378,7 +404,8 @@ void CallRoute::setPort(const QString &port, Step step)
 // mainline: the profile switch takes the old sink away and PulseAudio
 // moves the call to its fallback, the null sink, where the policy leaves
 // it (its route still names the loudspeaker); so our own call streams
-// follow the card to the sink of its new profile
+// follow the card to the sink of its new profile. droid: a native call's
+// streams go to the card's low-latency output (CallRoutePlan::kLowLatency)
 void CallRoute::listUcmSink()
 {
     m_step = Step::UcmSink;
@@ -392,7 +419,9 @@ void CallRoute::onUcmSink(pa_context *, const pa_sink_info *i, int eol, void *se
     if (r->m_step != Step::UcmSink)
         return;
     if (eol == 0 && i) {
-        if (i->card == r->m_ucmCardIndex && r->m_ucmSinkIndex == PA_INVALID_INDEX)
+        const char *fast = pa_proplist_gets(i->proplist, kLowLatency);
+        if (i->card == r->m_cardIndex && r->m_ucmSinkIndex == PA_INVALID_INDEX
+                && (r->m_ucm || (fast && qstrcmp(fast, "true") == 0)))
             r->m_ucmSinkIndex = i->index;
         return;
     }
@@ -401,7 +430,8 @@ void CallRoute::onUcmSink(pa_context *, const pa_sink_info *i, int eol, void *se
         r->m_op = nullptr;
     }
     if (eol < 0 || r->m_ucmSinkIndex == PA_INVALID_INDEX) {
-        qWarning() << "voip: the card has no sink for the call";
+        if (r->m_ucm)
+            qWarning() << "voip: the card has no sink for the call";
         r->done();
         return;
     }
@@ -418,8 +448,12 @@ void CallRoute::onUcmInput(pa_context *, const pa_sink_input_info *i, int eol, v
     if (eol == 0 && i) {
         const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
         const char *role = pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE);
-        if (pid && role && QByteArray(pid) == QByteArray::number(qint64(getpid()))
-                && QByteArray(role) == "phone" && i->sink != r->m_ucmSinkIndex)
+        const char *app = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME);
+        // a call's stream: role "phone" (classic calls, Voip.cpp), or WebRTC's
+        // own PulseAudio device of a native call (rtc.rs), which sets no role
+        const bool call = follows(r->m_ucm, role, app, kWebRtcPulseClient);
+        if (pid && call && QByteArray(pid) == QByteArray::number(qint64(getpid()))
+                && i->sink != r->m_ucmSinkIndex)
             r->m_ucmInputs << i->index;
         return;
     }
@@ -504,7 +538,9 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
             qInfo().noquote() << "voip: call heard on" << r->m_portName;
         else
             qWarning().noquote() << "voip: the port" << r->m_portName << "was refused";
-        r->done();
+        // a route change may have put a native call's streams back on the
+        // policy's sink
+        r->listUcmSink();
         break;
     case Step::UcmMove:
         if (!success)
@@ -561,6 +597,7 @@ void CallRoute::dropContext()
     pa_context *ctx = m_ctx;
     m_ctx = nullptr;
     pa_context_set_state_callback(ctx, nullptr, nullptr);
+    pa_context_set_subscribe_callback(ctx, nullptr, nullptr);
     pa_context_disconnect(ctx);
     pa_context_unref(ctx);
 }
