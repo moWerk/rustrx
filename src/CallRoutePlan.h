@@ -108,6 +108,28 @@ inline QString restorePort(const QString &saved)
     return saved.isEmpty() || saved == QLatin1String(kParking) ? QLatin1String(kSpeaker) : saved;
 }
 
+// droid: the card's low-latency output (sink.fast), by this sink property.
+// The policy routes the aliencall group as VoIP, and VoIP's sink class is
+// the media output there (xpolicy.conf: sink_class_voip =
+// $output_media_latency, sink.deep_buffer): 128 ms of the HAL's buffer,
+// plus as much again queued in front of it, against 10 ms and 15 ms on
+// sink.fast (Jolla Phone, 2026-12-05). A stream moved there stays: the
+// policy does not move it back.
+static const char kLowLatency[] = "droid.output.low_latency";
+
+// whether one of our streams goes to the call's sink: on mainline every
+// call stream follows the card to its new profile's sink; on droid a
+// native call's (WebRTC's own audio device, client name `webRtc`, no role)
+// goes to the low-latency output, and a classic call's stays where the
+// policy puts it
+inline bool follows(bool ucm, const char *role, const char *app, const char *webRtc)
+{
+    const bool native = app && qstrcmp(app, webRtc) == 0;
+    if (!ucm)
+        return native;
+    return native || (role && qstrcmp(role, "phone") == 0);
+}
+
 }
 
 #endif

@@ -1347,6 +1347,7 @@ impl Core {
         // the teardown below only stops it, and the room would show this
         // device in the call until its membership expired
         self.call_end().await;
+        self.rtc_hangup().await;
         // out of the state first: nothing below may hold the lock, or every
         // other command waits for the server (or its timeout) too
         let (teardown, generation) = {

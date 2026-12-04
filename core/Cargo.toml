@@ -46,6 +46,29 @@ zeroize = "1"
 sha2 = "0.10"
 # openat for the export into Downloads (in the tree through tokio and others)
 libc = "0.2"
+# Native calls (MatrixRTC without the WebView, docs/CALLS.md "Native calls"):
+# Element's matrix-rust-rtc, v0.6.1 by its commit (not on crates.io), without
+# its matrix-sdk crate, whose place takes rtc_backend.rs on this SDK.
+# AGPL-3.0-only; see docs/CALLS.md for what that means for the library.
+matrix-rtc-core = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84" }
+matrix-rtc-call = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84" }
+matrix-rtc-transport = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84" }
+matrix-rtc-call-sdk = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", features = ["livekit"] }
+matrix-rtc-livekit = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84" }
+# the SFU client and WebRTC itself (LiveKit's prebuilt libwebrtc, linked
+# statically; its C++ needs clang >= 21, core/build-aarch64.sh)
+livekit = { version = "0.9.7", features = ["rustls-tls-native-roots", "rustls-tls-webpki-roots"] }
+# the interfaces the backend implements (in the tree through matrix-rtc-core)
+async-trait = "0.1"
+log = "0.4"
+# the MSC4143 transports request (the SDK 0.20 client does not hand out its
+# own); already in the tree through matrix-rtc-livekit
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots"] }
+# the process's TLS provider, chosen for LiveKit's connections (rtc.rs); in
+# the tree through matrix-sdk and LiveKit
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+# PulseAudio for the call's sound, opened at run time (rtc_audio.rs)
+libloading = "0.8"
 
 # one codegen unit at -O3 (audit CB10, the C2): the library 85 to 58 MB,
 # 11 MB less resident, the session restored 78 ms sooner at a cold start;

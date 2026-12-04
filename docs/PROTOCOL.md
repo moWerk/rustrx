@@ -226,6 +226,14 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `call_end` | | `call_ended` |
 | `call_decline` | `room_id`, `event_id` (the ring) | |
 
+### Native calls (MatrixRTC without the WebView; docs/CALLS.md "Native calls")
+| cmd | fields | answered by |
+|---|---|---|
+| `rtc_call` | `room_id`, `answer?` (a ring being answered, or a running call joined: rings nobody), `video?` (voice only so far: logged, not used) | `rtc` events until one with state `ended`; a native call running elsewhere is ended first |
+| `rtc_pick` | `room_id` (a direct chat) | `rtc_pick`: which call "Direct call" places there |
+| `rtc_hangup` | | `rtc` with state `ended` |
+| `rtc_mute` | `on` (the microphone off; false: on again) | `rtc` with the new `muted` |
+
 ### 1:1 calls (legacy m.call.*; the call itself runs in the UI)
 | cmd | fields | answered by |
 |---|---|---|
@@ -335,6 +343,8 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `call_message` | `data` (for the page) |
 | `call_ended` | `room_id` |
 | `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring, the room's "Ring me in this room" is on and the account's Calls rule too; else the quiet line of a group call), `event_id`, `expires_ms` |
+| `rtc` | the native call: `room_id`, `state` (`calling`: it rings the other member of a direct chat; `connecting`, `connected`, `ended`), `peer` (the other member of a direct chat, else empty), `peer_name` (theirs, or the room's name), `direct` (a direct chat: a one-to-one call that can ring), `muted`, `since_ms` (with `connected`: when both were in, epoch ms), `reason` (with `ended`: `declined`, `unanswered`, `others_left`, `left`, `hangup`, `failed`, `stopped` (did not end within 10 s of a hang up), or another name matrix-rust-rtc gives) |
+| `rtc_pick` | `room_id`, `native` (a native call; false: a classic one), `join` (a MatrixRTC call runs there: joined, ringing nobody), `why` (`running`, `member`: the other member has been in a MatrixRTC call there, `element_x`: one of their devices is Element X, `other`: their devices are known and none is, `unknown`: nothing known, so native) |
 | `calls_allowed` | `room_id` |
 | `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `ring` (an invite in a room whose "Ring me in this room" is on; false makes it quiet, and false on every other type) |
 | `voip_sent` | `room_id`, `type`, `call_id` (from the content, "" without), `event_id` |

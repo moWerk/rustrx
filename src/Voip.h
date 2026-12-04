@@ -91,6 +91,8 @@ class Voip : public QObject
     // VideoOutput sources: the far end's video and our own camera
     Q_PROPERTY(QObject *remoteVideo READ remoteVideo CONSTANT)
     Q_PROPERTY(QObject *localVideo READ localVideo CONSTANT)
+    // a classic call; NativeCall says true (VoipPage shows either)
+    Q_PROPERTY(bool native READ native CONSTANT)
 
 public:
     explicit Voip(QObject *parent = nullptr);
@@ -120,6 +122,7 @@ public:
     VideoFrames *localFrames() const { return m_localFrames; }
     // the last call ended as "answered_elsewhere" because another device of
     // ours declined it (a reject or hangup), not answered it: a missed call
+    bool native() const { return false; }
     Q_INVOKABLE bool declinedElsewhere() const { return m_declinedElsewhere; }
 
     void setOwnUserId(const QString &id) { m_ownUserId = id; }

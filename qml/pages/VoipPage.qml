@@ -24,12 +24,16 @@ import "../components"
 // A classic one-to-one call (rustrx.voip): who, how far it got, and the
 // buttons for it. It follows the call's state and goes when the call ends.
 // Or an Element Call ring (`ring`): only its ringing, Answer and Decline,
-// as the classic call's; Answer opens the room and its call.
+// as the classic call's; Answer opens the room and its call. Or a native
+// call (rustrx.rtc, NativeCall.h), which has the classic call's face; Answer
+// on a ring starts one where Element Call runs natively (app.nativeIn).
 Page {
     id: page
     objectName: "voipPage"
 
-    readonly property var call: rustrx.voip
+    // the classic call, or a native one (NativeCall.h, the same face),
+    // given by app.showVoip
+    property var call: rustrx.voip
     // an Element Call ring: { account, roomId, eventId, name }; null for the classic call
     property var ring: null
     // in the call window over the lock screen (CallWindow.qml): it closes
@@ -143,6 +147,13 @@ Page {
             var r = page.ring
             if (page.inCallWindow) page.closeRequested()
             else pageStack.pop(undefined, PageStackAction.Immediate)
+            // answered natively in a direct chat, without the WebView
+            // (app.nativeIn)
+            if (app.nativeIn(r.roomId) && r.account === rustrx.accountKey) {
+                service.stopRinging(r.roomId, false)
+                app.startNativeCall(r.roomId, r.name, true)
+                return
+            }
             rustrx.answerRing(r.account, r.roomId)
         }
         onDeclined: page.ring ? rustrx.declineRing(page.ring.account, page.ring.roomId, page.ring.eventId) : page.call.reject()
@@ -268,7 +279,8 @@ Page {
             id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
             // four buttons in a video call: as wide apart as the width allows
-            readonly property int count: switchButton.visible ? 4 : 3
+            // (two in a native call, voice only so far)
+            readonly property int count: (switchButton.visible ? 1 : 0) + (videoButton.visible ? 1 : 0) + 2
             spacing: Math.min(Theme.paddingLarge * 3,
                               (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
@@ -293,8 +305,10 @@ Page {
             // mark, or the camera page's video mode). Every direct call
             // starts as one call; video joins once it is answered (a
             // renegotiation), and the switch waits while ours is out.
+            // (not in a native call: voice only so far, NativeCall.h)
             IconButton {
-                visible: !page.ring
+                id: videoButton
+                visible: !page.ring && !page.call.native
                 enabled: !page.call.negotiating && (page.call.video || page.callState === "connected")
                 width: Theme.itemSizeLarge
                 height: width

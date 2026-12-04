@@ -64,6 +64,7 @@ HEADERS += src/Rustrx.h \
     src/CallState.h \
     src/OtherPlayers.h \
     src/Voip.h \
+    src/NativeCall.h \
     src/VideoFrames.h \
     src/AecFrames.h \
     src/CallKeepAlive.h \
@@ -102,7 +103,7 @@ RESOURCES += src/outdated.qrc
 # the prebuilt core: lib/librustrx.so at build time, next to the data at run time
 LIBS += -L$$PWD/lib -lrustrx
 QMAKE_LFLAGS += -Wl,-rpath,/usr/share/$${TARGET}/lib
-corelib.files = lib/librustrx.so
+corelib.files = lib/librustrx.so lib/librustrx-x11-standin.so
 corelib.path = /usr/share/$${TARGET}/lib
 INSTALLS += corelib
 

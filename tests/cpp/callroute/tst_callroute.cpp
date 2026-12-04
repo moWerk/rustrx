@@ -120,6 +120,20 @@ private slots:
         QCOMPARE(restorePort("output-earpiece"), QStringLiteral("output-earpiece"));
     }
 
+    // Planted-bug: a classic call moved off the policy's sink on droid (its
+    // route, tested by the author, changes). Planted-bug: a native call's
+    // stream left on the media output (128 ms more on the Jolla Phone).
+    void whichStreamsFollowTheCall()
+    {
+        const char *webRtc = "WEBRTC VoiceEngine";
+        QVERIFY(follows(false, nullptr, "WEBRTC VoiceEngine", webRtc));
+        QVERIFY(!follows(false, "phone", "harbour-rustrx", webRtc));
+        QVERIFY(follows(true, "phone", "harbour-rustrx", webRtc));
+        QVERIFY(follows(true, nullptr, "WEBRTC VoiceEngine", webRtc));
+        QVERIFY(!follows(true, "music", "harbour-rustrx", webRtc));
+        QVERIFY(!follows(false, nullptr, nullptr, webRtc));
+    }
+
     // Planted-bug: no time limit (the route stays busy for good and a
     // speaker toggle never comes). Planted-bug: setActive waits for the
     // route (the GUI freezes for the time limit).
