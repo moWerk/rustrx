@@ -71,6 +71,9 @@ static const QList<Entry> &entries()
         { "appLock", false },
         // with it: locked again after Tunables.appLockGraceMs out of front
         { "appLockIdle", false },
+        // a USB headset's microphone in calls or the phone's, asked once
+        // per device (CallRoute::setMic): { "usb:31b2:0113": false }
+        { "callMics", QStringLiteral("{}") },
     };
     return list;
 }

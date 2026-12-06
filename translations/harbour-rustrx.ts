@@ -3854,6 +3854,54 @@
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-route-bluetooth">
+        <source>Bluetooth device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-route-car">
+        <source>Car</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-route-headset">
+        <source>Headset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-voip-mic-first">
+        <source>First call with %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-mic-first">
+        <source>Which microphone should calls use with it? Until you choose, the phone&apos;s microphone is on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-voip-route-sound">
+        <source>Sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-route-phone">
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-route-speaker">
+        <source>Loudspeaker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-voip-route-mic">
+        <source>Microphone with %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-route-remembered">
+        <source>Remembered for this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-voip-mic-headset">
+        <source>Headset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-voip-mic-phone">
+        <source>Phone</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-thread-not-loaded">
         <source>This thread could not be loaded</source>
         <translation type="unfinished"></translation>

@@ -43,6 +43,22 @@ static int logged(const QString &part)
     return n;
 }
 
+// the Jolla Phone's output and microphone input, nothing plugged (2026-12-06)
+static Sink droidOut()
+{
+    return Sink{ "sink.primary_output", "output-speaker",
+                 { "output-parking", "output-earpiece", "output-speaker", "output-wired_headset", "output-wired_headphone",
+                   "output-usb_device", "output-usb_headset", "output-bluetooth_sco" },
+                 { "output-parking", "output-speaker" } };
+}
+static Source droidIn()
+{
+    return Source{ "source.primary_input", "input-builtin_mic",
+                   { "input-parking", "input-builtin_mic", "input-back_mic", "input-wired_headset",
+                     "input-bluetooth_sco_headset", "input-usb_device", "input-usb_headset" },
+                   { "input-parking", "input-builtin_mic", "input-back_mic" } };
+}
+
 class TestCallRoute : public QObject
 {
     Q_OBJECT
@@ -88,8 +104,9 @@ private slots:
     }
 
     // Planted-bug: the earpiece taken over a plugged headset. Planted-bug:
-    // a headset port taken that is there but unplugged.
-    void thePortTheCallIsHeardOn()
+    // a headset port taken that is there but unplugged. Planted-bug: a
+    // wired headset's microphone (its jack knows it) asked about or left out.
+    void aWiredHeadset()
     {
         const QList<Sink> sinks{ Sink{ "hdmi", "hdmi-out", { "hdmi-out" }, { "hdmi-out" } },
                                  Sink{ "sink.primary", "output-speaker",
@@ -97,17 +114,45 @@ private slots:
                                        { "output-speaker", "output-earpiece" } } };
         QCOMPARE(sink(sinks), 1);
         QCOMPARE(sink({ sinks.first() }), -1);
-        QCOMPARE(headsetPort(sinks.at(1)), QString());   // unplugged
+        QVERIFY(accessories(sinks.at(1), droidIn(), {}).isEmpty());   // unplugged
         Sink plugged = sinks.at(1);
         plugged.available << "output-wired_headset";
-        QCOMPARE(headsetPort(plugged), QStringLiteral("output-wired_headset"));
+        Source in = droidIn();
+        in.available << "input-wired_headset";
+        const QList<Accessory> headset = accessories(plugged, in, {});
+        QCOMPARE(headset.size(), 1);
+        QVERIFY(!needsMicChoice(headset.first(), false));
+        QCOMPARE(route(&headset.first(), false, false).port, QStringLiteral("output-wired_headset"));
+        QCOMPARE(route(&headset.first(), false, false).inPort, QStringLiteral("input-wired_headset"));
+        QCOMPARE(route(&headset.first(), true, false).port, QStringLiteral("output-speaker"));
         Sink phones = sinks.at(1);
         phones.available << "output-wired_headphone";
-        QCOMPARE(headsetPort(phones), QStringLiteral("output-wired_headphone"));
-        QCOMPARE(callPort(false, QString()), QStringLiteral("output-earpiece"));
-        QCOMPARE(callPort(false, "output-wired_headset"), QStringLiteral("output-wired_headset"));
-        QCOMPARE(callPort(true, "output-wired_headset"), QStringLiteral("output-speaker"));
-        QCOMPARE(callPort(true, QString()), QStringLiteral("output-speaker"));
+        const QList<Accessory> headphones = accessories(phones, droidIn(), {});
+        QCOMPARE(route(&headphones.first(), false, false).port, QStringLiteral("output-wired_headphone"));
+        QCOMPARE(route(&headphones.first(), false, false).inPort, QStringLiteral("input-builtin_mic"));
+    }
+
+    // What the route shows and remembers a USB device by. Planted-bug: the
+    // phone's own card taken for a USB one. Planted-bug: the driver's name
+    // shown ("USB-Audio") instead of the device's. Planted-bug: a USB
+    // choice kept for every USB device although its id is known.
+    void aUsbDevicesName()
+    {
+        const QString cards = QStringLiteral(
+            " 0 [mt6858mt6369   ]: mt6858-mt6369 - mt6858-mt6369\n"
+            "                      mt6858-mt6369\n"
+            " 1 [AD1Pro         ]: USB-Audio - Kiwi Ears AD1 Pro\n"
+            "                      Kiwi Ears Kiwi Ears AD1 Pro at usb-11201000.usb-1, high speed\n");
+        const QList<UsbCard> usb = usbCards(cards);
+        QCOMPARE(usb.size(), 1);
+        QCOMPARE(usb.first().number, 1);
+        QCOMPARE(usb.first().name, QStringLiteral("Kiwi Ears AD1 Pro"));
+        QVERIFY(usbCards(QStringLiteral("--- no soundcards ---")).isEmpty());
+        Accessory dongle{ "usb", "usb", "Kiwi Ears AD1 Pro", "output-usb_headset", "input-usb_headset", QString() };
+        QCOMPARE(micKey(dongle, "31b2:0113\n"), QStringLiteral("usb:31b2:0113"));
+        QCOMPARE(micKey(dongle, QString()), QStringLiteral("usb"));
+        const Accessory car{ "bluez_card.0C_29", "car", "Car", "output-bluetooth_sco", "input-bluetooth_sco_headset", "handsfree_head_unit" };
+        QCOMPARE(micKey(car, "31b2:0113"), QStringLiteral("bluez_card.0C_29"));
     }
 
     // Planted-bug: "parking" restored as it was (no output at all after
@@ -124,7 +169,8 @@ private slots:
     // Planted-bug: the card's first sink on droid (the Jolla Phone's
     // deep_buffer, 470 ms). Planted-bug: the communication mode's voip_rx
     // or another card's low-latency sink. Planted-bug: mainline waits for a
-    // low-latency flag its sinks never carry.
+    // low-latency flag its sinks never carry. Planted-bug: music mode played
+    // on the phone's sink.
     void whereTheCallsStreamsPlay()
     {
         const uint32_t none = uint32_t(-1);
@@ -139,6 +185,13 @@ private slots:
         QCOMPARE(callSink({ c2.at(0), c2.at(2), c2.at(3) }, 0, false), -1);
         // only the call's card
         QCOMPARE(callSink({ c2.at(0), Output{ "bluez_sink.fast", 7, 4, true } }, 0, false), -1);
+        // music mode: the device's own sink, not the phone's
+        const QList<Output> bt{ c2.at(1), Output{ "bluez_sink.40_DA.a2dp_sink", 9, 5, false, true } };
+        QCOMPARE(callSink(bt, 0, false, 5), 1);
+        QCOMPARE(callSink(bt, 0, false, 6), -1);
+        QVERIFY(bluetoothSink("bluez_sink.40_DA.a2dp_sink"));
+        QVERIFY(!bluetoothSink("sink.fast"));
+        QVERIFY(!bluetoothSink(nullptr));
         // mainline: the card's sink, whatever it is called
         const QList<Output> ucm{ Output{ "sink.null", 0, none, false },
                                  Output{ "alsa_output.platform-sound.HiFi__Earpiece__sink", 5, 1, false } };
@@ -146,19 +199,24 @@ private slots:
         QCOMPARE(callSink(ucm, 2, true), -1);
     }
 
-    // Planted-bug: a call the policy sent to a Bluetooth or USB headset's
-    // sink pulled back to the phone. Planted-bug: a sink not listed taken
+    // Planted-bug: a call stream left on a Bluetooth device's sink while
+    // the call is on the phone (2026-12-06: the ringback on AirPods, the
+    // call on the earpiece). Planted-bug: another card's own sink taken. Planted-bug: a sink not listed taken
     // for the card's. Planted-bug: mainline's stream left on the null sink.
     void whichSinksTheCallIsPulledFrom()
     {
         const uint32_t none = uint32_t(-1);
         const QList<Output> jp26{ Output{ "sink.primary_output", 0, 0, false }, Output{ "sink.deep_buffer", 1, 0, false },
                                   Output{ "sink.fast", 2, 0, true }, Output{ "sink.null", 3, none, false },
-                                  Output{ "bluez_sink.00_11_22_33_44_55.handsfree_head_unit", 40, 7, false } };
+                                  Output{ "bluez_sink.00_11_22_33_44_55.a2dp_sink", 40, 7, false, true },
+                                  Output{ "alsa_output.usb", 42, 8, false } };
         QVERIFY(pullBack(jp26, 1, 2, 0, false));     // the media output
         QVERIFY(pullBack(jp26, 0, 2, 0, false));
         QVERIFY(!pullBack(jp26, 2, 2, 0, false));    // there already
-        QVERIFY(!pullBack(jp26, 40, 2, 0, false));   // the headset's
+        QVERIFY(pullBack(jp26, 40, 2, 0, false));    // music mode, the call elsewhere (the ringback on AirPods)
+        QVERIFY(!pullBack(jp26, 40, 40, 0, false));  // music mode, the call there
+        QVERIFY(pullBack(jp26, 2, 40, 0, false));    // to music mode
+        QVERIFY(!pullBack(jp26, 42, 2, 0, false));   // another card's own
         QVERIFY(!pullBack(jp26, 41, 2, 0, false));   // not listed
         QVERIFY(!pullBack(jp26, 3, 2, 0, false));    // the null sink, on droid
         // mainline: from the null sink to the card's new sink
@@ -181,6 +239,84 @@ private slots:
         QVERIFY(callStream(nullptr, "WEBRTC VoiceEngine", webRtc));
         QVERIFY(!callStream(nullptr, nullptr, webRtc));
         QVERIFY(!callStream("phonebook", "Rustrx", none));
+    }
+
+    // A USB-C dongle with in-ear phones (Kiwi Ears AD1 Pro, 2026-12-06):
+    // output-usb_headset and input-usb_headset available, though the plug
+    // has no microphone. Planted-bug: only the wired ports known (heard on
+    // the earpiece). Planted-bug: the dongle's microphone taken unasked
+    // (nothing heard). Planted-bug: the speaker button not over it.
+    void aUsbDongle()
+    {
+        Sink out = droidOut();
+        Source in = droidIn();
+        out.available << "output-usb_headset";
+        in.available << "input-usb_headset";
+        const QList<Accessory> there = accessories(out, in, {});
+        QCOMPARE(there.size(), 1);
+        QCOMPARE(there.first().kind, QStringLiteral("usb"));
+        QVERIFY(needsMicChoice(there.first(), false));
+        QVERIFY(!needsMicChoice(there.first(), true));
+        QCOMPARE(route(&there.first(), false, false).port, QStringLiteral("output-usb_headset"));
+        QCOMPARE(route(&there.first(), false, false).inPort, QStringLiteral("input-builtin_mic"));
+        QCOMPARE(route(&there.first(), false, true).inPort, QStringLiteral("input-usb_headset"));
+        QCOMPARE(route(&there.first(), true, true).port, QStringLiteral("output-speaker"));
+        QCOMPARE(route(&there.first(), true, true).inPort, QStringLiteral("input-builtin_mic"));
+        QCOMPARE(route(nullptr, false, false).port, QStringLiteral("output-earpiece"));
+    }
+
+    // Bluetooth: music mode only (no SIM: no hands-free) plays on the
+    // device's own sink with the phone's microphone; hands-free takes both
+    // and never asks. Planted-bug: music mode taken as hands-free.
+    void bluetooth()
+    {
+        const BtCard music{ "bluez_card.40_DA", "a2dp_sink", "AirPods Pro", "headphone", { "a2dp_sink", "off" } };
+        QList<Accessory> there = accessories(droidOut(), droidIn(), { music });
+        QCOMPARE(there.size(), 1);
+        Route r = route(&there.first(), false, false);
+        QVERIFY(r.btSink);
+        QCOMPARE(r.inPort, QStringLiteral("input-builtin_mic"));
+        const BtCard car{ "bluez_card.0C_29", "a2dp_sink", "Car", "car", { "a2dp_sink", "handsfree_head_unit", "off" } };
+        there = accessories(droidOut(), droidIn(), { car });
+        QCOMPARE(there.first().kind, QStringLiteral("car"));
+        QVERIFY(!needsMicChoice(there.first(), false));
+        r = route(&there.first(), false, false);
+        QVERIFY(!r.btSink);
+        QCOMPARE(r.btProfile, QStringLiteral("handsfree_head_unit"));
+        QCOMPARE(r.port, QStringLiteral("output-bluetooth_sco"));
+        QCOMPARE(r.inPort, QStringLiteral("input-bluetooth_sco_headset"));
+    }
+
+    // Planted-bug: a device plugged in during the call does not take it;
+    // the phone chosen is overruled by one already there; one that went
+    // keeps the call; the start not on the first device.
+    void whichDeviceTheCallIsOn()
+    {
+        Sink out = droidOut();
+        out.available << "output-usb_headset";
+        const BtCard airpods{ "bluez_card.40_DA", "a2dp_sink", "AirPods Pro", "headphone", { "a2dp_sink" } };
+        const QList<Accessory> both = accessories(out, droidIn(), { airpods });
+        const QList<Accessory> usb = accessories(out, droidIn(), {});
+        QCOMPARE(pick(both, {}, kAuto), QStringLiteral("usb"));
+        QCOMPARE(pick({}, {}, kAuto), QString());
+        QCOMPARE(pick(usb, { "usb" }, QString()), QString());
+        QCOMPARE(pick(both, { "usb" }, QString()), QStringLiteral("bluez_card.40_DA"));
+        QCOMPARE(pick(both, { "usb", "bluez_card.40_DA" }, "usb"), QStringLiteral("usb"));
+        QCOMPARE(pick(usb, { "usb", "bluez_card.40_DA" }, "bluez_card.40_DA"), QString());
+    }
+
+    // Planted-bug: a headset unplugged during the call restored.
+    // Planted-bug: the loudspeaker after the call with the dongle still in.
+    void unpluggedIsNotRestored()
+    {
+        const QStringList there{ "output-speaker", "output-earpiece" };
+        QCOMPARE(restorePort("output-usb_headset", there), QStringLiteral("output-speaker"));
+        QCOMPARE(restorePort("output-earpiece", there), QStringLiteral("output-earpiece"));
+        QCOMPARE(restoreInPort("input-usb_headset", { "input-builtin_mic" }), QStringLiteral("input-builtin_mic"));
+        // nothing playing before the call, the dongle still in: to it
+        QCOMPARE(restorePort("output-parking", { "output-speaker", "output-usb_headset" }), QStringLiteral("output-usb_headset"));
+        QCOMPARE(restorePort("output-parking", there), QStringLiteral("output-speaker"));
+        QCOMPARE(restorePort(QString(), { "output-speaker", "output-wired_headphone" }), QStringLiteral("output-wired_headphone"));
     }
 
     // Planted-bug: no time limit (the route stays busy for good and a
@@ -250,9 +386,29 @@ private slots:
             QSKIP("no sound server here");
         QCOMPARE(logged("call route given up"), 0);
         QCOMPARE(logged("no communication mode") + logged("call route on"), 1);
+        // the ringback may play: the first pass is over (a desktop without
+        // a communication mode too). Planted-bug: never settled there.
+        QTRY_VERIFY(route.settled());
         route.setActive(false);
         QTRY_VERIFY_WITH_TIMEOUT(route.idle(), Keys::kCallRouteTimeoutMs + 3000);
         QCOMPARE(logged("call route given up"), 0);
+        QTRY_VERIFY(!route.settled());
+    }
+
+    // Planted-bug: a call whose route gives up never settles (its ringback
+    // would never play).
+    void aRouteThatGivesUpSettles()
+    {
+        QTemporaryDir dir;
+        QLocalServer silent;
+        QVERIFY(silent.listen(dir.filePath(QStringLiteral("native"))));
+        qputenv("PULSE_SERVER", ("unix:" + dir.filePath(QStringLiteral("native"))).toUtf8());
+        CallRoute route;
+        route.setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(route.settled(), Keys::kCallRouteTimeoutMs + 3000);
+        route.setActive(false);
+        QTRY_VERIFY_WITH_TIMEOUT(route.idle(), Keys::kCallRouteTimeoutMs + 3000);
+        qunsetenv("PULSE_SERVER");
     }
 };
 

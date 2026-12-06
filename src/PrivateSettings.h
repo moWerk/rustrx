@@ -97,6 +97,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(qlonglong autoSaveSince READ autoSaveSince WRITE setAutoSaveSince NOTIFY autoSaveSinceChanged)
     Q_PROPERTY(bool appLock READ appLock WRITE setAppLock NOTIFY appLockChanged)
     Q_PROPERTY(bool appLockIdle READ appLockIdle WRITE setAppLockIdle NOTIFY appLockIdleChanged)
+    Q_PROPERTY(QString callMics READ callMics WRITE setCallMics NOTIFY callMicsChanged)
 public:
     explicit PrivateSettings(QObject *parent = nullptr);
 
@@ -146,6 +147,8 @@ public:
     void setAppLock(bool v) { set("appLock", v); }
     bool appLockIdle() const { return get("appLockIdle").toBool(); }
     void setAppLockIdle(bool v) { set("appLockIdle", v); }
+    QString callMics() const { return get("callMics").toString(); }
+    void setCallMics(const QString &v) { set("callMics", v); }
 
 signals:
     void sendReceiptsChanged();
@@ -171,6 +174,7 @@ signals:
     void autoSaveSinceChanged();
     void appLockChanged();
     void appLockIdleChanged();
+    void callMicsChanged();
 
 private:
     QVariant get(const char *key) const;

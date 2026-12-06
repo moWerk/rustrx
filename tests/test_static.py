@@ -960,7 +960,9 @@ def test_private_settings_out_of_dconf():
     settings = code(ROOT / "qml/components/Settings.qml")
     own = set(re.findall(r"property alias (\w+): own\.\1\b", settings))
     stored = set(re.findall(r'\{ "(\w+)", ', read("src/PrivateSettings.cpp")))
-    assert own == stored - {"searchHistory", "directoryServers"}, own ^ stored
+    # kept by their own pages (search) or by C++ (callMics, Rustrx.cpp for
+    # CallRoute), never shown as settings
+    assert own == stored - {"searchHistory", "directoryServers", "callMics"}, own ^ stored
     group = settings[settings.index("ConfigurationGroup {"):]
     in_dconf = set(re.findall(r"property \w+ (\w+):", group))
     assert not in_dconf & stored

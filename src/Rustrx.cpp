@@ -299,6 +299,23 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_callRoute = new CallRoute(this);
     connect(m_voip, &Voip::audioNeeded, m_callRoute, &CallRoute::setActive);
     connect(m_voip, &Voip::speakerChanged, m_callRoute, &CallRoute::setSpeaker);
+    // a USB headset's microphone, as chosen once for it (the call page asks)
+    if (PrivateStore *store = PrivateStore::instance()) {
+        const QString key = QStringLiteral("callMics");
+        auto load = [this, store, key] {
+            m_callRoute->setMics(QJsonDocument::fromJson(store->value(key).toString().toUtf8()).object().toVariantMap());
+        };
+        load();
+        connect(store, &PrivateStore::changed, m_callRoute, [load, key](const QString &k) {
+            if (k == key)
+                load();
+        });
+        connect(m_callRoute, &CallRoute::micChosen, store, [store, key](const QString &device, bool headset) {
+            QJsonObject mics = QJsonDocument::fromJson(store->value(key).toString().toUtf8()).object();
+            mics.insert(device, headset);
+            store->setValue(key, QString::fromUtf8(QJsonDocument(mics).toJson(QJsonDocument::Compact)));
+        });
+    }
     // the far end's player is made for the output the call plays through
     connect(m_callRoute, &CallRoute::lowLatencyChanged, m_voip, &Voip::setLowLatencyOutput);
     // PulseAudio makes the stream a moment after the player starts (to the

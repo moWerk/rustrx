@@ -34,6 +34,14 @@ Page {
     // the classic call, or a native one (NativeCall.h, the same face),
     // given by app.showVoip
     property var call: rustrx.voip
+    // where the call is heard (CallRoute.h): what is connected besides the
+    // phone, the one the call is on, and a USB device's microphone question
+    readonly property var route: rustrx.callRoute
+    readonly property bool accessories: route.routes.length > 0
+    readonly property var onDevice: deviceOf(route.current, route.routes)
+    // the route button's list is open
+    property bool picking: false
+    onAccessoriesChanged: if (!accessories) picking = false
     // an Element Call ring: { account, roomId, eventId, name }; null for the classic call
     property var ring: null
     // in the call window over the lock screen (CallWindow.qml): it closes
@@ -304,6 +312,28 @@ Page {
         transform: Scale { origin.x: page.width / 8; xScale: page.call.frontCamera ? -1 : 1 }
     }
 
+    function deviceOf(id, routes) {
+        for (var i = 0; i < routes.length; ++i)
+            if (routes[i].id === id) return routes[i]
+        return null
+    }
+    // a device's own name, else what it is
+    function deviceName(d) {
+        if (d.name) return d.name
+        //% "Bluetooth device"
+        if (d.kind === "bluetooth") return qsTrId("rustrx-la-voip-route-bluetooth")
+        //% "Car"
+        if (d.kind === "car") return qsTrId("rustrx-la-voip-route-car")
+        //% "Headset"
+        return qsTrId("rustrx-la-voip-route-headset")
+    }
+    function deviceIcon(d) {
+        return d.kind === "bluetooth" ? "image://theme/icon-m-bluetooth-device"
+             : d.kind === "car" ? "image://theme/icon-m-car" : "image://theme/icon-m-headphone"
+    }
+    // "speaker", "phone" or a device's id: what the route button shows
+    readonly property string heardOn: call.speaker ? "speaker" : (onDevice ? onDevice.id : "phone")
+
     // the buttons low, where the thumb is and where the swipe was while it
     // rang; large, and hang up the largest, apart from the two toggles
     // (0.8 audit: they sat mid-screen, hang up no bigger than mute); a
@@ -314,12 +344,122 @@ Page {
         spacing: Theme.paddingLarge * 2
         visible: page.running
 
+        // A USB device's first call: which microphone, once (a USB-C
+        // dongle reports one whether or not its plug has one); the phone's
+        // until answered, and the call goes on meanwhile
+        Rectangle {
+            visible: page.route.micAsk !== "" && !!page.onDevice && !page.picking
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: page.width - 2 * Theme.horizontalPageMargin
+            height: micAsk.height + 2 * Theme.paddingLarge
+            radius: Theme.paddingMedium
+            color: Theme.rgba(Theme.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+            Column {
+                id: micAsk
+                x: Theme.paddingLarge
+                y: Theme.paddingLarge
+                width: parent.width - 2 * Theme.paddingLarge
+                spacing: Theme.paddingMedium
+                Label {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    //% "First call with %1"
+                    text: page.onDevice ? qsTrId("rustrx-he-voip-mic-first").arg(page.deviceName(page.onDevice)) : ""
+                }
+                Label {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.secondaryColor
+                    //% "Which microphone should calls use with it? Until you choose, the phone's microphone is on."
+                    text: qsTrId("rustrx-la-voip-mic-first")
+                }
+                CallMicChoice { width: parent.width; device: page.onDevice; route: page.route }
+            }
+        }
+
+        // the route button's list: the devices, the phone, the loudspeaker,
+        // and the microphone with a USB device
+        Rectangle {
+            visible: page.picking && page.accessories
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: page.width - 2 * Theme.horizontalPageMargin
+            height: picker.height + 2 * Theme.paddingMedium
+            radius: Theme.paddingMedium
+            color: Theme.rgba(Theme.highlightDimmerColor, 0.9)
+            Column {
+                id: picker
+                y: Theme.paddingMedium
+                width: parent.width
+                SectionHeader {
+                    //% "Sound"
+                    text: qsTrId("rustrx-he-voip-route-sound")
+                }
+                Repeater {
+                    model: page.route.routes
+                    CallRouteRow {
+                        icon: page.deviceIcon(modelData)
+                        text: page.deviceName(modelData)
+                        on: page.heardOn === modelData.id
+                        onClicked: { page.route.choose(modelData.id); page.call.speaker = false; page.picking = false }
+                    }
+                }
+                CallRouteRow {
+                    icon: "image://theme/icon-m-phone"
+                    //% "Phone"
+                    text: qsTrId("rustrx-la-voip-route-phone")
+                    on: page.heardOn === "phone"
+                    onClicked: { page.route.choose(""); page.call.speaker = false; page.picking = false }
+                }
+                CallRouteRow {
+                    icon: "image://theme/icon-m-speaker-on"
+                    //% "Loudspeaker"
+                    text: qsTrId("rustrx-la-voip-route-speaker")
+                    on: page.heardOn === "speaker"
+                    onClicked: { page.call.speaker = true; page.picking = false }
+                }
+                SectionHeader {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    //% "Microphone with %1"
+                    text: page.onDevice ? qsTrId("rustrx-he-voip-route-mic").arg(page.deviceName(page.onDevice)) : ""
+                }
+                CallMicChoice {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    device: page.onDevice
+                    route: page.route
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                }
+                // room above and below the note
+                Item {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    width: 1
+                    height: Theme.paddingMedium
+                }
+                Label {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * Theme.horizontalPageMargin
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    //% "Remembered for this device."
+                    text: qsTrId("rustrx-la-voip-route-remembered")
+                }
+                Item {
+                    visible: !!page.onDevice && page.onDevice.mic
+                    width: 1
+                    height: Theme.paddingSmall
+                }
+            }
+        }
+
         Row {
             id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
-            // four buttons in a video call: as wide apart as the width allows
-            // (two in a native call, voice only so far)
-            readonly property int count: (switchButton.visible ? 1 : 0) + (videoButton.visible ? 1 : 0) + 2
+            // up to five buttons: as wide apart as the width allows (the
+            // video ones not in a native call, voice only so far)
+            readonly property int count: 1 + (routeButton.visible ? 1 : 0) + (speakerButton.visible ? 1 : 0)
+                                         + (videoButton.visible ? 1 : 0) + (switchButton.visible ? 1 : 0)
             spacing: Math.min(Theme.paddingLarge * 3,
                               (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
@@ -331,8 +471,25 @@ Page {
                 highlighted: page.call.muted
                 onClicked: page.call.muted = !page.call.muted
             }
-            // the earpiece unless this is on
+            // with something connected besides the phone, where the call
+            // is heard: its list (picker above), the icon the route now
             IconButton {
+                id: routeButton
+                visible: page.accessories
+                width: Theme.itemSizeLarge
+                height: width
+                // on the phone the speaker toggle beside it shows the
+                // loudspeaker (2026-12-06: two loudspeaker icons side by side)
+                icon.source: !page.onDevice ? "image://theme/icon-m-phone"
+                           : page.call.speaker ? "image://theme/icon-m-speaker-on" : page.deviceIcon(page.onDevice)
+                highlighted: page.picking
+                onClicked: page.picking = !page.picking
+            }
+            // the earpiece unless this is on; with a device connected, only
+            // while the call is on the phone
+            IconButton {
+                id: speakerButton
+                visible: !page.accessories || !page.onDevice
                 width: Theme.itemSizeLarge
                 height: width
                 icon.source: page.call.speaker ? "image://theme/icon-m-speaker-on" : "image://theme/icon-m-speaker"

@@ -580,7 +580,9 @@ ApplicationWindow {
         interval: Tunables.ringbackCycleMs
         repeat: true
         triggeredOnStart: true
-        running: app.ringingOut && ringback.status === Loader.Ready
+        // only once the call's route is set: a tone made before played on
+        // the loudspeaker with a USB-C headset in (CallRoute::settled)
+        running: app.ringingOut && ringback.status === Loader.Ready && rustrx.callRoute.settled
         onTriggered: ringback.item.play()
     }
 

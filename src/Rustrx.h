@@ -21,6 +21,7 @@
 #include "NotifyGate.h"
 #include "PixelGate.h"
 #include "ReplyWait.h"
+#include "CallRoute.h"
 #include "Presence.h"
 #include "RoomLists.h"
 
@@ -40,7 +41,6 @@ class TimelineModel;
 class UnifiedPush;
 class Voip;
 class NativeCall;
-class CallRoute;
 class CallState;
 class OtherPlayers;
 class QTimer;
@@ -204,6 +204,8 @@ class Rustrx : public QObject, protected QDBusContext
     // a native call (MatrixRTC without the WebView, NativeCall.h): Voip's
     // face, the call in the core
     Q_PROPERTY(NativeCall *rtc READ rtc CONSTANT)
+    // where a call is heard: the route button's devices (CallRoute.h)
+    Q_PROPERTY(CallRoute *callRoute READ callRoute CONSTANT)
     // others' presence and status messages (Presence.h)
     Q_PROPERTY(Presence *presence READ presence CONSTANT)
     // the open thread's messages (root and replies), beside the room's
@@ -469,6 +471,7 @@ public:
     Q_INVOKABLE void setPushEnabled(bool on);
     Voip *voip() const { return m_voip; }
     NativeCall *rtc() const { return m_rtc; }
+    CallRoute *callRoute() const { return m_callRoute; }
     Presence *presence() const { return m_presence; }
     // the file the stand-in's unit looks for (in the sandbox's own config folder)
     static QString backgroundFlagPath() { return Handover::backgroundFlagPath(); }
