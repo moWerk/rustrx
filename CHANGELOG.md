@@ -1,0 +1,733 @@
+# Changelog
+
+What each Rustrx release brought, newest first. The short version of the
+newest release is in the [README](README.md); the release
+pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
+for every version, with the download.
+
+<!-- 0.9.1: add its section here when it is released. -->
+
+## 0.9.0 (2026-12-06)
+
+An inbox, search across all rooms, an app lock, the main features from
+the comparison with other clients, and every bug and leftover we found
+ourselves. The comparison's long tail follows in 0.9.2 and on.
+
+Inbox:
+
+- A row under the tabs, only while something personal waits: mentions,
+  invitations and requests to join. A filled yellow bell at the right,
+  under the filter icon, with the counts beside it; a tap rolls the
+  list out of the row like the filter and account menus, and a tap on
+  an item jumps to the message or opens the invitation or request. Read
+  items leave by themselves. Mentions in encrypted rooms are found on
+  the phone. With all accounts in one list, one inbox with each
+  account's bar.
+- Settings > App > Appearance > "Mentions in the inbox" turns mentions
+  off; invitations and requests always stay.
+- While you share your live location, a blinking pin sits at the left
+  of the row, and the list leads to the chat.
+
+Search:
+
+- "Search" in the main pull-down searches the messages of all rooms:
+  first what the phone has loaded, which covers encrypted rooms, then
+  the server for unencrypted rooms far back. Results by room, newest
+  first, the matches lit; a tap opens the room at the message, years
+  back too. The search inside a room lights its matches the same way.
+
+App lock:
+
+- Settings > Privacy > "Lock Rustrx" asks for the phone's own security
+  code or fingerprint when Rustrx starts, through the system's prompt.
+  "Lock after 30 sec idle" asks again after Rustrx was out of sight for
+  30 seconds. While locked, nothing of the chats shows, on the cover
+  neither; calls still ring.
+
+Rooms:
+
+- Room tags: Room settings > Tags puts your own tags on a room, and
+  "Filter by tag" in the filter menu narrows the lists to one. They are
+  Matrix room tags, so Element shows them too.
+- "Public rooms on other servers" in Add room or contact: browse or
+  search another server's directory. The last five servers are
+  remembered; a long press forgets one.
+- Inviting someone to an encrypted room says whether they can read the
+  earlier messages; where the room's history allows it, the keys go
+  with the invitation, and those messages say who shared them.
+
+Live location:
+
+- Attach > Live location shares your position for 15 minutes, 1 hour
+  or 8 hours, every 30 seconds, also in the background; a banner in the
+  room stops it, and it ends by itself, on quit and on logout. Received
+  shares show the newest position and open in a maps app. A share left
+  on after a crash shows in the inbox and the room and can be stopped.
+  No position ever reaches the log.
+
+Calls:
+
+- Direct calls play through the phone's low-latency output: about 130
+  ms instead of 270 ms on the Jolla Phone 2026, 125 instead of 220 on
+  the Jolla C2 (thanks Paludan for the find).
+- Element Call draws smoothly (it ran at one frame a second while it
+  rang), shows "Call is being established" until the other side joins,
+  gets camera and microphone at once, and shows its own error screen
+  when it cannot connect.
+
+Chat:
+
+- Code blocks get a black box with the code in white Liberation Mono,
+  between the text around them; inline code too.
+- All chat text is in one colour for readability; names, quotes, links
+  and senders' own colours keep theirs.
+- When a busy room's read marker lies further back than Rustrx has
+  loaded, its unread badge says "2+": at least 2, maybe more, instead
+  of a confident but wrong "2".
+- GIFs play with the tap that loads them.
+
+Notifications:
+
+- A notification no longer waits up to 15 seconds for a message's key:
+  it shows at once and fills in the text when the key arrives.
+- When the push channel goes dead, Rustrx asks the distributor for a
+  fresh one by itself (thanks doctorflynt for the report and the log).
+- A reply typed into a notification is sent, or Rustrx says it was not.
+
+Debug log:
+
+- Settings > Account > "Send to the Rustrx testing room" posts the log,
+  anonymised, to #rustrx-testing:matrix.org; the log itself keeps no
+  names or message texts.
+
+Fixes:
+
+- An open room that stopped updating after a long connection drop
+  catches up by itself.
+- Videos the phone's hardware decoder stalls on play through the
+  software decoder; one that still cannot play offers "Open in another
+  app".
+- Large rooms no longer download their whole state for emoji packs.
+- No QML warnings in a pass through every page.
+
+Thanks to dodoradio, Sharks, Paludan, Lowxorx and doctorflynt for the
+reports, ideas and testing behind this release.
+
+## 0.8.9 (2026-12-04)
+
+Encrypted Element Call, video in direct calls, and a chat that tells
+people apart.
+
+Calls:
+
+- Element Call in encrypted rooms, through the community Gecko 153
+  WebView (sailfish-browser-next153 by aviarus). Sailfish OS 5.2's Gecko
+  115 cannot encrypt a call, so in an encrypted room without the add-on
+  Rustrx says why and how to install it, with a link to its OpenRepos
+  page: install it in Storeman (with aviarus's repository enabled) or
+  from that page, about 75 MB to download and 260 MB on the phone, then
+  close Rustrx, open it again and start the call again. It installs
+  beside the system's engine; the browser and the other apps stay as
+  they are. Unencrypted rooms work without it.
+- The room's chat is attached to the Element Call page: a swipe left
+  shows it while the call goes on, a swipe back or the chat's call row
+  returns to the call.
+- Video in direct calls, as a switch on the call page: any call can turn
+  it on, as Element adds video to a call, with no separate video call.
+  VP8 both ways beside the sound, front and back camera, the camera off
+  and on again; a ringing video call says so and offers the camera.
+- While video shows, the sound goes to the loudspeaker and the screen is
+  not darkened at the ear; when video stops, the sound goes back where
+  it was, unless you moved it meanwhile.
+- The pulley names the two kinds of call: "Direct call (Matrix VoIP)"
+  nearest the finger in a direct chat, "Group call (Element Call)" above
+  it (thanks Paludan).
+
+Chat:
+
+- Settings > App > Appearance > "Chat text size": nine steps for the
+  chat's text and bubbles, from Microscopic to Gigantic, with Large, the
+  size so far, as the default (thanks Sharks, and dodoradio for keeping
+  Large the default).
+- Senders told apart in group rooms: the first message of a run shows
+  the sender's name and picture beside the bubble. Direct chats stay
+  plain (thanks Sharks).
+- Every person's name has a colour of its own, the same everywhere it
+  shows: sender names, reply quotes, read receipts, the details, the
+  typing line, mentions, thread summaries, members, who reacted, a
+  person's page, search results.
+- The room header is mirrored: the picture at the left, the name beside
+  it, the description under it. In a direct chat the name takes the
+  partner's colour.
+- Own messages sit at the right edge, without your own picture (thanks
+  Paludan).
+- Others' messages keep a gap on the right as wide as the one left of
+  your own, so the two sides never line up.
+- Own messages show their state with checkmarks in the time row instead
+  of "read by": a clock while sending, one check once the server took
+  it, two once it came back through the sync, two green checks once
+  someone read it, with the readers' names after them.
+- Picture messages: the picture's width limits its time row, so a long
+  row no longer pushes your own picture off the right edge. On pictures,
+  videos, stickers and files a tap on the content opens it, and a tap
+  elsewhere on the row shows the details, as on text. A picture opened
+  from the chat is alone in the viewer, and a swipe back returns to the
+  chat; swiping through a room's pictures stays in Media and files.
+
+Camera and video:
+
+- The camera records video in the largest 16:9 size it offers (1080p on
+  the Jolla C2, 1440p on the Jolla Phone 2026), stops at 10 minutes and
+  plays the stock camera's start and stop sounds; it remembers whether
+  it was on photo or video.
+- The video player is left with a swipe up or down.
+
+Settings:
+
+- Settings > Account > Debug log says how far back the log reaches
+  before you share it ("It goes back to …").
+- A note under a page button that wraps is held to the button's width,
+  so no lone word sits on its last line.
+
+Thanks to Sharks, Paludan, Lowxorx and dodoradio for the reports and
+ideas behind this release.
+
+## 0.8.8 (2026-12-02)
+
+Chat effects, an emoji and sticker pack editor, jump to a date, and the
+core on matrix-sdk 0.20.
+
+Chats:
+
+- Chat effects, as Element has them: confetti, fireworks, rainfall,
+  snowfall, space invaders and hearts over the chat when a new message
+  brings them, by its emoji or its Element effect type, never for older
+  messages. /confetti, /fireworks, /hearts, /rainfall, /snowfall and
+  /spaceinvaders send what Element sends. Off switch: Settings > App >
+  Appearance > "Chat effects".
+- A tap on a message shows its details in place of its time, as Jolla
+  Messages does: the full date and time, the sender's Matrix ID, sent or
+  read for your own, the encryption, "edited" (a tap opens the edit
+  history) and the names of those who read up to it. A second tap hides
+  them; a double tap still replies.
+- A tap on a sender's name mentions them in the text field.
+- The "More…" page shows the whole message as it looks in the chat, with
+  every action in view below it.
+- "Jump to a date" on a room's page: a loaded day at once, an older one
+  looked up on the server, its first message marked; "↓ Newest" brings
+  the live room back.
+- The picture viewer swipes between a room's pictures, in the chat and in
+  Media and files, and a swipe down leaves it, as in the Gallery. Save
+  moved into its push-up menu.
+- Send and the emoji button stay at the bottom of a long message, resting
+  on the text field's underline, also while editing.
+- A room whose newest message is longer than the screen opens at its end
+  with the message field in view.
+- Editing an /me keeps it an /me, and custom emoji in an /me go out as
+  pictures.
+
+Emoji:
+
+- "Emoji and sticker packs": your own pack and the room packs you may
+  change. Create, rename and remove packs; add, rename and remove images,
+  each as emoji, sticker or both; switch a room's pack on for every room.
+- Settings > Account has a "Custom emoji" section with "Create emoji from
+  image" (was "Make custom emoji") and "Emoji and sticker packs".
+
+Settings and rooms:
+
+- The settings search opens from a magnifying glass beside the tabs, in
+  place of the search line at the top of every page.
+- Settings > Account > "Left rooms": the rooms you left or were removed or
+  banned from, with when. A tap shows their history read only where the
+  server allows; Rejoin where the room's join rule allows it, and Forget.
+- With several accounts, starting a chat, creating a room and searching
+  say which account acts ("as …"), and the all-accounts list answers every
+  account's requests to join, each through its own account.
+
+Trust:
+
+- Verification says what it waits for and from whom (the other person,
+  or your own device by name), and after a while what to do if nothing
+  happens, and that going back and starting again is safe.
+- A verification you asked for no longer stalls when the other side
+  starts the emoji comparison first (thanks dodoradio for the log from
+  Beeper).
+- A scanned QR code with the wrong keys is named as such.
+- Removing a device on a server that confirms through its sign-in page
+  opens that page in the browser and finishes the removal on return.
+
+Push and background:
+
+- A distributor (Foghorn) installed after "Keep running in the
+  background" was chosen for lack of one now takes over, also while
+  Rustrx runs (thanks Cahoots).
+- A push registration that Foghorn drops, for example after switching
+  its provider, is handled: Rustrx registers again, and the background
+  stand-in covers meanwhile (thanks projectmoon).
+- An update installed while Rustrx runs no longer mixes old and new: the
+  background stand-in restarts, and an open Rustrx asks to be closed and
+  opened again (thanks Cahoots).
+
+Media:
+
+- "Save received media" also saves what is decrypted later, and a file
+  that reaches several accounts only once.
+- A picture Rustrx cannot take the location and camera data out of
+  (HEIC, for example) is not sent while Settings > Privacy > "Leave out
+  when sending" asks for that, with a note.
+- A file shared into Rustrx is copied in the background, so the screen no
+  longer freezes.
+
+Fixes:
+
+- With "Show who is typing above the message field" off, its line no
+  longer lies over the newest message (thanks dodoradio).
+- A direct chat's online dot in the room list now shows on accounts with
+  sliding sync too: the person's presence is fetched when the chat opens
+  and for the five most recent direct chats; a stale dot goes out.
+- Unread counts in busy rooms no longer grow with every visit, and a room
+  whose unread messages lie far back opens at its newest message.
+- A room no longer says "No messages yet" while it is still loading.
+- A room whose emoji packs cannot be fetched (very large rooms) is asked
+  again only after a growing pause, not on every open.
+
+Under the hood:
+
+- The core moved to matrix-sdk 0.20. The first start after the update
+  fetches each room's history again, so the first open of each room is
+  slower once.
+- Rustrx frees memory after you leave a room.
+
+## 0.8.7 (2026-12-02)
+
+Trust, media, the settings search, and the first outside code
+contribution.
+
+Trust:
+
+- When someone's identity is reset, an encrypted room they are in shows a
+  banner. Their page offers Verify, Withdraw verification (if you had
+  verified them) or Dismiss the warning.
+- A room's page says how many members have a device they did not verify,
+  and a person's page lists their devices, each marked when its owner did
+  not verify it.
+- Verification by QR code, both ways ("Show my code", "Scan their code"),
+  next to the emoji comparison.
+
+Media:
+
+- "Media and files" on a room's page: its pictures and videos in a grid
+  and its files in a list, loaded in bounded steps, older ones on
+  request; they open and save from there.
+- Settings > App > Behaviour > "Load pictures and videos automatically":
+  Always, In private rooms only (direct chats and invite-only rooms) or
+  Never. Held ones show "Tap to load"; your own always show.
+- Settings > Privacy > "Link previews": Off, Unencrypted rooms only (the
+  default) or Everywhere. A card with the page's title and picture under
+  a message's first link. Your server fetches the page, so it learns the
+  link; the link is never logged.
+- "Save" (was "Save to Downloads") puts a file where it belongs: pictures
+  into Pictures, videos into Videos, sound into Music, documents into
+  Documents, each under Rustrx; voice messages and anything whose name and
+  content disagree into Downloads (thanks doctorflynt).
+- "Save received media", opt in: Settings > App > Behaviour for the whole
+  app, and a room's own choice on its page (Default, Save, Do not save).
+  Only what others send after it went on, up to 20 MB each; where
+  pictures wait for a tap, they are saved once loaded (thanks
+  doctorflynt).
+- "Create emoji from image": a picture from a picture's menu in the chat,
+  or from the gallery on Settings > Account. A square crop, a shortcode,
+  at most 256 px, into your own pack (thanks dodoradio).
+- The camera records videos too: "Take a photo or video" in the push-up
+  menu, a photo/video switch beside the shutter as in Jolla's camera, the
+  time at the top while recording. A recorded video goes out as one from
+  the gallery: metadata stripped, smaller when the setting asks for it.
+- The push-up menu has three entries instead of four: "Send a file" is a
+  row on the "Send media or file" page, beside Pictures, Videos and
+  Location.
+
+Chats:
+
+- A long press on a link opens the message's menu instead of the link; a
+  tap still opens it (thanks doctorflynt).
+- "Select" in a message's menu: select several messages to forward,
+  delete or copy together.
+- "Location" on the push-up menu's media page sends where you are, with
+  its accuracy, no map. A location in the chat shows its coordinates, and a tap opens
+  it.
+- Status: Settings > Account > Status (Automatic, Online, Away, Offline)
+  and a status message. A person's page shows their status, and a direct
+  chat's picture in the room list a dot while the person is online or
+  away, where the server tells (sliding sync carries no presence of
+  others).
+
+From Lowxorx (pull request #5, the first outside code contribution):
+
+- More slash commands: /myroomnick (your name in this room), /unflip,
+  /whois (opens the person's page), and /j, /goto, /part, /remove and
+  /roomnick as other names for /join, /leave, /kick and /myroomnick. In a
+  thread, the commands that act on the whole room are left out.
+- "Read by" no longer names the message's sender.
+- Settings > App > Appearance > "Show who is typing above the message
+  field". Off, it stays in the room's header.
+
+Room list:
+
+- "Filter by space" in the filter menu: one space's rooms and those of its
+  subspaces, in every tab but Spaces. The row names the space; its cross
+  ends the filter.
+- "Unread" and "Mentions" in the filter menu show only the rooms with
+  unread messages or with a mention of you.
+- The filter icon pulses while the filter menu is open, a hint that a tap
+  there closes it.
+
+Settings:
+
+- "Search settings" as the first line of every settings tab and page
+  (but Link a new device, while its QR flow runs): a
+  page with all settings, narrowed as you type, by name, description,
+  hints, choices and the tab, section and page names ("Priv" finds all of
+  Privacy). A tap jumps to the setting and lights it for a second;
+  nothing is changed from the search. Settings hidden at the moment are
+  left out.
+
+Calls:
+
+- Settings > App > Behaviour > "Pause music during calls", on by default:
+  music and other players that play pause while a call rings or runs, also
+  during Element Call, and only those play again 2 s after it ends.
+
+Fixes from the checks on the Jolla C2:
+
+- A location row shows its coordinates, not the raw geo URI, and a sent
+  location's text reads "Location: <lat>, <lon>".
+- The crop square of a new emoji is removed only after the crop dialog is
+  gone.
+- Verification texts no longer speak of emoji only ("Verified.", "Accept
+  to verify, by emoji or QR code.").
+- The space filter page no longer logs a colour warning, and a missing
+  emoji pack on the server is no longer logged as an error.
+
+Rustrx now asks for the Location permission, so Sailfish asks once after
+the update to confirm the permissions.
+
+## 0.8.6 (2026-12-01)
+
+Features inspired by the popular clients (Element X, Element Web, nheko,
+FluffyChat, Fractal and Cinny) that Rustrx had not thought of or needed so far.
+
+Chats:
+
+- "Search in this room" on the room's page: filters the loaded chat by
+  text, sender name or user ID, also in encrypted rooms, and loads older
+  messages on request. A tap goes to the message.
+- A long press on a reaction shows who reacted, each reaction with its
+  people.
+- Polls: "Create a poll" on the room's page (a question, two to twenty
+  answers, one or several choices, votes shown while open or only at the
+  end) and "End poll" for your own. A vote on a multiple-choice poll adds
+  or removes one answer instead of replacing the vote. A poll whose votes
+  show only at the end hides its counts until then; your own vote still
+  shows.
+- "Quote" (below More… by default) puts "> Sender: text" into the message
+  field.
+- "Edit history" on an edited message: its versions, newest first.
+- Edit changes the caption of a picture, video, file or audio message and
+  keeps the file.
+- Voice messages play at 1x, 1.5x or 2x, a toggle on the player after the
+  first tap.
+- "Export chat" on the room's page: the loaded chat as plain text into
+  Documents.
+- Pictures and videos show a blurred preview (blurhash) while they load,
+  and the ones Rustrx sends carry one.
+- Settings > App > Behaviour > "Hide joins, leaves and changes". Removals
+  and bans still show.
+- Room changes read as words ("Roles and permissions changed", "Who can
+  join changed") in the chat, Select text and Export chat, and profile
+  changes name the person ("Anna changed their name to Bo"), with the
+  user ID only beside a shared name.
+
+Composer:
+
+- "/" lists the matching commands with a line each as you type, now 21 of
+  them. New: /ban, /deop, /ignore, /kick, /leave, /lenny, /msg, /op,
+  /roomname, /spoiler, /tableflip, /unban, /unignore. Commands your role
+  does not allow are hidden and refused, the list follows a changed role
+  at once, and /leave and /ignore run after a countdown.
+- The suggestion list is up to seven rows high and scrolls beyond, so "/"
+  shows every matching command, not only five.
+- ":" and a few letters suggests emoji, your custom emoji first; "#"
+  suggests rooms and links them.
+- A message with @room in a group, where you may notify the room, goes
+  after a countdown ("Notifying everyone in the room"), so you can still
+  stop it.
+- With a hardware keyboard, Settings > App > Behaviour > "Send with a
+  hardware keyboard" sets the send key (Off, Enter while the slide-out
+  keyboard is open, or Ctrl+Enter), and Up in an empty message field
+  edits your last message.
+
+Rooms:
+
+- "Mark as unread" in a room's long-press menu (a badge without a number
+  until you read it), and "Mark all as read" in the room list's pulley.
+- Searching other servers' room directories: the join page's "Directory"
+  takes another server, and a typed name that is no server name is
+  refused instead of searching your own.
+- An invitation's menu has "Decline and block", which also ignores the
+  person who sent it.
+- "My name in this room" and "My picture in this room" on the room's page,
+  for that room only.
+- "Delete my messages" on the room's page: off, or after 1 day, 1 week or
+  1 month, your own messages there once they are that old, while Rustrx
+  runs.
+- People you invite can read the room's earlier encrypted messages where
+  its history is shared.
+
+Notifications:
+
+- Settings > App > Notifications holds your account's rules on the
+  server: the default for direct chats and for groups, @room mentions,
+  invitations, calls, and Keywords.
+
+Account:
+
+- Devices can be renamed (Settings > Account > Devices, from a long
+  press). This phone shows "This phone" on a line of its own under its
+  name.
+- Account management on the Account tab: "Change password" (or the
+  account service's page where the server has one) and "Manage account".
+  "Deactivate account" sits under Danger Zone and takes the password,
+  after which the phone forgets the account.
+
+Calls:
+
+- Element Call joins only after you tap Call on the first-call notice.
+  Before, it could join, and ring the other side in a direct chat, while
+  the notice was still open.
+
+Security, the open items of our own audit, done or decided (the record in
+[docs/audits](docs/audits/README.md) is updated):
+
+- A room opened from another app's `matrix:` or matrix.to link sends no
+  read receipt until you touch or scroll it, also when it was open
+  already. Notification taps and rooms opened in Rustrx read as before.
+- A browser login that comes back with an error (which another app on
+  the phone can send) shows "The login in the browser was interrupted.
+  Please try again."; the raw error goes to the log only.
+- The message HTML cleaning handles bare ampersands and entities in
+  attributes, reads attributes in one pass, and removes nested reply
+  fallbacks in linear time.
+- With the debug log off, only warnings reach the system journal; log and
+  voice files are private to Rustrx.
+- A crash note in the log names the place and the first 40 characters,
+  the full text only with `RUSTRX_LOG`.
+- The core deletes an uploaded file only from its own outgoing folder.
+- The event callback is guarded, and an event that cannot be read is
+  dropped.
+- The push gateway is decided only by a real answer from the server; no
+  answer is tried again, then guessed and asked again at the next login.
+- The test hooks' password login and add-account need the test setup's
+  token.
+- Sender pictures unused for 30 days are swept from the cache.
+- A dependency check (cargo-deny) runs nightly; curve25519-dalek 5.1.0.
+
+Speed:
+
+- The core is built with a release profile (opt-level 3, one codegen
+  unit, thin LTO). On the Jolla C2 the library went from 84.9 to 57.9 MB,
+  the memory in use from 45 to 34 MB, and a cold start reaches sync in
+  340 ms instead of 460 ms.
+- The performance audit's other open items: some measured and left as
+  they are, ten found fixed already, a few still open; its record is
+  updated.
+
+## 0.8.5 (2026-11-29)
+
+Chats:
+
+- A message's long-press menu in your own order: Settings > App >
+  Behaviour > "Longpress option order" is a list to drag, with More… as
+  one of its lines. The entries above it go into the menu as far as the
+  chat's height has room for them, the rest onto the More… page.
+- "Copy text" is one entry, so pictures and files with a caption have it in
+  the menu too.
+- Voice messages in one tap: recording starts as soon as the recorder
+  opens, and the recorder has Pause, Discard and Send. A paused recording
+  leaves no gap in the file (thanks Tealk).
+- A message that could not be encrypted because the server did not answer
+  says so: "Could not set up encryption with the other side, the server
+  did not answer". Key requests that go through other servers get more
+  time.
+
+Calls:
+
+- "Ring me in this room" on each room's page. It starts on in rooms of two
+  and off in groups, and stays as it is when more people join. Off, a call
+  there is a quiet notification with Answer and Decline.
+
+Rooms and settings:
+
+- Leaving a room or space is a button at the end of its page, no longer
+  the pulley entry nearest the finger, and the pulley starts with Call
+  (thanks dodoradio).
+- What cannot be undone sits under its own "Danger Zone" header at the end
+  of a page: leaving a room or space, logging out, resetting encryption, a
+  new recovery key, and lowering your own role in a room.
+- The Account tab is called "Accounts" when there is more than one.
+
+Background:
+
+- Rustrx drops the sandbox permission to start services (AppLaunch). The
+  app and the stand-in write a request file in their own config folder,
+  and two systemd user path units start the stand-in or the app on it.
+  Because the permissions change, Sailfish asks once after the update to
+  confirm them.
+
+## 0.8.4 (2026-11-27)
+
+Calls:
+
+- An incoming call opens the call page full screen with Answer and
+  Decline, as the phone app does: with Rustrx closed, behind other apps,
+  and over the lock screen, in a window of its own that is answered
+  without unlocking and shows nothing else of Rustrx.
+- Settings > App > Behaviour > "Force Call UI in front on incoming calls"
+  (on by default) turns that off: a ring is then its notification only.
+- Calls ring with Rustrx closed on phones with a push distributor
+  (Foghorn). Before, such a call came only as a message line. The caller's
+  hangup ends the ring in encrypted rooms.
+- A call nobody answered leaves one "Missed call" notification, as the
+  phone app's, whose tap opens the room, and no message line for it.
+- The ring lasts as long as the invite is still valid, not a flat minute,
+  and the caller waits 10 s past the invite's lifetime, so an answer that
+  arrives late on two slow servers still connects.
+- Calls ring only in rooms of two. In a group, a call is a quiet
+  notification with Answer and Decline, with no ringtone and no call
+  page. (0.8.5 turns this into "Ring me in this room", a switch per
+  room.)
+- Calls go through the server's relay by default (Settings > Privacy).
+- An Answer on a ring that is already over opens the room and starts
+  nothing.
+- "Call again" shows only for a call placed on this phone, never over the
+  lock screen, and a call placed here that failed keeps "Call again" and
+  "Close".
+- A call no longer hangs in "Connecting" when the audio could not start
+  after the wait for the relay's credentials.
+- On phones whose proximity sensor reads "near" at once (the C2), the
+  call page goes dark at the ear only after the sensor has said "far"
+  once in that call.
+- Only the invitee's answer and candidates count before a call is
+  answered; the other side's SDP is capped at 64 KB, its candidates at
+  200 a call, and only its first Opus audio stream is played.
+- The log names the ICE candidate types and the pair in use, never an
+  address.
+
+Background and push:
+
+- The background stand-in no longer starts without a saved login, and a
+  tap on the icon while it leaves opens the app instead of nothing.
+- Answer and Decline on a call notification work with Rustrx closed.
+- Reply, emoji and Mark as read on a notification work with push on but
+  no distributor installed.
+- A ring the stand-in posted and the app took over ends with the call,
+  ringtone included.
+- A stand-in that finds Rustrx already running leaves at once instead of
+  waiting 10 s.
+- `systemctl --user stop` and the session's end run the normal quit, so
+  the session is saved and the stores are closed.
+- The stand-in's Quit is taken only while its background line is up.
+
+Security, from our own audit (the record is in
+[docs/audits](docs/audits/README.md), and the
+[security review guide](security-review-guide.md) is updated from it):
+
+- Notification actions (Reply, emoji, Mark as read, Answer, Decline) are
+  taken only from a process of the same user and only for a notification
+  Rustrx has up.
+- Reply always goes to Rustrx's own name. Another program holding
+  Rustrx's push name must prove it is Rustrx; if it cannot, push pauses,
+  the background stand-in takes over, and Settings shows it in red.
+- A second launch hands the stand-in over with a proof of a secret, not
+  a plain call; a push-woken Rustrx that finds its name held by another
+  program says "Rustrx could not start", once per boot.
+- The push distributor is matched by its exact name, and a new one needs
+  your yes once ("Use %1 for push?").
+- Plain http servers are taken only on the phone itself and the home
+  network, whether typed, found through `.well-known` or in a QR code.
+- Link a new device opens the new device's consent page only on your
+  account service's own host.
+- A browser login (single sign-on, OAuth) that ends in another account
+  than the one typed is logged out and refused.
+- Another person's verification request comes as a notification first,
+  naming their user ID, and opens on a tap.
+- New installs keep the store key in a Sailfish Secrets collection with
+  a name of their own; a refusal by Secrets has its own state on the
+  Account tab.
+- No new store key is made while Secrets' answers contradict each other;
+  with an encrypted store and no key, Rustrx asks before starting over,
+  and the old stores are moved aside, never deleted.
+- `session.json` is removed only when the key really cannot open it.
+- A sign-out that the server makes final wipes the messages and media on
+  the phone; every other kind keeps them for a login again.
+- Element Call gets only the capabilities a call needs, not everything it
+  asks for.
+- Pictures are decoded only as JPEG, PNG, GIF or WebP, by their bytes,
+  each by its own decoder; anything else is a file.
+- A picture larger than 40 megapixels is not decoded at all, and
+  notification icons render at 256 px at most.
+- Received audio and video that is a playlist fetches nothing.
+- A message that would draw more than 200 000 characters (deeply nested
+  lists did) shows "Message too long to show".
+- Message HTML renders about twenty times faster on long input.
+- Custom emoji: at most 64 per message, four downloads at a time, none
+  above 256 KiB.
+- A picture larger than 20 MB by its message shows "Large file, tap to
+  load", and the media folder is swept again after every 50 MB written.
+- Files open only when name and content agree on a safe kind; the rest is
+  saved, with its name cleaned of bidi and zero-width characters.
+- A link whose text names another address than it opens asks first.
+- A room link from another app waits for "Look up".
+- People who share a display name show their user ID beside it, in the
+  chat, quotes, the room list and notifications.
+- Forwarding a file from an encrypted room into an unencrypted one
+  uploads a fresh copy, so the file's key stays out.
+- Collected logs go to the share sheet from Rustrx's own cache, with no
+  copy in Downloads.
+- Key exports are written privately and copied without following a link;
+  a second export on the same day gets a new name.
+- Privacy settings (receipts, typing, presence, notification text,
+  invitations from strangers, the last room, search history) moved out of
+  dconf into Rustrx's own settings file; the debug switches act only on
+  a test setup.
+- URL queries, tokens, server error bodies and command values are cut
+  from every log line, core and app.
+- Shared files each go into a folder of their own, written new, under one
+  size cap.
+- The QR scanner no longer crashes the app on some noisy camera frames.
+- Cache files are named by a hash of their ids, so two rooms or emoji can
+  never share one.
+- A file saved to Downloads cannot be redirected through a planted link.
+- Sent voice messages and prepared uploads are swept from the cache.
+- The password field is emptied after a login.
+- `url` 2.5.9.
+
+Chats:
+
+- Quick reactions show only emoji and short text, and nothing runs over
+  the buttons beside them (thanks dodoradio).
+- Closing the pulled-up menu in a chat no longer makes the chat bounce,
+  and reaching the bottom no longer loads older history (thanks
+  projectmoon).
+- Jumping to the first unread message shows the small loading indicator
+  at the top of the chat, not a large one over the messages (thanks
+  projectmoon).
+
+## Older releases
+
+0.8.3 and earlier are described on their
+[GitHub release pages](https://github.com/moWerk/rustrx/releases). The
+notes of the first releases are also in this repository:
+[0.4.2](RELEASE-0.4.2.md), [0.4.1](RELEASE-0.4.1.md),
+[0.4.0](RELEASE-0.4.0.md), [0.2.2](RELEASE-0.2.2.md),
+[0.2.1](RELEASE-0.2.1.md) and [0.2.0](RELEASE-0.2.0.md).
