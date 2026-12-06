@@ -849,9 +849,12 @@ mod tests {
     /// A homeserver over plain http away from the phone and the home
     /// network is refused by the server check and by a login, with the
     /// reason the UI words (audit NET-3); nothing is sent to it. 203.0.113.1
-    /// is a documentation address: nothing answers there.
-    /// Planted-bug: drop the `refuse_insecure` line after the build in
-    /// `probe_server` or `login_password`.
+    /// is a documentation address: nothing answers there, and where it is
+    /// black-holed (GitHub's runner) a client built first waited past the
+    /// minute, so the typed address is refused before the build.
+    /// Planted-bug: drop the `refuse_insecure_typed` line before the build in
+    /// `probe_server` or `login_password` (here the build fails fast and the
+    /// check after it still answers; on a black-holed network it times out).
     #[test]
     fn plain_http_servers_are_refused() {
         let (core, sink) = test_core();

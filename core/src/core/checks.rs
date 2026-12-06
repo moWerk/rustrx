@@ -81,6 +81,18 @@ pub(crate) fn refuse_insecure(homeserver: &url::Url) -> anyhow::Result<()> {
     }
 }
 
+/// The refusal for a typed address, before the client is built: building it
+/// goes to the network (discovery), and an address nothing answers kept a
+/// refused login waiting past the test's minute (plain_http_servers_are_refused
+/// on GitHub's runner). A server name without a scheme is asked over https;
+/// where its .well-known points is checked after the build.
+pub(crate) fn refuse_insecure_typed(server: &str) -> anyhow::Result<()> {
+    match url::Url::parse(server.trim()) {
+        Ok(u) if u.scheme() == "http" => refuse_insecure(&u),
+        _ => Ok(()),
+    }
+}
+
 /// Whether the consent page a new device sent is the account service's
 /// own (audit NET-2): https, on the host of the service's issuer or of its
 /// device authorization endpoint. None when it is; else the page's host.
@@ -207,6 +219,22 @@ mod tests {
         assert_eq!(with_refusal(json!({}), &wrapped)["reason"], "insecure_http");
         // any other error adds nothing
         assert_eq!(with_refusal(json!({"cmd": "x"}), &anyhow::anyhow!("other")), json!({"cmd": "x"}));
+    }
+
+    /// A typed address is refused before anything is built or asked: a
+    /// plain http one away from home; a bare server name or https passes
+    /// on to discovery. Planted-bug: only "https" let through (bare names
+    /// refused); planted-bug: the scheme compared case-sensitively on the
+    /// raw text (HTTP:// passes).
+    #[test]
+    fn a_typed_plain_http_address_is_refused_first() {
+        for bad in ["http://203.0.113.1:9", "HTTP://matrix.example.org", " http://matrix.example.org/ "] {
+            let err = refuse_insecure_typed(bad).unwrap_err();
+            assert_eq!(with_refusal(json!({}), &err)["reason"], "insecure_http", "{bad}");
+        }
+        for ok in ["matrix.org", "https://matrix.org", "http://192.168.2.15:8008", "http://localhost:8008", "example.org:8448", ""] {
+            assert!(refuse_insecure_typed(ok).is_ok(), "{ok}");
+        }
     }
 
     /// A loopback answer with an error (NET-10): a fixed reason and text,

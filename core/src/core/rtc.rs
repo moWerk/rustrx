@@ -34,9 +34,11 @@ use tokio::sync::mpsc;
 use super::rtc_audio::{CallAudio, Voices, FRAME, RATE};
 use rustrx_rtc_backend::SdkMatrixBackend;
 
-/// How long a call the library ended is kept, so that its own leave goes
-/// out before the room closes (a leave after that has lost the room's format
-/// and would go out as a sticky event; seen 2026-12-04, a declined ring).
+/// How long a call the library ended is kept at most while its own leave
+/// goes out, so that it goes out before the room closes (a leave after that
+/// has lost the room's format and would go out as a sticky event; seen
+/// 2026-12-04, a declined ring). It is waited for, not slept: a call placed
+/// again meanwhile starts as soon as the leave is out (review B1).
 const LIBRARY_LEAVE_MS: u64 = 3_000;
 /// How long a hang up while joining waits for the membership to get out,
 /// to leave it at once; past that the library's delayed leave ends it.
@@ -149,6 +151,17 @@ pub(crate) struct NativeCall {
     /// set at the hang up: the UI has its "ended" then, and hears nothing
     /// more of this call while it leaves
     quiet: Arc<std::sync::atomic::AtomicBool>,
+    /// "ended" (or "failed") was said for this call: claimed by whichever
+    /// side says it, the call's own end or a hang up, so the UI hears it
+    /// once (review B1: a call placed again while the library's leave went
+    /// out ended the old one a second time, and the page went from
+    /// "Calling…" to idle and back)
+    said_ended: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Claims the call's one "ended": true for the first caller only.
+fn claim_end(said_ended: &std::sync::atomic::AtomicBool) -> bool {
+    !said_ended.swap(true, std::sync::atomic::Ordering::AcqRel)
 }
 
 /// The one native call there is, with its serial number: a call's own task
@@ -375,6 +388,7 @@ impl Core {
         };
         let (ctl, rx) = mpsc::unbounded_channel();
         let quiet = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let said_ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // the new call takes the slot and the old one out of it in one step;
         // it joins once the old one has ended (its leave first)
         let (go, ready) = tokio::sync::oneshot::channel();
@@ -382,8 +396,8 @@ impl Core {
             let mut slot = self.rtc.lock().await;
             let room_id = room_id.to_owned();
             slot.put(|serial| {
-                let task = self.rt.spawn(self.rtc_run(serial, room, answer, rx, quiet.clone(), ready));
-                NativeCall { room_id, ctl, task, quiet }
+                let task = self.rt.spawn(self.rtc_run(serial, room, answer, rx, quiet.clone(), said_ended.clone(), ready));
+                NativeCall { room_id, ctl, task, quiet, said_ended }
             })
         };
         if let Some(old) = old {
@@ -403,15 +417,20 @@ impl Core {
     }
 
     /// Ends a call taken from the slot. One whose task is over has said
-    /// "ended" itself (review 2: never a second, stray one).
+    /// "ended" itself (review 2: never a second, stray one); so has one that
+    /// ended by itself and is still waiting for its leave to go out (review
+    /// B1), which is waited for all the same: its leave goes out before a
+    /// new call's join.
     async fn rtc_end(&self, call: NativeCall) {
         if call.task.is_finished() {
             return;
         }
-        tracing::info!("rtc: hang up");
         call.quiet.store(true, std::sync::atomic::Ordering::Release);
         let _ = call.ctl.send(Ctl::Hangup);
-        self.emit(json!({"ev": "rtc", "room_id": call.room_id, "state": "ended", "reason": "hangup"}));
+        if claim_end(&call.said_ended) {
+            tracing::info!("rtc: hang up");
+            self.emit(json!({"ev": "rtc", "room_id": call.room_id, "state": "ended", "reason": "hangup"}));
+        }
         let mut task = call.task;
         if tokio::time::timeout(Duration::from_millis(HANGUP_WAIT_MS), &mut task).await.is_err() {
             tracing::warn!("rtc: the call did not end in time; stopped");
@@ -432,14 +451,15 @@ impl Core {
         answer: bool,
         ctl: mpsc::UnboundedReceiver<Ctl>,
         quiet: Arc<std::sync::atomic::AtomicBool>,
+        said_ended: Arc<std::sync::atomic::AtomicBool>,
         ready: tokio::sync::oneshot::Receiver<()>,
     ) {
         let room_id = room.room_id().to_string();
         // the call it replaced is over (or its starter gone)
         let _ = ready.await;
-        if let Err(e) = self.rtc_drive(&room, answer, ctl, &quiet).await {
+        if let Err(e) = self.rtc_drive(&room, answer, ctl, &quiet, &said_ended).await {
             tracing::warn!("rtc: call failed: {e:#}");
-            if !quiet.load(std::sync::atomic::Ordering::Acquire) {
+            if claim_end(&said_ended) {
                 self.emit(json!({"ev": "rtc", "room_id": room_id, "state": "ended", "reason": "failed"}));
             }
         }
@@ -453,6 +473,7 @@ impl Core {
         answer: bool,
         mut ctl: mpsc::UnboundedReceiver<Ctl>,
         quiet: &std::sync::atomic::AtomicBool,
+        said_ended: &std::sync::atomic::AtomicBool,
     ) -> Result<()> {
         let t0 = std::time::Instant::now();
         let ms = || t0.elapsed().as_millis() as u64;
@@ -466,10 +487,9 @@ impl Core {
         };
         let peer = peer.map(|u| u.to_string()).unwrap_or_default();
         let muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let emit = |state: &str, extra: Value| {
-            if quiet.load(std::sync::atomic::Ordering::Acquire) {
-                return;
-            }
+        // the "ended" goes out by its claim alone (claim_end), every other
+        // state only while the call is not hung up
+        let say = |state: &str, extra: Value| {
             let mut ev = json!({
                 "ev": "rtc", "room_id": room_id, "state": state, "peer": peer, "peer_name": peer_name,
                 "direct": direct, "muted": muted.load(std::sync::atomic::Ordering::Relaxed),
@@ -478,6 +498,11 @@ impl Core {
                 o.extend(e.clone());
             }
             self.emit(ev);
+        };
+        let emit = |state: &str, extra: Value| {
+            if !quiet.load(std::sync::atomic::Ordering::Acquire) {
+                say(state, extra);
+            }
         };
         emit(if direct && !answer { "calling" } else { "connecting" }, json!({}));
         tracing::info!(direct, answer, "rtc: joining");
@@ -684,15 +709,29 @@ impl Core {
             _ => "hangup".to_owned(),
         };
         // the page hears the end at once; the leave goes on behind it
-        // (2026-12-05: the other side's hang up showed 3 s late)
-        emit("ended", json!({"reason": reason}));
+        // (2026-12-05: the other side's hang up showed 3 s late); a hang up
+        // has said it already
+        if claim_end(said_ended) {
+            say("ended", json!({"reason": reason}));
+        }
         if hung_up && !matches!(call.status(), CallStatus::Ended { .. }) {
             // by reference: a second holder of the call skipped the leave
             // when it had to be taken out of an Arc first
             leave_now(&call).await;
         } else {
             // the library leaves by itself; the call stays until that is out
-            tokio::time::sleep(Duration::from_millis(LIBRARY_LEAVE_MS)).await;
+            // (dropped, it aborts the leave), at most LIBRARY_LEAVE_MS. The
+            // library ends the session (subscribe_ended) and then sends the
+            // leave while it holds the call's state; asking for that state
+            // waits behind the send. Before, a fixed 3 s sleep: a call
+            // placed again after a decline started 3 s late (review B1)
+            let left = async {
+                let _ = call.subscribe_ended().wait_for(Option::is_some).await;
+                let _ = call.subscribe_memberships().await;
+            };
+            if tokio::time::timeout(Duration::from_millis(LIBRARY_LEAVE_MS), left).await.is_err() {
+                tracing::info!(ms = ms(), "rtc: the library's leave took long; let go");
+            }
             drop(call);
         }
         tracing::info!(ms = ms(), reason, "rtc: ended");
@@ -778,7 +817,8 @@ impl Core {
             }),
         )
         .await;
-        let _audio = match opened {
+        // closed off the core's workers when this task ends (review B6)
+        let _audio = DropOffThread(match opened {
             Ok(Ok(Ok(a))) => {
                 tracing::info!(ms = ms(), "rtc: sound on");
                 Some(a)
@@ -795,13 +835,28 @@ impl Core {
                 tracing::warn!("rtc: no call sound: PulseAudio did not answer in time");
                 None
             }
-        };
+        });
         while let Some(ev) = events.recv().await {
             match ev {
                 RoomEvent::TrackSubscribed { track: RemoteTrack::Audio(t), .. } => play_voice(&play, t),
                 RoomEvent::TrackUnsubscribed { track: RemoteTrack::Audio(t), .. } => voices.remove(&t.sid().to_string()),
                 _ => {}
             }
+        }
+    }
+}
+
+/// Drops what it holds on a thread of its own. The call's sound
+/// (CallAudio) joins its audio thread when dropped, the 20 ms poll and
+/// PulseAudio's disconnect; the media task that holds it is aborted on one
+/// of the core's two workers, which must not wait for that (review B6).
+struct DropOffThread<T: Send + 'static>(Option<T>);
+
+impl<T: Send + 'static> Drop for DropOffThread<T> {
+    fn drop(&mut self) {
+        if let Some(held) = self.0.take() {
+            // if no thread can be made, the closure and `held` drop here
+            let _ = std::thread::Builder::new().name("rtc-audio-close".to_owned()).spawn(move || drop(held));
         }
     }
 }
@@ -951,6 +1006,66 @@ mod tests {
         assert!(!slot.release(1), "the old task's end is not the new call's");
         assert_eq!(slot.get(), Some(&"new"));
         assert!(slot.release(2));
+    }
+
+    /// A call that ended by itself has said "ended" and waits for the
+    /// library's leave; a hang up meanwhile (a call placed again, "Call
+    /// again" after a decline) says nothing more, but still waits for the
+    /// leave to go out. One that has not said it is ended once, by the hang
+    /// up. Planted-bug: rtc_end not claiming the end (review B1, the stray
+    /// "ended"); planted-bug: rtc_end returning before the call's task.
+    #[test]
+    fn a_hang_up_after_the_calls_own_end_says_nothing_more() {
+        type Sink = std::sync::Mutex<Vec<String>>;
+        extern "C" fn collect(ctx: *mut std::ffi::c_void, json: *const std::ffi::c_char) {
+            let sink = unsafe { &*(ctx as *const Sink) };
+            if let Ok(mut events) = sink.lock() {
+                events.push(unsafe { std::ffi::CStr::from_ptr(json) }.to_string_lossy().into_owned());
+            }
+        }
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let sink: &'static Sink = Box::leak(Box::new(std::sync::Mutex::new(Vec::new())));
+        let emitter = crate::Emitter { cb: collect, ctx: crate::Ctx(sink as *const Sink as *mut std::ffi::c_void) };
+        let dir = std::env::temp_dir().join("rustrx-tests-never-written");
+        let core: &'static Core = Box::leak(Box::new(Core::new(rt.handle().clone(), None, dir, emitter)));
+        for said in [true, false] {
+            sink.lock().unwrap().clear();
+            let (ctl, mut rx) = mpsc::unbounded_channel();
+            let said_ended = Arc::new(std::sync::atomic::AtomicBool::new(said));
+            // the call's task: its leave still going out, over 100 ms after the hang up
+            let task = rt.spawn(async move {
+                let _ = rx.recv().await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            });
+            let call = NativeCall { room_id: "!r:example.org".to_owned(), ctl, task, quiet: Default::default(), said_ended: said_ended.clone() };
+            let t0 = std::time::Instant::now();
+            rt.block_on(core.rtc_end(call));
+            assert!(t0.elapsed() >= Duration::from_millis(100), "the old call's leave goes out first");
+            let ended: Vec<String> = sink.lock().unwrap().iter().filter(|e| e.contains(r#""state":"ended""#)).cloned().collect();
+            assert_eq!(ended.len(), if said { 0 } else { 1 }, "said before: {said}; {ended:?}");
+            assert!(said_ended.load(std::sync::atomic::Ordering::Acquire));
+        }
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert!(claim_end(&flag), "the first one says it");
+        assert!(!claim_end(&flag), "a second never");
+    }
+
+    /// The call's sound is closed on a thread of its own, never on the
+    /// thread (a core worker) that drops its holder. Planted-bug: drop the
+    /// held value in place.
+    #[test]
+    fn the_sound_closes_off_the_workers() {
+        struct Where(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Where {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(DropOffThread(Some(Where(tx))));
+        let closed_on = rx.recv_timeout(Duration::from_secs(5)).expect("closed");
+        assert_ne!(closed_on, std::thread::current().id());
+        drop(DropOffThread::<Where>(None));
     }
 
     /// Two calls started together: each takes what was there in the same

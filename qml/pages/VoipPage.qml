@@ -261,6 +261,7 @@ Page {
                 case "connecting": return qsTrId("rustrx-la-voip-connecting")
                 // a native call's dropout (NativeCall.h): back to the time once
                 // the media connection is up again
+                //: the call page while a native call's media connection comes back
                 //% "Reconnecting…"
                 case "connected": return page.call.reconnecting === true ? qsTrId("rustrx-la-voip-reconnecting") : page.clock(page.seconds)
                 }

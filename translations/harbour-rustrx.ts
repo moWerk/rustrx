@@ -3198,6 +3198,7 @@
     </message>
     <message id="rustrx-la-voip-reconnecting">
         <source>Reconnecting…</source>
+        <extracomment>the call page while a native call&apos;s media connection comes back</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-protocol-rtc">

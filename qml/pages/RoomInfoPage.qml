@@ -214,11 +214,11 @@ Page {
                 onClicked: app.startElementCall(roomId)
             }
             // a direct chat: a call with the other person in what they speak
-            // (the author's ask, 2026-12-04: no button per protocol): a
-            // native MatrixRTC call where they use Element X or MatrixRTC
-            // calls, else a classic one (the core picks, docs/CALLS.md
-            // "Which call"); end-to-end encrypted like its messages either
-            // way; the last entry, nearest the finger
+            // (the author's ask, 2026-12-04: no button per protocol): native
+            // unless the other person used classic calls here lately and
+            // never MatrixRTC (the core picks, docs/CALLS.md "Which call");
+            // end-to-end encrypted like its messages either way; the last
+            // entry, nearest the finger
             MenuItem {
                 visible: !page.isSpace && info.is_dm === true && !!info.dm_user && app.call.state === "idle"
                 //: a call with the one other person of a direct chat, in whatever their app speaks

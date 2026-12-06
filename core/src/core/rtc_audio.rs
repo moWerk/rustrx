@@ -49,8 +49,8 @@ const VOICE_MAX: usize = FRAME * 50;
 const VOICE_SLACK: usize = FRAME * 2;
 /// The window of that measure, in 10 ms frames (1 s).
 const VOICE_WINDOW: u32 = 100;
-/// The echo canceller's first guess of the way from our write to the
-/// microphone; AEC3 finds the real delay itself from there.
+/// The echo canceller's guess of the way from our write to the
+/// microphone, given with every frame; AEC3 finds the real delay itself.
 const ECHO_DELAY_MS: i32 = 50;
 /// How often the sound's figures go to the log (in 10 ms frames: 10 s).
 const STATS_FRAMES: u32 = 1000;
@@ -223,8 +223,7 @@ impl Pulse {
             (Some(true), Some(true)) => Some(true),
             _ => None,
         })?;
-        let mut apm = AudioProcessingModule::new(true, true, true, true);
-        let _ = apm.set_stream_delay_ms(ECHO_DELAY_MS);
+        let apm = AudioProcessingModule::new(true, true, true, true);
         Ok(Self { ml, ctx, play, rec, apm })
     }
 
@@ -295,6 +294,8 @@ impl Pulse {
             }
             while pending.len() >= FRAME {
                 let mut frame: Vec<i16> = pending.drain(..FRAME).collect();
+                // before every frame, as WebRTC documents it (review B4)
+                let _ = self.apm.set_stream_delay_ms(ECHO_DELAY_MS);
                 let _ = self.apm.process_stream(&mut frame, RATE as i32, 1);
                 // a full queue (the call side stalled) drops the frame
                 if mic.try_send(frame).is_err() {

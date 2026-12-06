@@ -839,6 +839,10 @@ impl Core {
 
     pub(crate) async fn probe_server(&'static self, user: Option<String>, homeserver: Option<String>) -> Result<()> {
         let server = Self::server_of(user.as_deref(), &homeserver)?;
+        // a typed http address is refused before the client is built, which
+        // goes to the network (it waited on an address nothing answers);
+        // the check after the build covers .well-known
+        super::checks::refuse_insecure_typed(&server)?;
         let client = self.build_client(&server, false).await.map_err(|e| anyhow!("{server}: {e}"))?;
         // http only on the phone or the home network, wherever the
         // address came from (typed, .well-known, a QR code; audit NET-3)
@@ -911,6 +915,10 @@ impl Core {
         }
         let result: Result<Client> = async {
             let server = Self::server_of(Some(&user), &homeserver)?;
+            // a typed http address is refused before the client is built, which
+            // goes to the network (it waited on an address nothing answers);
+            // the check after the build covers .well-known
+            super::checks::refuse_insecure_typed(&server)?;
             // before the store opens: this user's kept store, or a clean one
             let device = self.kept_device(Some(&user));
             tracing::info!(%server, "login: building the client");
@@ -953,6 +961,10 @@ impl Core {
         tokio::pin!(cancelled);
         let result: Result<Client> = async {
             let server = Self::server_of(user.as_deref(), &homeserver)?;
+            // a typed http address is refused before the client is built, which
+            // goes to the network (it waited on an address nothing answers);
+            // the check after the build covers .well-known
+            super::checks::refuse_insecure_typed(&server)?;
             // before the store opens: this user's kept store, or a clean one
             let device = self.kept_device(user.as_deref());
             tracing::info!(%server, "sso: building the client");
@@ -1165,6 +1177,10 @@ impl Core {
         tokio::pin!(cancelled);
         let result: Result<Client> = async {
             let server = Self::server_of(user.as_deref(), &homeserver)?;
+            // a typed http address is refused before the client is built, which
+            // goes to the network (it waited on an address nothing answers);
+            // the check after the build covers .well-known
+            super::checks::refuse_insecure_typed(&server)?;
             self.fresh_store_for_qr()?;
             let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;
             // http only on the phone or the home network, wherever the
@@ -1254,6 +1270,10 @@ impl Core {
         tokio::pin!(cancelled);
         let result: Result<Client> = async {
             let server = Self::server_of(user.as_deref(), &homeserver)?;
+            // a typed http address is refused before the client is built, which
+            // goes to the network (it waited on an address nothing answers);
+            // the check after the build covers .well-known
+            super::checks::refuse_insecure_typed(&server)?;
             let device = self.kept_device(user.as_deref());
             let kept = device.is_some();
             let client = self.build_client(&server, true).await.map_err(|e| anyhow!("{server}: {e}"))?;

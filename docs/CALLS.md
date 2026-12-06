@@ -386,7 +386,8 @@ in this order:
 4. Anything else, a person on another server whose device names their
    server hides and with no history here too: native.
 
-Before this change "Direct Matrix call" always placed a classic call, so a
+Before this change the same entry, then called "Direct call (Matrix VoIP)",
+always placed a classic call, so a
 client that speaks only classic calls was always reached; under this
 rule it still is, as long as its user called or answered here within 30
 days. Element X shows a classic call only as "Unsupported call". The pick
@@ -434,14 +435,20 @@ native call needs neither.
   call; elsewhere a group call that rings nobody), follows the library's
   status into "rtc" events (docs/PROTOCOL.md), publishes the microphone,
   plays every remote voice. A call the library ended (declined,
-  unanswered, the other side left) is kept a few seconds until the
-  library's own leave is out: dropped at once, it closed the room under
+  unanswered, the other side left) is kept until the library's own leave
+  is out, at most 3 s: dropped at once, it closed the room under
   the leave, which then went out in the wrong (sticky) format and the
-  membership stayed until the dead man's switch. One native call at a
+  membership stayed until the dead man's switch. The leave is waited for,
+  not slept: the library sends it while it holds the call's state, and
+  asking for that state waits behind the send. One native call at a
   time: the slot holds it with a serial number, a new call takes the
   slot and the old call out of it in one step and joins once the old one
   has left, and a call that ended by itself frees only its own slot (no
-  stray "ended" for an old room). Every end reaches the page at once:
+  stray "ended" for an old room). Each call says "ended" once: whoever
+  says it first, the call's own end or a hang up, claims it, so a call
+  placed again while the old one's leave goes out ("Call again" after a
+  decline) neither ends the old one a second time nor waits a fixed 3 s
+  (review B1). Every end reaches the page at once:
   a hang up, the other side's end, a failure before the join (`failed`).
   A hang up while joining leaves as soon as the membership is out, so the
   other side stops ringing; a mute meanwhile is kept, and the microphone
@@ -461,8 +468,11 @@ native call needs neither.
   xpolicy rule's aliencall group, as the classic calls; CallRoute's
   callStream), named `Rustrx native call` in PulseAudio's lists; WebRTC's
   audio processing module
-  (echo canceller with the played sound as reference, noise suppression,
-  gain control) between them.
+  (echo canceller with the played sound as reference and the delay hint
+  given before every microphone frame, noise suppression, gain control)
+  between them. At the call's end the sound is closed on a thread of its
+  own (`DropOffThread` in rtc.rs): closing joins the audio thread, which
+  the core's two workers must not wait for.
 - **The fast output.** The policy routes the aliencall group as VoIP,
   and on the Jolla Phone VoIP's sink class is the media output
   (`/etc/pulse/xpolicy.conf`: `sink_class_voip = $output_media_latency`,
