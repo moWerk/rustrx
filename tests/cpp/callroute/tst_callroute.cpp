@@ -203,6 +203,9 @@ private slots:
     // the call is on the phone (2026-12-06: the ringback on AirPods, the
     // call on the earpiece). Planted-bug: another card's own sink taken. Planted-bug: a sink not listed taken
     // for the card's. Planted-bug: mainline's stream left on the null sink.
+    // Planted-bug: the call left on the null sink on droid (2026-12-06,
+    // Bluetooth hands-free with a SIM: the policy parks it there, and the
+    // earbuds heard nothing).
     void whichSinksTheCallIsPulledFrom()
     {
         const uint32_t none = uint32_t(-1);
@@ -218,7 +221,10 @@ private slots:
         QVERIFY(pullBack(jp26, 2, 40, 0, false));    // to music mode
         QVERIFY(!pullBack(jp26, 42, 2, 0, false));   // another card's own
         QVERIFY(!pullBack(jp26, 41, 2, 0, false));   // not listed
-        QVERIFY(!pullBack(jp26, 3, 2, 0, false));    // the null sink, on droid
+        QVERIFY(pullBack(jp26, 3, 2, 0, false));     // the null sink, on droid (hands-free)
+        QVERIFY(pullBack(jp26, 3, 40, 0, false));    // and to music mode
+        QVERIFY(!nullSink(Output{ "sink.voip_rx", 6, 0, false }));
+        QVERIFY(!nullSink(Output{ "sink.null", 3, 0, false }));   // a card's sink of that name is not it
         // mainline: from the null sink to the card's new sink
         const QList<Output> ucm{ Output{ "sink.null", 0, none, false }, Output{ "alsa_output.HiFi", 5, 1, false } };
         QVERIFY(pullBack(ucm, 0, 5, 1, true));

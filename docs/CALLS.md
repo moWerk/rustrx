@@ -171,10 +171,13 @@ works, as Android App Support does it:
    that one of them moved away (the group has `route_audio`: a route
    change of the policy's own, a headset plugged in, moves it back to the
    media output); at most `Keys::kCallRouteMaxMoves` times a call. Only
-   from another output of the call's card (`CallRoutePlan::pullBack`): a
-   sink of its own, a Bluetooth or USB headset's, is where the policy sent
-   the call, and it stays there (with the short player, untested with a
-   real headset; a null sink standing in for one kept the call). The
+   from another output of the call's card, from a Bluetooth device's sink
+   while the call is elsewhere, and from the null sink
+   (`CallRoutePlan::pullBack`): with Bluetooth hands-free on (a SIM ready)
+   the policy parks the call there, where it is heard nowhere, and the
+   card's low-latency output plays it on `output-bluetooth_sco` (2026-12-06,
+   Jolla Phone and Moondrop earbuds: a test tone was heard only after the
+   move). A sink of another card stays. The
    sinks share the card's route, so the earpiece and the loudspeaker port
    set on the primary output hold there too. Nothing needs moving back:
    the streams end with the call, and `module-stream-restore-nemo` runs

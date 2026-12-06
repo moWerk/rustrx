@@ -292,13 +292,23 @@ inline int callSink(const QList<Output> &outputs, uint32_t card, bool ucm, uint3
     return -1;
 }
 
+// PulseAudio's null sink (module-null-sink, no card): sound that plays
+// nowhere
+inline bool nullSink(const Output &o)
+{
+    return o.card == uint32_t(-1) && o.name == QLatin1String("sink.null");
+}
+
 // Whether a call stream on sink `on` goes to the call's sink `to`: on
 // droid from another output of the call's card (the policy's media
 // output) or a Bluetooth device's sink (the policy sends the call to music
 // mode, and the call is elsewhere: 2026-12-06, the ringback on AirPods,
-// the call on the earpiece); a sink not listed yet, or of another card,
-// stays. On mainline from anywhere (the profile switch leaves it on the
-// null sink).
+// the call on the earpiece) or the null sink (the policy parks the call
+// there while Bluetooth hands-free is on, where it is heard nowhere:
+// 2026-12-06, the Jolla Phone with a SIM, a test tone not heard in the
+// earbuds until moved to sink.fast); a sink not listed yet, or of another
+// card, stays. On mainline from anywhere (the profile switch leaves it on
+// the null sink too).
 inline bool pullBack(const QList<Output> &outputs, uint32_t on, uint32_t to, uint32_t card, bool ucm)
 {
     if (on == to)
@@ -307,7 +317,7 @@ inline bool pullBack(const QList<Output> &outputs, uint32_t on, uint32_t to, uin
         return true;
     for (const Output &o : outputs)
         if (o.index == on)
-            return o.card == card || o.bluetooth;
+            return o.card == card || o.bluetooth || nullSink(o);
     return false;
 }
 
