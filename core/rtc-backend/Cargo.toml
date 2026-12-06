@@ -1,0 +1,33 @@
+# Copyright 2026 Element Creations Ltd.
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+# matrix-rust-rtc's matrix-rtc-matrix-sdk crate, ported to matrix-sdk 0.20
+# for Rustrx: see README.md. Its licence is upstream's, in LICENSE.
+
+[package]
+name = "rustrx-rtc-backend"
+version = "0.6.1"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+description = "matrix-rust-rtc's MatrixBackend over matrix-sdk 0.20 (a port of matrix-rtc-matrix-sdk v0.6.1)"
+
+[lib]
+name = "rustrx_rtc_backend"
+path = "src/sdk.rs"
+
+[dependencies]
+matrix-rtc-core = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1" }
+# the core's own features (rustrx-core's Cargo.toml), so a build of this
+# crate alone is the same SDK: experimental-widgets brings the encrypted
+# custom to-device send and the MSC4140 delayed events
+matrix-sdk = { version = "0.20.0", default-features = false, features = [
+    "e2e-encryption", "automatic-room-key-forwarding", "bundled-sqlite",
+    "rustls-aws-lc-rs", "experimental-widgets",
+] }
+# only to name crypto::CollectStrategy (matrix-sdk does not re-export it)
+matrix-sdk-base = { version = "=0.20.0", default-features = false, features = ["e2e-encryption"] }
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
+serde_json = "1"
+async-trait = "0.1"
+log = "0.4"

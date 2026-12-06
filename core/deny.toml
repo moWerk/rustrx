@@ -38,6 +38,26 @@ allow = [
     "Unlicense",
     "Zlib",
 ]
+# AGPL-3.0-only for these crates only (review 10): matrix-rust-rtc's, for
+# native calls, and its matrix-sdk crate ported in rtc-backend/ (docs/CALLS.md
+# "Native calls" on the combination with GPL-3.0-or-later). Anything else
+# that brings AGPL fails the check.
+exceptions = [
+    { allow = ["AGPL-3.0-only"], crate = "matrix-rtc-core" },
+    { allow = ["AGPL-3.0-only"], crate = "matrix-rtc-call" },
+    { allow = ["AGPL-3.0-only"], crate = "matrix-rtc-call-sdk" },
+    { allow = ["AGPL-3.0-only"], crate = "matrix-rtc-transport" },
+    { allow = ["AGPL-3.0-only"], crate = "matrix-rtc-livekit" },
+    { allow = ["AGPL-3.0-only"], crate = "rustrx-rtc-backend" },
+    # Mozilla's root certificates as data (CDLA-Permissive-2.0), for the
+    # crate that carries them only: matrix-rust-rtc's workspace turns on
+    # LiveKit's and reqwest's webpki roots itself, on purpose (the native
+    # store is empty on Android), and features only add up, so our own
+    # manifest cannot turn them off (review 21). The call's connections
+    # (LiveKit, its token request) trust these roots alongside the system's
+    # store; the rest of Rustrx uses the system's store only.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
+]
 
 [bans]
 # two generations of the RustCrypto and rand stacks come with the SDK
@@ -48,3 +68,6 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# matrix-rust-rtc is not on crates.io: its crates come by commit from here
+# (core/Cargo.toml pins the rev)
+allow-git = ["https://github.com/element-hq/matrix-rust-rtc"]

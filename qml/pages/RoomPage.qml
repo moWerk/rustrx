@@ -152,7 +152,7 @@ Page {
             }
             // opened by Answer on an incoming call: join it
             if (rustrx.takePendingCall() === roomId)
-                app.startElementCall(roomId)
+                app.answerCall(roomId)
             readOnArrival()
             // back from a search result: to that message, not to the old place
             if (searchJump.length) {
@@ -906,10 +906,11 @@ Page {
 
             Item { width: 1; height: Theme.paddingMedium }
 
-            // this room's classic call runs while the user reads the chat:
-            // back to it (the call page no longer keeps the user away)
+            // this room's call (classic or native, app.call) runs while the
+            // user reads the chat: back to it (the call page no longer keeps
+            // the user away)
             BackgroundItem {
-                visible: rustrx.voip.state !== "idle" && rustrx.voip.state !== "incoming" && rustrx.voip.roomId === roomId
+                visible: app.call.state !== "idle" && app.call.state !== "incoming" && app.call.roomId === roomId
                 width: parent.width
                 height: visible ? Theme.itemSizeSmall : 0
                 onClicked: app.showVoip()
@@ -924,7 +925,7 @@ Page {
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: qsTrId("rustrx-la-call-return").arg(rustrx.voip.peerName || "")
+                        text: qsTrId("rustrx-la-call-return").arg(app.call.peerName || "")
                         color: Theme.highlightColor
                     }
                 }
@@ -934,10 +935,14 @@ Page {
             // this room's open call page, back to it
             BackgroundItem {
                 readonly property bool inIt: !!app.elementCallPage && app.elementCallPage.roomId === roomId
-                visible: inIt || !!(page.roomInfo && page.roomInfo.in_call)
+                // not while our own call there shows above (a native one is
+                // the room's call too)
+                visible: (inIt || !!(page.roomInfo && page.roomInfo.in_call))
+                         && !(app.call.state !== "idle" && app.call.roomId === roomId)
                 width: parent.width
                 height: visible ? Theme.itemSizeSmall : 0
-                onClicked: app.startElementCall(roomId)
+                // natively (app.nativeIn) it joins the running call, ringing nobody
+                onClicked: app.nativeIn(roomId) && !inIt ? app.startNativeCall(roomId, "", true) : app.startElementCall(roomId)
                 Row {
                     x: Theme.horizontalPageMargin
                     anchors.verticalCenter: parent.verticalCenter

@@ -1120,15 +1120,16 @@ Page {
                         }
                     }
 
-                    // a classic call runs while the user is in the chats: back to it
+                    // a call runs (classic or native, app.call) while the user is
+                    // in the chats: back to it
                     Loader {
                         width: parent.width
-                        active: rustrx.voip.state !== "idle" && rustrx.voip.state !== "incoming"
+                        active: app.call.state !== "idle" && app.call.state !== "incoming"
                         sourceComponent: BannerItem {
                             onClicked: app.showVoip()
                             //: %1 the other person
                             //% "Call with %1. Tap to return to it."
-                            text: qsTrId("rustrx-la-call-return").arg(rustrx.voip.peerName || "")
+                            text: qsTrId("rustrx-la-call-return").arg(app.call.peerName || "")
                         }
                     }
 

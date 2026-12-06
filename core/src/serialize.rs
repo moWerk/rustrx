@@ -146,6 +146,14 @@ pub(crate) fn latest_event_id(room: &Room) -> Option<matrix_sdk::ruma::OwnedEven
 /// One line for the room list: what the last message was, who sent it in
 /// a group (`None` sender for direct chats and own messages say "You"),
 /// and that sender's picture (its mxc address; none for one's own).
+/// A direct chat for calls: marked direct and at most two joined, so a call
+/// there is one-to-one and rings the other member. The one definition, for
+/// the native call (rtc.rs) and the UI ("direct_call", app.nativeIn; review
+/// 13).
+pub(crate) async fn direct_call_room(room: &Room) -> bool {
+    room.is_direct().await.unwrap_or(false) && room.joined_members_count() <= 2
+}
+
 pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<String>, Option<String>, Option<OwnedMxcUri>) {
     let value = room.latest_event();
     let (text, sender) = match &value {
@@ -394,6 +402,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "topic": room.topic(),
         "alias": room.canonical_alias().map(|a| a.to_string()),
         "is_dm": is_dm,
+        "direct_call": direct_call_room(room).await,
         // the person of a direct chat: the invite dialog's contacts
         "dm_user": if is_dm {
             room.direct_targets().iter().find_map(|t| t.as_user_id().map(|u| u.to_string()))

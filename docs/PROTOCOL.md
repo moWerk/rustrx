@@ -230,6 +230,14 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `call_end` | | `call_ended` |
 | `call_decline` | `room_id`, `event_id` (the ring) | |
 
+### Native calls (MatrixRTC without the WebView; docs/CALLS.md "Native calls")
+| cmd | fields | answered by |
+|---|---|---|
+| `rtc_call` | `room_id`, `answer?` (a ring being answered, or a running call joined: rings nobody) | `rtc` events until one with state `ended` (also at once with `failed` when the room is not found); a native call running elsewhere is ended first, and the new one joins once it has left |
+| `rtc_pick` | `room_id` (a direct chat) | `rtc_pick`: which call "Direct Matrix call" places there |
+| `rtc_hangup` | | `rtc` with state `ended` |
+| `rtc_mute` | `on` (the microphone off; false: on again) | `rtc` with the new `muted` |
+
 ### 1:1 calls (legacy m.call.*; the call itself runs in the UI)
 | cmd | fields | answered by |
 |---|---|---|
@@ -341,6 +349,8 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `call_message` | `data` (for the page) |
 | `call_ended` | `room_id` |
 | `call_ring` | `room_id`, `room_name`, `sender`, `sender_name`, `ring` (asked for a ring, the room's "Ring me in this room" is on and the account's Calls rule too; else the quiet line of a group call), `event_id`, `expires_ms` |
+| `rtc` | the native call: `room_id`, `state` (`calling`: it rings the other member of a direct chat; `connecting`: joining, or the other side answered and their voice is still on its way; `connected`: their voice reached us and decrypts, the call's time starts; `ended`), `peer` (the other member of a direct chat, else empty), `peer_name` (theirs, or the room's name), `direct` (a direct chat: a one-to-one call that can ring), `muted`, `reconnecting` (the media connection is being re-established after a dropout), `since_ms` (with `connected`: when their voice was first heard, epoch ms), `reason` (with `ended`: `declined`, `unanswered`, `others_left`, `left`, `hangup`, `failed`, or another name matrix-rust-rtc gives) |
+| `rtc_pick` | `room_id`, `native` (a native call; false: a classic one), `join` (a MatrixRTC call runs there: joined, ringing nobody), `why` (`running`: a MatrixRTC call of someone else's runs there, `member`: the other member has been in a MatrixRTC call there, `classic`: no MatrixRTC membership of theirs and a classic call of theirs there in the last 30 days, `default`: anything else, so native; docs/CALLS.md "Which call") |
 | `calls_allowed` | `room_id` |
 | `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `ring` (an invite in a room whose "Ring me in this room" is on; false makes it quiet, and false on every other type) |
 | `voip_sent` | `room_id`, `type`, `call_id` (from the content, "" without), `event_id` |
@@ -349,7 +359,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 
 ### Room object
 `room_id`, `name`, `topic`, `alias`, `avatar_path` (a cached file), `avatar_v`, `has_avatar`,
-`state` (`joined`, `invited`), `is_dm`, `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `tags` (the room's tags of one's own, m.tag `u.*`, without the `u.`, sorted; the room filter by tag), `encrypted`,
+`state` (`joined`, `invited`), `is_dm`, `direct_call` (a direct chat with at most two joined: a call there is one-to-one and rings, natively where it can; the core's one definition, for native calls and the UI), `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `tags` (the room's tags of one's own, m.tag `u.*`, without the `u.`, sorted; the room filter by tag), `encrypted`,
 `unread` (counted from our read receipt over the events in memory as the SDK counts them, core/src/core/unread.rs: exact while the receipt is in memory and kept when the SDK unloads it, the last count plus what came since; short of the receipt the highest floor known, which never falls back when the room is closed: the SDK 0.20 count then fell to the messages of its last chunk), `unread_floor` (true when `unread` is above 0 and only a floor: the SDK's count without our receipt, which was not among the events in memory when the count began, so it counted every message there (a stored count after a start, higher than that, is not one); false once the receipt is in memory, and kept false when the SDK unloads it; the room list and the cover show the number as "20+"), `notifications_floor` (the same for `notifications` where that number is ours, higher than the server's: a room set to all messages shows it), `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights` (the server's, or ours counted the same way when higher), `server_notifications` (the server's `notifications` alone: a rise is a message the homeserver pushed, for the push channel's liveness check, src/UnifiedPush.cpp), `inbox` (the room's unread mentions for the inbox, newest first, each `event_id`, `sender`, `name`, `ts`, `preview` (at most 100 characters, the first line that is not a reply's quote): what the push rules highlight among others' messages, collected over the event cache, so encrypted rooms too; kept in `inbox.json` across a restart; core/src/core/inbox.rs), `ts` (last activity, ms), `latest_event_id`,
 `preview`, `preview_sender`, `preview_sender_avatar` (in a group, the cached picture of
 the latest message's sender, a file per picture shared by every room; null until the core has

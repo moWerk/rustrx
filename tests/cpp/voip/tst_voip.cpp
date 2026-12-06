@@ -604,6 +604,28 @@ private slots:
         QCOMPARE(cmd.value("content").toMap().value("reason").toString(), QStringLiteral("user_busy"));
     }
 
+    // A classic invite while a native call runs (review 5): busy, and the
+    // classic side stays idle. Planted-bug: setOtherCall ignored (it rang
+    // over the native call).
+    void busyDuringANativeCall()
+    {
+        Voip b;
+        b.setOwnUserId(QStringLiteral("@b:example.org"));
+        QSignalSpy sent(&b, &Voip::command);
+        b.setOtherCall(true);
+        b.handleEvent(invite("c1", 60000, true));
+        QCOMPARE(b.state(), QStringLiteral("idle"));
+        QCOMPARE(sent.count(), 1);
+        const QVariantMap cmd = sent.at(0).at(0).toMap();
+        QCOMPARE(cmd.value("type").toString(), QStringLiteral("m.call.hangup"));
+        QCOMPARE(cmd.value("content").toMap().value("call_id").toString(), QStringLiteral("c1"));
+        QCOMPARE(cmd.value("content").toMap().value("reason").toString(), QStringLiteral("user_busy"));
+        // the native call over: it rings again
+        b.setOtherCall(false);
+        b.handleEvent(invite("c2", 60000, true));
+        QCOMPARE(b.state(), QStringLiteral("incoming"));
+    }
+
     // Planted-bug: no sender check (a third person in the room who saw
     // the call's id hangs it up).
     void othersInTheRoomCannotEndIt()

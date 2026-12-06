@@ -3196,6 +3196,20 @@
         <source>Connecting…</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-reconnecting">
+        <source>Reconnecting…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-protocol-rtc">
+        <source>MatrixRTC</source>
+        <extracomment>the call page&apos;s line under the name: the protocol of a native call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-protocol-voip">
+        <source>Matrix VoIP</source>
+        <extracomment>the call page&apos;s line under the name: the protocol of a classic call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-voip-elsewhere">
         <source>Answered on another device</source>
         <translation type="unfinished"></translation>
@@ -3234,13 +3248,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-call-element">
-        <source>Group call (Element Call)</source>
+        <source>Element group call</source>
         <extracomment>a call with everyone in the room through Element Call</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-voip-call">
-        <source>Direct call (Matrix VoIP)</source>
-        <extracomment>a classic Matrix call with the one other person of a direct chat</extracomment>
+        <source>Direct Matrix call</source>
+        <extracomment>a call with the one other person of a direct chat, in whatever their app speaks</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-swipe-hint">

@@ -24,12 +24,16 @@ import "../components"
 // A classic one-to-one call (rustrx.voip): who, how far it got, and the
 // buttons for it. It follows the call's state and goes when the call ends.
 // Or an Element Call ring (`ring`): only its ringing, Answer and Decline,
-// as the classic call's; Answer opens the room and its call.
+// as the classic call's; Answer opens the room and its call. Or a native
+// call (rustrx.rtc, NativeCall.h), which has the classic call's face; Answer
+// on a ring starts one where Element Call runs natively (app.nativeIn).
 Page {
     id: page
     objectName: "voipPage"
 
-    readonly property var call: rustrx.voip
+    // the classic call, or a native one (NativeCall.h, the same face),
+    // given by app.showVoip
+    property var call: rustrx.voip
     // an Element Call ring: { account, roomId, eventId, name }; null for the classic call
     property var ring: null
     // in the call window over the lock screen (CallWindow.qml): it closes
@@ -48,6 +52,13 @@ Page {
     // (0.8 audit: the chat could not be reached during a call). Not while
     // it rings, where the swipe answers, nor dark at the ear.
     backNavigation: page.callState !== "incoming" && !rustrx.callDark
+    // when the screen last came back from dark at the ear (ms; the hang up's
+    // guard)
+    property real litAt: 0
+    Connections {
+        target: rustrx
+        onCallDarkChanged: if (!rustrx.callDark) page.litAt = Date.now()
+    }
 
     // the call's length, while it runs
     property int seconds
@@ -138,11 +149,31 @@ Page {
         height: parent.height * 0.55
         onAnswered: {
             if (!page.ring) { page.call.answer(page.videoCall && page.answerCamera); return }
-            // the room's call page takes its place (over the lock screen
-            // the window goes: the call runs in the app, unlocked)
             var r = page.ring
+            // answered natively in a direct chat, without the WebView
+            // (app.nativeIn)
+            var nativeAnswer = app.nativeIn(r.roomId) && r.account === rustrx.accountKey
+            // over the lock screen a native call stays in this window, this
+            // page showing it (review 6: the window went and the call page
+            // opened behind the lock)
+            if (nativeAnswer && page.inCallWindow) {
+                // the ring off the page first: its end would close the
+                // window (onRingingChanged)
+                page.ring = null
+                page.call = rustrx.rtc
+                service.stopRinging(r.roomId, false)
+                rustrx.startNativeCall(r.roomId, r.name, true)
+                return
+            }
+            // the room's call page takes its place (over the lock screen
+            // the window goes: Element Call's page runs in the app, unlocked)
             if (page.inCallWindow) page.closeRequested()
             else pageStack.pop(undefined, PageStackAction.Immediate)
+            if (nativeAnswer) {
+                service.stopRinging(r.roomId, false)
+                app.startNativeCall(r.roomId, r.name, true)
+                return
+            }
             rustrx.answerRing(r.account, r.roomId)
         }
         onDeclined: page.ring ? rustrx.declineRing(page.ring.account, page.ring.roomId, page.ring.eventId) : page.call.reject()
@@ -187,6 +218,22 @@ Page {
             color: Theme.highlightColor
             text: page.peerName
         }
+        // which protocol the call speaks (review 16), from the call this
+        // page shows; an Element Call ring says nothing yet
+        Label {
+            visible: !page.ring
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Theme.fontSizeExtraSmall
+            color: Theme.secondaryColor
+            text: page.call.native
+                  //: the call page's line under the name: the protocol of a native call
+                  //% "MatrixRTC"
+                  ? qsTrId("rustrx-la-voip-protocol-rtc")
+                  //: the call page's line under the name: the protocol of a classic call
+                  //% "Matrix VoIP"
+                  : qsTrId("rustrx-la-voip-protocol-voip")
+        }
         Label {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
@@ -204,7 +251,10 @@ Page {
                                         : qsTrId("rustrx-la-voip-incoming")
                 //% "Connecting…"
                 case "connecting": return qsTrId("rustrx-la-voip-connecting")
-                case "connected": return page.clock(page.seconds)
+                // a native call's dropout (NativeCall.h): back to the time once
+                // the media connection is up again
+                //% "Reconnecting…"
+                case "connected": return page.call.reconnecting === true ? qsTrId("rustrx-la-voip-reconnecting") : page.clock(page.seconds)
                 }
                 switch (page.call.endReason) {
                 //% "Declined"
@@ -268,7 +318,8 @@ Page {
             id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
             // four buttons in a video call: as wide apart as the width allows
-            readonly property int count: switchButton.visible ? 4 : 3
+            // (two in a native call, voice only so far)
+            readonly property int count: (switchButton.visible ? 1 : 0) + (videoButton.visible ? 1 : 0) + 2
             spacing: Math.min(Theme.paddingLarge * 3,
                               (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
@@ -293,8 +344,10 @@ Page {
             // mark, or the camera page's video mode). Every direct call
             // starts as one call; video joins once it is answered (a
             // renegotiation), and the switch waits while ours is out.
+            // (not in a native call: voice only so far, NativeCall.h)
             IconButton {
-                visible: !page.ring
+                id: videoButton
+                visible: !page.ring && !page.call.native
                 enabled: !page.call.negotiating && (page.call.video || page.callState === "connected")
                 width: Theme.itemSizeLarge
                 height: width
@@ -320,7 +373,10 @@ Page {
             width: Theme.itemSizeExtraLarge
             height: width
             _showPress: false
-            onClicked: page.call.hangup()
+            // not in the moment the screen comes back from the ear: a cheek
+            // or a finger lowering the phone is not a hang up (2026-12-05,
+            // a call ended 0.7 s after the screen lit up again)
+            onClicked: if (Date.now() - page.litAt >= Tunables.hangupAfterEarMs) page.call.hangup()
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2
@@ -343,7 +399,14 @@ Page {
         PageButton {
             //% "Call again"
             text: qsTrId("rustrx-bt-voip-again")
+            // the same kind of call again: a native one stays native
+            // (2026-12-06: it went out as a classic call, which the native
+            // side never saw)
             onClicked: {
+                if (page.call.native) {
+                    app.startNativeCall(page.lastRoomId, page.lastPeerName, false)
+                    return
+                }
                 var info = rustrx.roomInfo(page.lastRoomId)
                 if (info.dm_user) rustrx.placeCall(page.lastRoomId, info.dm_user, page.lastPeerName || info.dm_user, page.lastCamera)
             }

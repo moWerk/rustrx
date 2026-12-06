@@ -532,6 +532,18 @@ pub(crate) enum Command {
     KnockSeen { room_id: String, user_ids: Vec<String> },
     /// No to an incoming call's ring (`event_id` of the ring).
     CallDecline { room_id: String, event_id: String },
+    // --- native calls (MatrixRTC without the WebView, rtc.rs) ---
+    /// Joins the room's call natively, ending a native call elsewhere first.
+    /// In a direct chat it rings the other member, unless `answer` (a ring
+    /// being answered). Answered by "rtc" events until one says "ended".
+    RtcCall { room_id: String, answer: Option<bool> },
+    /// Which call "Direct call" places in this direct chat (native or
+    /// classic, by what the other member speaks): "rtc_pick".
+    RtcPick { room_id: String },
+    /// Leaves the native call; "rtc" with state "ended" follows.
+    RtcHangup,
+    /// The microphone of the native call off (`on`) or on again.
+    RtcMute { on: bool },
     // --- 1:1 calls (legacy m.call.*; the call itself is the UI's) ---
     /// One m.call.* event (VOIP_TYPES), its content as the UI built it;
     /// answered by "voip_sent".
@@ -647,12 +659,13 @@ mod tests {
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
         "unignore_user", "storage_info", "clear_media", "account_options", "change_password", "deactivate_account",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
+        "rtc_call", "rtc_pick", "rtc_hangup", "rtc_mute",
         "voip_send", "turn_server", "dev_ring",
     ];
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 256;
+    const REQUIRED_FIELDS: usize = 259;
 
 
     /// The names serde knows, from its own error for an unknown tag

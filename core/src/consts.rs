@@ -100,6 +100,8 @@ pub(crate) const TIMELINE_COALESCE: Duration = Duration::from_millis(60);
 /// Of the shutdown's budget, at most this (and at most a fifth) is kept
 /// for stopping the runtime after the client paused.
 pub(crate) const SHUTDOWN_RUNTIME_RESERVE: Duration = Duration::from_millis(500);
+/// How much of a quit a running native call may take to leave (review 4).
+pub(crate) const RTC_SHUTDOWN: Duration = Duration::from_millis(2_000);
 /// How many of the rooms (and threads) that had a timeline lately get
 /// their event caches held at shutdown, besides the open ones: those whose
 /// timeline went shortly before may still be shrunk from the store.

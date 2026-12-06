@@ -9,6 +9,10 @@ description = "Matrix core for Rustrx, a SailfishOS client: matrix-rust-sdk behi
 name = "rustrx"
 crate-type = ["cdylib"]
 
+# the native calls' Matrix side, a crate of its own for its licence
+[workspace]
+members = ["rtc-backend"]
+
 [dependencies]
 matrix-sdk = { version = "0.20.0", default-features = false, features = [
     "e2e-encryption", "automatic-room-key-forwarding", "bundled-sqlite",
@@ -46,6 +50,35 @@ zeroize = "1"
 sha2 = "0.10"
 # openat for the export into Downloads (in the tree through tokio and others)
 libc = "0.2"
+# Native calls (MatrixRTC without the WebView, docs/CALLS.md "Native calls"):
+# Element's matrix-rust-rtc, v0.6.1 by its commit (not on crates.io), without
+# its matrix-sdk crate, whose place takes rtc_backend.rs on this SDK.
+# AGPL-3.0-only; see docs/CALLS.md for what that means for the library.
+matrix-rtc-core = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1" }
+matrix-rtc-call = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1" }
+matrix-rtc-transport = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1" }
+matrix-rtc-call-sdk = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1", features = ["livekit"] }
+matrix-rtc-livekit = { git = "https://github.com/element-hq/matrix-rust-rtc", rev = "65a6303ee8772ed3cfcf118b502d70265f669e84", version = "0.6.1" }
+# the SFU client and WebRTC itself (LiveKit's prebuilt libwebrtc, linked
+# statically; its C++ needs clang >= 21, core/build-aarch64.sh); the system's
+# certificates only, as the rest of the app (review 21: webpki-roots is
+# CDLA-Permissive-2.0, which deny.toml rejects)
+livekit = { version = "0.9.7", features = ["rustls-tls-native-roots"] }
+# their Matrix side on this SDK: upstream's matrix-rtc-matrix-sdk, ported to
+# matrix-sdk 0.20, in a crate of its own under its own licence
+# (AGPL-3.0-only; rtc-backend/README.md)
+rustrx-rtc-backend = { path = "rtc-backend", version = "0.6.1" }
+# LiveKit's token request (rtc.rs, livekit_http): matrix-rust-rtc takes a
+# reqwest 0.12 client, matrix-sdk uses 0.13; in the tree through
+# matrix-rtc-livekit
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots"] }
+# the process's TLS provider, chosen for LiveKit's connections (rtc.rs); in
+# the tree through matrix-sdk and LiveKit
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+# PulseAudio for the call's sound (rtc_audio.rs), linked as the app links it
+# (review 7: no hand-declared C API, no libloading); pa_v8: the oldest
+# PulseAudio it asks for, Sailfish has 17
+libpulse-binding = { version = "2.30", default-features = false, features = ["pa_v8"] }
 
 # one codegen unit at -O3 (audit CB10, the C2): the library 85 to 58 MB,
 # 11 MB less resident, the session restored 78 ms sooner at a cold start;

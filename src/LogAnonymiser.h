@@ -18,8 +18,9 @@
 //
 //  - one's own accounts: me, me2, ... (in the order given)
 //  - other user IDs user1, rooms room1, aliases alias1, events event1,
-//    mxc media media1, device IDs (only where a key names them: the app
-//    knows no own device ID) device1, servers server1; the same in a URL,
+//    mxc media media1, device IDs (where a key names them: the app
+//    knows no own device ID; and after a user in a MatrixRTC member ID,
+//    user1:device1, the native calls' log) device1, servers server1; the same in a URL,
 //    percent-encoded or not
 //  - matrix.org's servers and matrix.to stay recognisable (kKeptServers)
 //  - removed: IPv4/IPv6 addresses [ip], e-mail addresses [email], phone
@@ -233,8 +234,10 @@ inline QString anonymise(const QString &text, const QStringList &ownUsers)
         return m.captured(1) + names.number(QStringLiteral("media"), m.captured(2).toLower() + QLatin1Char('/') + m.captured(3));
     });
 
-    // user IDs: @localpart:server, %40localpart%3Aserver in a URL
-    const QRegularExpression user = re(QStringLiteral("(?<![\\w\\]])(?:@|%40)([A-Za-z0-9._=+-]+)") + sep
+    // user IDs: @localpart:server, %40localpart%3Aserver in a URL; also
+    // after "_", as in MatrixRTC's state keys "_@u:server_DEVICE_m.call"
+    // (review 12)
+    const QRegularExpression user = re(QStringLiteral("(?<![A-Za-z0-9\\]])(?:@|%40)([A-Za-z0-9._=+-]+)") + sep
                                        + QStringLiteral("(") + server + QStringLiteral(")"));
     out = replaceEach(out, user, [&](const QRegularExpressionMatch &m) {
         if (!isServer(m.captured(2)))
@@ -282,9 +285,10 @@ inline QString anonymise(const QString &text, const QStringList &ownUsers)
     });
 
     // device IDs, where a key names them: device_id=X, "device_id": "X",
-    // DeviceId("X"), device_ids: ["X", "Y"]
+    // DeviceId("X"), device_ids: ["X", "Y"], device=X (the native calls'
+    // media attach)
     static const QRegularExpression deviceKey = re(QStringLiteral(
-        "\\b([a-z_]*device_ids?|deviceIds?|from_device|DeviceId|OwnedDeviceId)(\"?\\s*[=:(]\\s*(?:Some\\()?)(\\[[^\\]]*\\]|\"[^\"]*\"|[A-Za-z0-9_+/=-]+)"));
+        "\\b([a-z_]*device_ids?|deviceIds?|from_device|DeviceId|OwnedDeviceId|device)(\"?\\s*[=:(]\\s*(?:Some\\()?)(\\[[^\\]]*\\]|\"[^\"]*\"|[A-Za-z0-9_+/=-]+)"));
     out = replaceEach(out, deviceKey, [&](const QRegularExpressionMatch &m) {
         static const QRegularExpression token(QStringLiteral("[A-Za-z0-9_+/=-]{4,}"));
         static const QStringList words = { QStringLiteral("None"), QStringLiteral("Some"), QStringLiteral("null"),
@@ -293,6 +297,39 @@ inline QString anonymise(const QString &text, const QStringList &ownUsers)
             return words.contains(t.captured(0)) ? t.captured(0) : names.number(QStringLiteral("device"), t.captured(0));
         });
         return m.captured(1) + m.captured(2) + value;
+    });
+
+    // devices listed under their user, the user a name by now: the crypto
+    // store's missing_devices_by_user={"user1": {"X", "Y"}}
+    static const QRegularExpression devicesOfUser = re(QStringLiteral("(\"(?:me\\d*|user\\d+)\":\\s*\\{)([^{}]*)(\\})"));
+    out = replaceEach(out, devicesOfUser, [&](const QRegularExpressionMatch &m) {
+        static const QRegularExpression quoted(QStringLiteral("\"([A-Za-z0-9_+/=-]{4,})\""));
+        const QString value = replaceEach(m.captured(2), quoted, [&](const QRegularExpressionMatch &t) {
+            return QLatin1Char('"') + names.number(QStringLiteral("device"), t.captured(1)) + QLatin1Char('"');
+        });
+        return m.captured(1) + value + m.captured(3);
+    });
+
+    // MatrixRTC's member IDs (native calls, core rtc.rs): a user ID with its
+    // device after it, "@u:server:DEVICE" or "@u:server/DEVICE", and the
+    // call's slot label "!room:server/m.call#room/DEVICE"; the user is a
+    // name by now, so the device follows "me", "user1" or "#room/". A device
+    // ID has a capital or a digit, a URL's path word after a user does not
+    // (".../profile/user1/displayname")
+    static const QRegularExpression memberDevice = re(QStringLiteral(
+        "\\b((?:me\\d*|user\\d+)[:/]|#room/)([A-Za-z0-9]{6,})\\b"));
+    out = replaceEach(out, memberDevice, [&](const QRegularExpressionMatch &m) {
+        static const QRegularExpression placeholder(QStringLiteral("^(?:server|room|user|me|device|event|media|alias)\\d*$"));
+        static const QRegularExpression capitalOrDigit(QStringLiteral("[A-Z0-9]"));
+        if (placeholder.match(m.captured(2)).hasMatch() || !capitalOrDigit.match(m.captured(2)).hasMatch())
+            return m.captured(0);
+        return m.captured(1) + names.number(QStringLiteral("device"), m.captured(2));
+    });
+    // and in a call membership's state key, "_user1_DEVICE_m.call"
+    static const QRegularExpression stateKeyDevice = re(QStringLiteral(
+        "(?<![A-Za-z0-9])((?:me\\d*|user\\d+)_)([A-Za-z0-9]{4,})(?=_m\\.call)"));
+    out = replaceEach(out, stateKeyDevice, [&](const QRegularExpressionMatch &m) {
+        return m.captured(1) + names.number(QStringLiteral("device"), m.captured(2));
     });
 
     // URL hosts, then servers named by a key

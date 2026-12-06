@@ -41,6 +41,9 @@
 //    TEST ONLY for the next call: "wave" (the tone's: sine, ticks, pink-noise), "play_ms" and
 //    "queue_ms" (the player's buffer and queue), "fast": false (the call stays on the policy's
 //    sink, CallRoute)}
+//   {"rtc": direct|answer|hangup|mute|status, "room_id", "on"}   TEST ONLY: a native call
+//    (NativeCall.h) driven from a shell (review 13): direct as "Direct Matrix call" does it (the
+//    pick, then native or classic), answer joins the room's call, mute with "on"
 //   {"cmd": call_start, "room_id", "voice", "skip_lobby"}, {"cmd": refresh_rooms}
 //   {"cmd": dev_ring, "room_id"}         TEST ONLY: a made-up classic call rings
 //                                        (the core's dev_ring), in every process
@@ -64,6 +67,7 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
           { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern", "wave", "play_ms", "queue_ms", "fast" } },
+        { "rtc", { "direct", "answer", "hangup", "mute", "status" }, { "room_id", "on" } },
     };
     // core commands, each with its own keys
     static const QMap<QString, QStringList> commands{

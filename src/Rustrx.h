@@ -39,6 +39,7 @@ class RoomModel;
 class TimelineModel;
 class UnifiedPush;
 class Voip;
+class NativeCall;
 class CallRoute;
 class CallState;
 class OtherPlayers;
@@ -200,6 +201,9 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(UnifiedPush *push READ push NOTIFY shownAccountChanged)
     // classic 1:1 calls (m.call.*, WebRTC through GStreamer)
     Q_PROPERTY(Voip *voip READ voip CONSTANT)
+    // a native call (MatrixRTC without the WebView, NativeCall.h): Voip's
+    // face, the call in the core
+    Q_PROPERTY(NativeCall *rtc READ rtc CONSTANT)
     // others' presence and status messages (Presence.h)
     Q_PROPERTY(Presence *presence READ presence CONSTANT)
     // the open thread's messages (root and replies), beside the room's
@@ -334,6 +338,14 @@ public:
     // classic call's go to rustrx.voip), as the notification's buttons
     Q_INVOKABLE void answerRing(int account, const QString &roomId);
     Q_INVOKABLE void declineRing(int account, const QString &roomId, const QString &eventId);
+    // A native call in this room of the shown account: rings the other
+    // member of a direct chat, or `answer`s their ring or joins the running
+    // call (docs/CALLS.md "Native calls")
+    Q_INVOKABLE void startNativeCall(const QString &roomId, const QString &peerName, bool answer);
+    // "Direct Matrix call" in a direct chat: the core picks what the other member
+    // speaks (rtc_pick, docs/CALLS.md "Which call"), then a native call or a
+    // classic one starts; directCallPlaced when it has
+    Q_INVOKABLE void directCall(const QString &roomId, const QString &invitee, const QString &name);
     Q_INVOKABLE void retryRestore();
     // "Start over" in the dialog for a lost store key: a new key, the old
     // stores kept aside (StoreKeyGuard::moveAside), every account asked
@@ -456,6 +468,7 @@ public:
     // push on or off, for every account (Settings, "when Rustrx is closed")
     Q_INVOKABLE void setPushEnabled(bool on);
     Voip *voip() const { return m_voip; }
+    NativeCall *rtc() const { return m_rtc; }
     Presence *presence() const { return m_presence; }
     // the file the stand-in's unit looks for (in the sandbox's own config folder)
     static QString backgroundFlagPath() { return Handover::backgroundFlagPath(); }
@@ -648,6 +661,8 @@ signals:
                   bool ring, const QString &eventId, int expiresMs, int account);
     // answered or declined: the ringing notification goes
     void callAnswered(const QString &roomId);
+    // "Direct Matrix call" started its call, native or classic: its page
+    void directCallPlaced();
     // starting a call opened the room's calls to everyone (permissions)
     void callsAllowed(const QString &roomId);
     void knockRequestsChanged();
@@ -987,6 +1002,11 @@ private:
     int m_allTargetsFollowers = 0;
     // the account the classic call is on (its events and commands)
     int m_voipKey = 0;
+    // the account the native call runs on
+    int m_rtcKey = 0;
+    // a "Direct Matrix call" waiting for the core's pick: room_id, invitee, name
+    // and the account
+    QVariantMap m_directCall;
     // a call handed over by the stand-in, until its account is logged in
     QVariantMap m_pendingVoip;
     // handleEvent, looked up once for the queued calls from the core's threads
@@ -1008,6 +1028,7 @@ private:
     // the first account's push
     UnifiedPush *m_push;
     Voip *m_voip;
+    NativeCall *m_rtc;
     CallRoute *m_callRoute;
     CallState *m_callState;
     OtherPlayers *m_otherPlayers;

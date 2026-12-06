@@ -223,6 +223,9 @@ pub(crate) struct Core {
     /// the rooms' "Ring me in this room" switches, as read from the store
     /// (call.rs); one write at a time
     ring_rooms: Mutex<call::RingRooms>,
+    /// the native call, if any (rtc.rs): its own lock, never the state's,
+    /// since a call's start and end wait on the network
+    rtc: Mutex<rtc::CallSlot<rtc::NativeCall>>,
     /// deleting one's own messages after a while: the wake-up for a pass
     /// and one write of the rooms' choices at a time (auto_delete.rs)
     auto_delete: auto_delete::AutoDelete,
@@ -274,6 +277,8 @@ mod presence;
 mod push;
 mod qrlink;
 pub(crate) mod rooms;
+mod rtc;
+mod rtc_audio;
 mod session;
 mod session_file;
 mod spaces;
@@ -293,11 +298,17 @@ impl Core {
     /// A core on `rt`; `owned` is the runtime behind it when the core is
     /// to stop it itself (tests), none for the shared one.
     pub(crate) fn new(rt: tokio::runtime::Handle, owned: Option<Runtime>, data_dir: PathBuf, emitter: Emitter) -> Self {
+        // rustls' provider for the process, before any client is made:
+        // matrix-sdk brings aws-lc-rs and LiveKit (native calls) ring, and
+        // with both rustls chooses none by itself, so a client built without
+        // one of its own panicked (a login's probe sent nothing,
+        // plain_http_servers_are_refused); aws-lc-rs, as before LiveKit
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let voip_seen = std::sync::Mutex::new(call::VoipSeen::load(&data_dir.join(call::VOIP_SEEN_FILE)));
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
-               ring_rooms: Mutex::new(call::RingRooms::default()), auto_delete: auto_delete::AutoDelete::default(),
+               ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(rtc::CallSlot::default()), auto_delete: auto_delete::AutoDelete::default(),
                auto_save: auto_save::AutoSave::default(), qr_check: Mutex::new(None),
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),

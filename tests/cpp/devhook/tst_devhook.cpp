@@ -23,7 +23,7 @@ class TestDevHook : public QObject
 
 private slots:
     // Planted-bug: "voip" missing from the kinds (every call test
-    // refused). Planted-bug: "tab" missing from ui's keys. Planted-bug:
+    // refused); the same for "rtc" (native calls, review 13). Planted-bug: "tab" missing from ui's keys. Planted-bug:
     // "trim" missing from memory's keys (the trim reading refused).
     void theToolingsRequestsPass_data()
     {
@@ -65,6 +65,11 @@ private slots:
                  "{\"voip\":\"switch\"}",
                  "{\"voip\":\"place\",\"room_id\":\"!r:example.org\",\"invitee\":\"@b:example.org\",\"tone\":true,\"wave\":\"pink-noise\",\"fast\":false}",
                  "{\"voip\":\"answer\",\"aec\":false,\"play_ms\":60,\"queue_ms\":40}",
+                 "{\"rtc\":\"direct\",\"room_id\":\"!r:example.org\"}",
+                 "{\"rtc\":\"answer\",\"room_id\":\"!r:example.org\"}",
+                 "{\"rtc\":\"mute\",\"on\":true}",
+                 "{\"rtc\":\"hangup\"}",
+                 "{\"rtc\":\"status\"}",
              })
             QTest::newRow(j) << QString::fromLatin1(j);
     }
@@ -96,6 +101,8 @@ private slots:
                  "{\"ui\":\"logout\"}",
                  "{\"ui\":\"open_room\",\"url\":\"https://example.org\"}",
                  "{\"voip\":\"transfer\"}",
+                 "{\"rtc\":\"ring\"}",
+                 "{\"rtc\":\"direct\",\"room_id\":\"!r:example.org\",\"invitee\":\"@b:example.org\"}",
                  "{\"voip\":\"place\",\"room_id\":\"!r:example.org\",\"lifetime\":1}",
                  "{\"quit\":true,\"cmd\":\"logout\"}",
                  "{\"state\":true,\"rooms\":true}",

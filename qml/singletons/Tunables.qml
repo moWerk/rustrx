@@ -136,6 +136,14 @@ QtObject {
     // call ended (or the ring, unanswered), so answering does not let it
     // play between the ring and the call
     readonly property int musicBackDelayMs: 2000
+    // the ringback's cycle while our call rings (harbour-rustrx.qml): its
+    // 1 s tone (qml/sounds/ringback.wav) every this many ms, the European
+    // ringing tone's 1 s on, 4 s off
+    readonly property int ringbackCycleMs: 5000
+    // the call page's hang up ignores taps this long after the screen comes
+    // back from dark at the ear: a deliberate one is never this quick, a
+    // cheek or a finger lowering the phone is (VoipPage.qml)
+    readonly property int hangupAfterEarMs: 1000
 
     // counts and limits
     // a reply's quote tapped: older pages loaded at most to find the original

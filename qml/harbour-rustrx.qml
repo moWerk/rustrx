@@ -17,6 +17,7 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import QtMultimedia 5.6
 import "pages"
 import "call-gate.js" as CallGate
 import "app-lock.js" as AppLockRules
@@ -309,7 +310,7 @@ ApplicationWindow {
         onTriggered: {
             if (!rustrx.push.offered.length) return
             if (pageStack.busy || app.prototypeNoticeUp || !cfg.prototypeNoticeSeen || app.secretsNoticeUp
-                    || rustrx.voip.state !== "idle"
+                    || app.call.state !== "idle"
                     || (pageStack.currentPage && pageStack.currentPage.objectName === "verifyNotice")
                     || !pageStack.find(function (p) { return p.objectName === "main" })) {
                 interval = Tunables.retryIntervalMs
@@ -543,16 +544,45 @@ ApplicationWindow {
         // (InstallCheck.h), and its stand-in is pushed once, not at every
         // return to the front
         if (rustrx.outdated && pageStack.currentPage && pageStack.currentPage.objectName === "outdatedPage") return
-        pageStack.push(Qt.resolvedUrl("pages/VoipPage.qml"))
+        pageStack.push(Qt.resolvedUrl("pages/VoipPage.qml"), { call: app.call })
     }
     // the screen at the ear during a call on the earpiece: the call page
     // goes dark (MCE does it only for the phone app's route, see CallState)
     Loader {
-        active: rustrx.voip.state !== "idle" && rustrx.voip.state !== "incoming" && !rustrx.voip.speaker
+        active: app.call.state !== "idle" && app.call.state !== "incoming" && !app.call.speaker
         source: "components/CallProximity.qml"
         onActiveChanged: if (!active) rustrx.setCallNear(false)
     }
     property string lastVoipState: "idle"
+    // the call that runs: a native one (rustrx.rtc, NativeCall.h) while it is
+    // not idle, else the classic one; both have Voip's face, so the checks
+    // below and the call page take either
+    readonly property var call: rustrx.rtc.state !== "idle" ? rustrx.rtc : rustrx.voip
+    // the ringback while our call rings at the other end, so a call that
+    // rings is heard to ring (2026-12-05: silence and a dark screen at the
+    // ear looked frozen): part of the call's sound, a "phone" stream on the
+    // call's route (earpiece or loudspeaker), 425 Hz for 1 s every 5 s (the
+    // European ringing tone). Not ngfd's tone generator: the profile and Do
+    // not disturb mute its indicator tones, a notification's sound, which
+    // this is not
+    // made only while it rings: an open "phone" stream stays in the call
+    // group, paused, as long as the sound exists
+    Loader {
+        id: ringback
+        active: app.ringingOut
+        sourceComponent: SoundEffect {
+            source: "sounds/ringback.wav"
+            category: "phone"
+        }
+    }
+    readonly property bool ringingOut: app.call.state === "outgoing"
+    Timer {
+        interval: Tunables.ringbackCycleMs
+        repeat: true
+        triggeredOnStart: true
+        running: app.ringingOut && ringback.status === Loader.Ready
+        onTriggered: ringback.item.play()
+    }
 
     // "Pause music during calls" (App > Behaviour, the author's ask): other
     // apps' players pause while a call rings (as the phone app and Element
@@ -568,7 +598,7 @@ ApplicationWindow {
         for (var id in r) if (r[id].ring && r[id].eventId !== "" && !r[id].quiet) return true
         return false
     }
-    readonly property bool callSounding: (rustrx.voip.state !== "idle" && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet))
+    readonly property bool callSounding: (app.call.state !== "idle" && !(app.call.state === "incoming" && app.call.quiet))
                                          || elementRinging || elementCallPages > 0
     readonly property bool holdMusic: cfg.pauseMusicInCalls && callSounding
     onHoldMusicChanged: {
@@ -576,7 +606,7 @@ ApplicationWindow {
         else musicBack.restart()
     }
     Timer { id: musicBack; interval: Tunables.musicBackDelayMs; onTriggered: rustrx.holdOtherPlayers(false) }
-    Timer { id: voipRetry; interval: Tunables.retryIntervalMs; onTriggered: if (rustrx.voip.state !== "idle") app.showVoip() }
+    Timer { id: voipRetry; interval: Tunables.retryIntervalMs; onTriggered: if (app.call.state !== "idle") app.showVoip() }
     Connections {
         target: rustrx.voip
         // ringing (also a ring handed over by the stand-in), or answered
@@ -591,6 +621,41 @@ ApplicationWindow {
             if (s === "incoming") { if (!rustrx.voip.quiet) app.ringUp(null) }
             else if (s === "connecting" || s === "connected") app.showVoip()
         }
+    }
+
+    // a native call placed or answered: its page, as a classic call's
+    Connections {
+        target: rustrx.rtc
+        onChanged: {
+            var s = rustrx.rtc.state
+            if (s === app.lastRtcState) return
+            app.lastRtcState = s
+            if (s === "outgoing" || s === "connecting" || s === "connected") app.showVoip()
+        }
+    }
+    property string lastRtcState: "idle"
+    // "Direct Matrix call" placed its call, native or classic (Rustrx::directCall)
+    Connections {
+        target: rustrx
+        onDirectCallPlaced: app.showVoip()
+    }
+    // Element Call natively in a direct chat (Element X's calls, the mirror
+    // of "Direct Matrix call"); a group room's call keeps Element Call's page
+    function nativeIn(roomId) {
+        return rustrx.roomInfo(roomId).direct_call === true
+    }
+    // Answer on an Element Call ring (its notification), or the room's "in
+    // a call" row: a native call (nativeIn), else Element Call's page
+    function answerCall(roomId) {
+        if (nativeIn(roomId)) startNativeCall(roomId, "", true)
+        else startElementCall(roomId)
+    }
+    // A native call: in a direct chat it rings the other member; `answer`
+    // takes their ring or joins the running call
+    function startNativeCall(roomId, peerName, answer) {
+        if (rustrx.voip.state !== "idle") return
+        rustrx.startNativeCall(roomId, peerName || "", !!answer)
+        showVoip()
     }
 
     // A call rings (a classic one, or an Element Call ring): its page full
@@ -641,7 +706,7 @@ ApplicationWindow {
                 service.stopRinging(r.roomId, false)
                 return
             }
-            if (r.roomId === app.ringShown || rustrx.voip.state !== "idle") return
+            if (r.roomId === app.ringShown || app.call.state !== "idle") return
             app.ringShown = r.roomId
             app.ringUp(r)
         }
@@ -699,7 +764,7 @@ ApplicationWindow {
         onScreenLockedChanged: {
             if (!rustrx.screenLocked || app.callWindow || !cfg.forceCallUi) return
             if (rustrx.voip.state === "incoming") { if (!rustrx.voip.quiet) app.showCallWindow(null) }
-            else if (rustrx.voip.state === "idle" && app.elementRing()) app.showCallWindow(app.elementRing())
+            else if (app.call.state === "idle" && app.elementRing()) app.showCallWindow(app.elementRing())
         }
     }
     // back in front (from the cover, a notification, the lock screen) while
@@ -708,8 +773,8 @@ ApplicationWindow {
         target: Qt.application
         // (a quiet one, in a room that does not ring, keeps to its notification)
         onActiveChanged: {
-            if (Qt.application.active && rustrx.voip.state !== "idle"
-                    && !(rustrx.voip.state === "incoming" && rustrx.voip.quiet)) app.showVoip()
+            if (Qt.application.active && app.call.state !== "idle"
+                    && !(app.call.state === "incoming" && app.call.quiet)) app.showVoip()
             if (Qt.application.active) showOutdated()
         }
     }
@@ -798,7 +863,7 @@ ApplicationWindow {
             if (rustrx.verificationState !== "unverified" && rustrx.recoveryState !== "incomplete") return
             if (pageStack.busy || app.prototypeNoticeUp || !cfg.prototypeNoticeSeen || app.secretsNoticeUp
                     || (rustrx.storeState === "no_secrets" && !cfg.secretsNoticeSeen)
-                    || rustrx.voip.state !== "idle"
+                    || app.call.state !== "idle"
                     || !pageStack.find(function (p) { return p.objectName === "main" })) {
                 interval = Tunables.retryIntervalMs
                 restart()
@@ -941,7 +1006,7 @@ ApplicationWindow {
             // Answer on a call while its room is open already: join now
             // (a room opened anew starts it itself, RoomPage)
             if (rustrx.openRoomId === roomId && rustrx.takePendingCall() === roomId)
-                app.startElementCall(roomId)
+                app.answerCall(roomId)
         }
         //: a call was started where only moderators could take part; the starter could change that
         //% "Everyone in this room can now take part in calls"
@@ -1735,7 +1800,7 @@ ApplicationWindow {
         pageStack.push(Qt.resolvedUrl("pages/RoomPage.qml"),
                        { roomId: roomId, roomName: rustrx.roomInfo(roomId).name || "", receiptHeld: held }, PageStackAction.Immediate)
         // a call's page went with the pop: back on top of the room
-        if (rustrx.voip.state !== "idle") showVoip()
+        if (app.call.state !== "idle") showVoip()
     }
 
     // TEST ONLY (dev hook room_search): the room's search over its page,

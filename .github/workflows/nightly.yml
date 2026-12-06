@@ -13,11 +13,41 @@ on:
 jobs:
   core:
     runs-on: ubuntu-24.04
+    env:
+      # native calls: webrtc-sys's C++ needs clang >= 21 (ubuntu-24.04's
+      # clang 18 fails its version check)
+      CC: clang-21
+      CXX: clang++-21
     defaults:
       run:
         working-directory: core
     steps:
       - uses: actions/checkout@v5
+      # clang 21 from apt.llvm.org; libpulse for the call's sound
+      # (rtc_audio.rs links it through libpulse-binding)
+      - name: clang 21 and libpulse
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list >/dev/null
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang-21 libpulse-dev
+      # LiveKit's prebuilt libwebrtc for the runner (x86_64), pinned: the
+      # tag webrtc-sys-build names and the archive's sha256 (computed
+      # 2026-12-06), downloaded once into the cache and handed on as
+      # LK_CUSTOM_WEBRTC, so the build checks what it links
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/rustrx
+          key: libwebrtc-webrtc-a545de4-linux-x64
+      - name: libwebrtc, pinned
+        run: |
+          dir="$HOME/.cache/rustrx/webrtc-a545de4"
+          zip="$dir/webrtc-linux-x64-release.zip"
+          mkdir -p "$dir"
+          [ -f "$zip" ] || curl -fsSL -o "$zip" https://github.com/livekit/rust-sdks/releases/download/webrtc-a545de4/webrtc-linux-x64-release.zip
+          echo "2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd  $zip" | sha256sum -c -
+          [ -f "$dir/linux-x64-release/webrtc.ninja" ] || (cd "$dir" && unzip -q -o "$zip")
+          echo "LK_CUSTOM_WEBRTC=$dir/linux-x64-release" >> "$GITHUB_ENV"
       # the toolchain of the releases (core/build-aarch64.sh); the tests run
       # for the runner's x86_64, the releases are cross-built for aarch64
       - uses: dtolnay/rust-toolchain@master
@@ -26,9 +56,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-      # --locked: the tests use the Cargo.lock of the releases
+      # --locked: the tests use the Cargo.lock of the releases; --workspace:
+      # the native calls' backend crate (core/rtc-backend) too
       - name: Core tests
-        run: cargo test --locked
+        run: cargo test --locked --workspace
 
   # advisories, licences, bans and sources against Cargo.lock (core/deny.toml,
   # audit FFI-11); no build. Nightly, so a new advisory reddens no push.

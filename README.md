@@ -215,7 +215,7 @@ and a message's long-press menu can be put in your own order.
   ban; asking to join yourself; a preview before joining by address or
   link. Joining by part of a name searches the public directories of your
   server and matrix.org, or another server you name.
-- Classic 1:1 calls in direct chats ("Direct call (Matrix VoIP)" in the
+- Classic 1:1 calls in direct chats ("Direct Matrix call" in the
   pulley of the chat's page), the ones Element Web and Android and
   nheko make (`m.call.*`): end-to-end encrypted in an encrypted chat, audio
   through GStreamer's WebRTC with Opus and an echo canceller, on the
@@ -242,7 +242,7 @@ and a message's long-press menu can be put in your own order.
   runs and play again after it (Settings > App > Behaviour > "Pause music
   during calls", on by default; Element Call too). How the
   earpiece works on Sailfish OS: docs/CALLS.md.
-- Calls through Element Call in a WebView ("Group call (Element Call)"
+- Calls through Element Call in a WebView ("Element group call"
   in the pulley of a room's page), with the SDK's widget driver
   behind it: incoming calls ring (VoIP ringtone, Answer, Decline), a
   running call shows in the room and the list. The room's chat is
@@ -338,8 +338,8 @@ and a message's long-press menu can be put in your own order.
   there once they are that old, while Rustrx runs). People you invite can
   read the room's earlier encrypted messages where its history is shared;
   the invitation says so, or that they cannot.
-  Its pulley starts with "Direct call (Matrix VoIP)" in a direct chat,
-  then "Group call (Element Call)"; leaving the room or space is
+  Its pulley starts with "Direct Matrix call" in a direct chat,
+  then "Element group call"; leaving the room or space is
   a button at the end of the page. Moderation as the room's power levels
   allow: roles, muting, removing, banning (from a whole space too),
   revoking invitations, removing someone's recent messages, who may do

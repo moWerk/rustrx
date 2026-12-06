@@ -169,7 +169,7 @@ Page {
         anchors.fill: parent
         contentHeight: column.height
 
-        // the entry nearest the finger first (Direct call in a direct chat,
+        // the entry nearest the finger first (Direct Matrix call in a direct chat,
         // then Group call), Invite farthest; leaving is a button at the page's end, since
         // as the nearest entry it was taken in error (dodoradio)
         PullDownMenu {
@@ -207,23 +207,24 @@ Page {
             }
             // every room: a call through Element Call (the author's name, 0.8.9)
             MenuItem {
-                visible: !page.isSpace && rustrx.voip.state === "idle"
+                visible: !page.isSpace && app.call.state === "idle"
                 //: a call with everyone in the room through Element Call (in an encrypted room it needs the Gecko 153 add-on)
-                //% "Group call (Element Call)"
+                //% "Element group call"
                 text: qsTrId("rustrx-me-call-element")
                 onClicked: app.startElementCall(roomId)
             }
-            // a direct chat: a classic call, end-to-end encrypted like its
-            // messages; the last entry, nearest the finger
+            // a direct chat: a call with the other person in what they speak
+            // (the author's ask, 2026-12-04: no button per protocol): a
+            // native MatrixRTC call where they use Element X or MatrixRTC
+            // calls, else a classic one (the core picks, docs/CALLS.md
+            // "Which call"); end-to-end encrypted like its messages either
+            // way; the last entry, nearest the finger
             MenuItem {
-                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && rustrx.voip.state === "idle"
-                //: a classic Matrix call with the one other person of a direct chat
-                //% "Direct call (Matrix VoIP)"
+                visible: !page.isSpace && info.is_dm === true && !!info.dm_user && app.call.state === "idle"
+                //: a call with the one other person of a direct chat, in whatever their app speaks
+                //% "Direct Matrix call"
                 text: qsTrId("rustrx-me-voip-call")
-                onClicked: {
-                    rustrx.placeCall(roomId, info.dm_user, info.name || info.dm_user)
-                    app.showVoip()
-                }
+                onClicked: rustrx.directCall(roomId, info.dm_user, info.name || info.dm_user)
             }
         }
 

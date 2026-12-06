@@ -65,6 +65,7 @@ HEADERS += src/Rustrx.h \
     src/CallState.h \
     src/OtherPlayers.h \
     src/Voip.h \
+    src/NativeCall.h \
     src/VideoFrames.h \
     src/AecFrames.h \
     src/CallKeepAlive.h \
@@ -146,6 +147,7 @@ DISTFILES += qml/harbour-rustrx.qml \
     qml/components/*.qml \
     qml/cover/*.qml \
     qml/singletons/*.qml \
+    qml/sounds/*.wav \
     rpm/harbour-rustrx.spec \
     harbour-rustrx.desktop
 

@@ -29,6 +29,9 @@ Window {
 
     // an Element Call ring for the page (VoipPage.ring), null for the classic call
     property var ring: null
+    // the call the page shows (VoipPage.call): the classic one, or a native
+    // one (NativeCall.h), which an Answer on the ring here turns it into
+    property var call: rustrx.voip
     signal done()
 
     // the page's pageStack is this window's (the main window's otherwise)
@@ -53,6 +56,7 @@ Window {
             VoipPage {
                 inCallWindow: true
                 ring: callWindow.ring
+                call: callWindow.call
                 onCloseRequested: callWindow.done()
             }
         }

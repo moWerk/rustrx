@@ -777,10 +777,11 @@ void Voip::handleEvent(const QVariantMap &ev)
             m_partyId = newId();
             finish(QStringLiteral("replaced"), true, QStringLiteral("user_busy"));
         }
-        if (m_state != QLatin1String("idle")) {
+        if (m_state != QLatin1String("idle") || m_otherCall) {
             // busy: the caller hears so instead of ringing for a minute
+            // (also while a native call runs, setOtherCall)
             if (callId != m_callId) {
-                qInfo() << "voip: invite while busy, answered busy";
+                qInfo() << "voip: invite while busy, answered busy" << (m_otherCall ? "(a native call runs)" : "");
                 emit command({ { "cmd", "voip_send" }, { "room_id", ev.value("room_id") }, { "type", "m.call.hangup" },
                                { "content", QVariantMap{ { "call_id", callId }, { "party_id", newId() },
                                                          { "version", c.value("version") }, { "reason", "user_busy" } } } });

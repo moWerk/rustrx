@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The call entries of a room page's pulley (RoomInfoPage.qml, 0.8.9, the
-author's names): "Direct call (Matrix VoIP)" the last entry, nearest the
-finger, only in a direct chat with its person known; "Group call (Element
-Call)" above it, in every room that is not a space.
+author's names): "Direct call" the last entry, nearest the finger, only in
+a direct chat with its person known, placing what the other person speaks
+(native or classic, the author's ask 2026-12-04: no button per protocol);
+"Group call (Element Call)" above it, in every room that is not a space.
 
 Planted bugs, each caught below: the two entries swapped (Group call
 nearest the finger), Direct call without its direct-chat condition (it
@@ -45,10 +46,17 @@ def test_direct_call_only_in_a_direct_chat():
 
 def test_names_agree_with_the_ts():
     items = menu_items()
-    for item, msg_id, name in ((items[-1], "rustrx-me-voip-call", "Direct call (Matrix VoIP)"),
-                               (items[-2], "rustrx-me-call-element", "Group call (Element Call)")):
+    for item, msg_id, name in ((items[-1], "rustrx-me-voip-call", "Direct Matrix call"),
+                               (items[-2], "rustrx-me-call-element", "Element group call")):
         assert '//% "' + name + '"' in item, name
         assert ts_source(msg_id) == name, msg_id
+
+
+def test_direct_call_lets_the_core_pick():
+    # Planted-bug: the entry places a classic call itself again (Element X
+    # shows it as "Unsupported call")
+    direct = menu_items()[-1]
+    assert "rustrx.directCall(" in direct and "placeCall" not in direct, direct
 
 
 def test_at_most_four_entries_in_a_group_room():
