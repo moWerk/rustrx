@@ -35,6 +35,10 @@ Item {
 
     // this engine's own copy of the settings (components/Settings.qml)
     Settings { id: cfg }
+    // TEST ONLY: rings post in the silent category (a volume key's,
+    // silenceRing), so test calls ring without a sound on the phones; dev
+    // mode only: dconf write /apps/harbour-rustrx/debugSilentRings true
+    DebugValue { id: debugSilentRings; name: "debugSilentRings"; defaultValue: false }
     // whether a notification shows the message itself or only a count
     property alias notifyText: cfg.notifyText
     // who and which chat, outside the app (notifications; the cover reads it too)
@@ -455,6 +459,24 @@ Item {
         // up; with "Force Call UI in front" off the ring is the notification only
         rustrx.ringPosted(ring && !n.quiet && cfg.forceCallUi)
     }
+    // a volume key while it rings silences it, as in the phone app
+    // (VoipPage): the call rings on without a sound. lipstick plays the
+    // ringtone (the category's feedback) while the notification is up and
+    // stops it only when that goes, so it is closed and posted again in a
+    // category without feedback (x-harbour-rustrx.silenced), without a
+    // second banner
+    function silenceRing(roomId) {
+        var n = ringing[roomId]
+        if (!n || !n.ring || n.quiet || n.silenced) return
+        if (n.adopted) { n.adopted.close(); n.adopted = null }
+        else n.close()
+        n.silenced = true
+        n.replacesId = 0
+        n.previewSummary = ""
+        n.previewBody = ""
+        n.publish()
+        console.log("call: ring silenced by a volume key")
+    }
     // unanswered: it expired, the caller gave up or another device of ours
     // declined; false: answered or declined here, or the room opened;
     // undefined: a new ring takes its place
@@ -580,6 +602,8 @@ Item {
             property bool ring
             // rings without the ringtone (ringCall's quiet)
             property bool quiet
+            // a volume key stopped its ringtone (silenceRing)
+            property bool silenced
             property int account
             // who calls, for a missed call ("" for one adopted from an earlier process)
             property string senderName
@@ -593,7 +617,7 @@ Item {
             appIcon: "harbour-rustrx"
             // a ringing call: the VoIP ringtone, the display on
             // (notificationcategories/)
-            category: ring && !quiet ? "x-harbour-rustrx.call" : "x-harbour-rustrx.message"
+            category: ring && !quiet ? (silenced || debugSilentRings.value === true ? "x-harbour-rustrx.silenced" : "x-harbour-rustrx.call") : "x-harbour-rustrx.message"
             urgency: ring && !quiet ? Notification.Critical : Notification.Normal
             isTransient: false
             remoteActions: [
@@ -1008,10 +1032,13 @@ Item {
             return
         }
         // a classic call's (no event id) rang quietly when it came as a message's
-        var loud = old.category === "x-harbour-rustrx.call"
+        // (a ring a volume key silenced stays silent)
+        var silenced = old.category === "x-harbour-rustrx.silenced"
+        var loud = old.category === "x-harbour-rustrx.call" || silenced
         var classic = ring.eventId === ""
         var n = ringComponent.createObject(service, { roomId: ring.roomId, eventId: ring.eventId, account: ring.account,
-                                                      ring: loud || classic, quiet: !loud && classic, adopted: old })
+                                                      ring: loud || classic, quiet: !loud && classic, adopted: old,
+                                                      silenced: silenced })
         n.expiry.interval = left
         n.expiry.start()
         var r = ringing

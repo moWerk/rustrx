@@ -32,6 +32,7 @@ Row {
 
     Button {
         width: (choice.width - choice.spacing) / 2
+        //: Call page, microphone choice button: the headset's own microphone
         //% "Headset"
         text: qsTrId("rustrx-bt-voip-mic-headset")
         // Silica's button lights only while pressed: the choice in the
@@ -45,6 +46,7 @@ Row {
     }
     Button {
         width: (choice.width - choice.spacing) / 2
+        //: Call page, microphone choice button: the phone's microphone
         //% "Phone"
         text: qsTrId("rustrx-bt-voip-mic-phone")
         // Silica's button lights only while pressed: the choice in the

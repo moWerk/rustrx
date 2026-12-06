@@ -155,13 +155,53 @@ works, as Android App Support does it:
    (`/etc/pulse/xpolicy.conf.d/harbour-rustrx-xpolicy.conf`): streams of
    `harbour-rustrx` with `media.role=phone` go into the group `aliencall`.
    PulseAudio reads it only when it starts, so the RPM restarts it once
-   when the rule is new or changed.
+   when the rule is new or changed. The rule holds only until the app
+   plays a sound through Qt Multimedia: its SoundEffect (the ringback) and
+   its players take a resource set of the class "player", and the policy
+   then puts every stream of the app, a call's too, in "player", for as
+   long as the app runs (the app's id wins over the stream rules:
+   pulseaudio-policy-enforcement, classify.c). Seen 2026-12-06 on the C2:
+   called right after a start, aliencall; after one call placed (the
+   ringback), player, calls received included; a renamed pacat with role
+   phone, aliencall. Both groups are routed to the media output; "player"
+   is corked by the policy where "aliencall" is not, and with Bluetooth
+   hands-free on it is parked on the null sink (step 3 pulls it back).
+   CallRoute moves the streams in either group, so the route is the same.
 2. During the call (`src/CallRoute.cpp`, libpulse): the card with a
-   `communication` profile (`droid_card.primary`) switches to it, and
-   the sink with an `output-earpiece` port (or a plugged headset's) gets
-   the earpiece; the speaker button switches the port to
-   `output-speaker`. Afterwards both go back; a port left on "parking"
-   becomes the speaker.
+   `communication` profile (`droid_card.primary`) switches to it. Each
+   pass (`CallRoute::decide`) reads the cards, the phone's output and
+   input, and puts the call on what is connected besides the phone
+   (`CallRoutePlan::accessories`: a USB-C or wired headset, Bluetooth
+   hands-free, or Bluetooth music mode on the device's own sink), else on
+   the earpiece; the loudspeaker button goes over all of them. A device
+   that comes during the call takes it, one that goes gives it back to
+   the earpiece, and the route button (`CallRoute::choose`) moves it.
+   Passes run at the start, on the buttons, and on PulseAudio's card
+   events and sink new/remove events: no polling. A pass PulseAudio does
+   not finish in time is given up; during a call one more pass follows at
+   once, so the call is watched again (once until a pass gets through).
+
+   A USB device's microphone is used only once chosen for it: a USB-C
+   dongle reports one whatever is plugged into it. The call page asks
+   once per device ("First call with <name>"); the answer is kept in the
+   private setting `callMics` by the USB id from
+   `/proc/asound/cardN/usbid` (readable inside sailjail), `usb` where that
+   is unknown. A wired jack and hands-free bring their own and are not
+   asked about.
+
+   After the call the output goes back to what it was if that is still
+   there (the earpiece always is, though droid lists it as not
+   available); "parking" goes to a headset still plugged in, else to the
+   loudspeaker; the input goes back to what it was, else to the built-in
+   microphone; Bluetooth cards go back to the profile they had.
+
+   Mainline (ALSA UCM, the Pro¹-X) has no communication mode: the call
+   switches the card to its HiFi earpiece profile (the loudspeaker's on
+   the button), the variant with the phone's own microphone ("Mic") where
+   the card also lists one with the headset microphone ("Headset", listed
+   first: with nothing plugged in, the far end heard nothing, 2026-12-06).
+   Headphones on before the call keep their profile. Bluetooth is not
+   followed there yet.
 3. The call's own streams play through the card's low-latency output
    (`sink.fast`, property `droid.output.low_latency`), not the media
    output the policy gives the group (`sink_class_voip =
@@ -204,7 +244,7 @@ works, as Android App Support does it:
    low-latency output (or with the test switch) keeps the policy's sink;
    mainline moves the streams to the card's sink as before.
 
-Every call starts on the earpiece, like a phone call.
+Every call starts on the earpiece, like a phone call, or on what is connected.
 
 **Proximity.** During a call Rustrx tells MCE its state the way the
 phone app does (`req_call_state_change`: "active" from placing or
@@ -229,7 +269,19 @@ and declines with a swipe up, reverse-designed from the phone app's
 behaviour (our own code, `qml/components/IncomingCallSwipe.qml`). The
 ring is also a notification with the VoIP ringtone, Answer and Decline,
 with Rustrx closed too (background mode: the stand-in rings and hands
-the call to the app). A classic call that rang unanswered (it expired,
+the call to the app). The ringtone is lipstick's (the category
+`x-harbour-rustrx.call`, ngfd's `voip_ringtone`): it plays at the
+ringer volume of Settings > Sounds (the stream restore entry
+`x-ringtone-volume`, the phone app's) and not in the silent profile;
+measured on the Jolla Phone 2026-12-06, the stream follows the ringer
+volume while it rings. A volume key, which otherwise sets the media
+volume, silences the ring while the call page shows it, as the phone
+app's IncomingCallView does: the page takes the keys through Nemo.Policy
+(class "call", `ScaleButton`, only while it rings), and
+`Service.silenceRing` closes the notification (lipstick stops a
+feedback only when it goes) and posts it again, without a banner, in
+the category `x-harbour-rustrx.silenced`, which has no feedback; the
+call rings on silently with Answer and Decline. A classic call that rang unanswered (it expired,
 the caller gave up, another device of ours declined) leaves a missed
 call, as the phone app's: the caller's name, "Missed call", the category
 `x-harbour-rustrx.missed` with the phone app's values (its missed-call
@@ -362,7 +414,7 @@ one 20 ms frame while the microphone's thread is held up now and then,
 the capture clock's counting and gaps, and the CPU keepalive held and
 let go around every kind of call end.
 
-# Native calls (experimental, 0.9.0)
+# Native calls (experimental, 0.9.1)
 
 MatrixRTC calls without the WebView, with the people Element X and
 Element Call call, in direct chats. There is no button and no setting of
@@ -487,6 +539,20 @@ native call needs neither.
   call's, as PulseAudio reports them and after each port change; the
   earpiece and the loudspeaker reach them as before. Measured in a call,
   2026-12-05: 10 ms sink and 28 to 60 ms queued, against 128 and 138 ms.
+- **Headsets and Bluetooth hands-free.** A native call goes where a
+  classic call goes: its two streams carry the call role, so CallRoute
+  (above, "The earpiece") puts them on what is connected, a USB-C or
+  wired headset, Bluetooth hands-free (with a SIM that oFono sees), else
+  Bluetooth music mode, else the earpiece, and the route button moves
+  them. With hands-free on droid the policy parks the call on the null
+  sink; `pullBack` moves the streams to the card's low-latency output,
+  which plays on `output-bluetooth_sco`, and the earbuds' microphone
+  comes in on `input-bluetooth_sco_headset` (2026-12-06, Jolla Phone and
+  Moondrop Ultra 2: a test tone from the other side heard in the earbuds,
+  the far end hearing the earbuds' microphone). In music mode the streams
+  go to the device's own A2DP sink and the phone's microphone stays on.
+  Mainline (the Pro¹-X) follows no Bluetooth yet: the call stays on the
+  earpiece profile.
 - **WebRTC's own audio device, tried and left (2026-12-04/05).** On
   2026-12-04 the own path was heard with half a second of delay, and
   WebRTC's Linux audio device (LiveKit's `PlatformAudio`: libwebrtc opens

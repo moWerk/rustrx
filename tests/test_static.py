@@ -2185,3 +2185,27 @@ def test_search_section_headers_read_no_list_model_in_a_binding():
     show = d[d.index("function show()"):]
     show = show[:show.index("\n    }\n")]
     assert show.index("groupNames = SearchAll.groupNames(rows)") < show.index("hits.append")
+
+
+def test_a_volume_key_silences_a_ring():
+    """A volume key while it rings silences it, as the phone app's
+    IncomingCallView does (the keys through Nemo.Policy's ScaleButton,
+    only while it rings): the ring's notification goes (lipstick stops a
+    feedback only then) and comes back in a category without feedback.
+    Planted-bug: the silenced category keeps the ringtone. Planted-bug:
+    the notification posted again without closing the ringing one (the
+    ringtone plays on). Planted-bug: the keys taken outside a ring."""
+    conf = read("notificationcategories/x-harbour-rustrx.silenced.conf").split()
+    assert conf == ["x-nemo-priority=120"], conf
+    assert "notificationcategories/x-harbour-rustrx.silenced.conf" in read("harbour-rustrx.pro")
+    assert "nemo-qml-plugin-policy-qt5" in read("rpm/harbour-rustrx.spec")
+    s = code(ROOT / "qml/Service.qml")
+    fn = s[s.index("function silenceRing("):]
+    fn = fn[:fn.index("\n    }\n")]
+    assert fn.index(".close()") < fn.index("n.silenced = true") < fn.index("n.publish()"), fn
+    assert '"x-harbour-rustrx.silenced"' in s
+    v = code(ROOT / "qml/pages/VoipPage.qml")
+    perm = v[v.index("Permissions {"):]
+    perm = perm[:perm.index("\n    }\n")]
+    assert 'enabled: page.callState === "incoming"' in perm and "Resource.ScaleButton" in perm
+    assert "Keys.onVolumeDownPressed: silenceRing()" in v and "Keys.onVolumeUpPressed: silenceRing()" in v

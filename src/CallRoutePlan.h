@@ -187,13 +187,23 @@ inline Route route(const Accessory *a, bool speaker, bool headsetMic)
 static const char kUcmHiFi[] = "HiFi (";
 
 // the card's HiFi profile for one output ("Earpiece", "Speaker",
-// "Headphones"), or ""
+// "Headphones"), or "": the one with the phone's own microphone ("Mic")
+// where there is one. A card that also lists the output with the headset
+// microphone lists that first ("HiFi (Earpiece, Headset)" before
+// "HiFi (Earpiece, Mic)": the Pro1-X, 2026-12-06), and a call without a
+// headset on it sent nothing
 inline QString ucmProfile(const Card &c, const char *output)
 {
-    for (const QString &p : c.profiles)
-        if (p.startsWith(QLatin1String(kUcmHiFi)) && p.contains(QLatin1String(output)))
+    QString any;
+    for (const QString &p : c.profiles) {
+        if (!p.startsWith(QLatin1String(kUcmHiFi)) || !p.contains(QLatin1String(output)))
+            continue;
+        if (p.contains(QLatin1String("Mic")))
             return p;
-    return QString();
+        if (any.isEmpty())
+            any = p;
+    }
+    return any;
 }
 
 // a card with a HiFi earpiece profile (the last one listed), or -1
@@ -238,7 +248,9 @@ inline QString restorePort(const QString &saved, const QStringList &available)
                 return QLatin1String(p.out);
         return QLatin1String(kSpeaker);
     }
-    return available.contains(saved) ? saved : QLatin1String(kSpeaker);
+    // droid reports the earpiece as not available (the C2, the Jolla Phone,
+    // 2026-12-06), but a built-in port is always there
+    return available.contains(saved) || saved == QLatin1String(kEarpiece) ? saved : QLatin1String(kSpeaker);
 }
 
 // where the input goes back to: as it was, while that is still there

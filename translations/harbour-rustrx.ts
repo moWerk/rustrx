@@ -3857,50 +3857,62 @@
     </message>
     <message id="rustrx-la-voip-route-bluetooth">
         <source>Bluetooth device</source>
+        <extracomment>Call page, sound list: a Bluetooth device that has no name of its own</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-route-car">
         <source>Car</source>
+        <extracomment>Call page, sound list: a car&apos;s Bluetooth with no name of its own</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-route-headset">
         <source>Headset</source>
+        <extracomment>Call page, sound list: a plugged-in headset (USB-C or wired) with no name of its own</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-voip-mic-first">
         <source>First call with %1</source>
+        <extracomment>Call page, the first call with a USB headset; %1 is the device&apos;s name</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-mic-first">
         <source>Which microphone should calls use with it? Until you choose, the phone&apos;s microphone is on.</source>
+        <extracomment>Call page, under &quot;First call with %1&quot;: the question, and what happens until it is answered</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-voip-route-sound">
         <source>Sound</source>
+        <extracomment>Call page, the heading of the list of where the call is heard</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-route-phone">
         <source>Phone</source>
+        <extracomment>Call page, sound list: the phone itself (its earpiece)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-route-speaker">
         <source>Loudspeaker</source>
+        <extracomment>Call page, sound list: the phone&apos;s loudspeaker</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-voip-route-mic">
         <source>Microphone with %1</source>
+        <extracomment>Call page, sound list: the heading of the microphone choice; %1 is the device&apos;s name</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-route-remembered">
         <source>Remembered for this device.</source>
+        <extracomment>Call page, sound list: under the microphone choice</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-voip-mic-headset">
         <source>Headset</source>
+        <extracomment>Call page, microphone choice button: the headset&apos;s own microphone</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-voip-mic-phone">
         <source>Phone</source>
+        <extracomment>Call page, microphone choice button: the phone&apos;s microphone</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-thread-not-loaded">

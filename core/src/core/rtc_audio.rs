@@ -5,7 +5,8 @@
 //!
 //! libpulse through its Rust binding (libpulse-binding), linked as the app
 //! links it. Both streams carry `media.role=phone`: the audio policy then
-//! puts them in the aliencall group (rpm/harbour-rustrx-xpolicy.conf), as
+//! puts them in the aliencall group (rpm/harbour-rustrx-xpolicy.conf; in
+//! "player" once the app played a Qt Multimedia sound, docs/CALLS.md), as
 //! the classic calls' streams (Voip.cpp), CallRoute's earpiece or
 //! loudspeaker holds for them too, and CallRoute moves them to the
 //! low-latency output as it does a classic call's (callStream). Their

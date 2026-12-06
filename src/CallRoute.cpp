@@ -259,6 +259,7 @@ void CallRoute::begin()
         m_callSink = PA_INVALID_INDEX;
         m_lowLatency = m_lowLatencyNext;
         m_lastHeard.clear();
+        m_reapplied = false;
         // the player is made for the policy's output until this call's own is found
         fastOut(false);
         break;
@@ -600,6 +601,7 @@ static UsbCard firstUsbCard(QString *usbId)
 
 void CallRoute::decide()
 {
+    m_reapplied = false;   // PulseAudio answered a whole pass
     QList<Accessory> there = accessories(m_out, m_in, m_btCards);
     QString usbId;
     UsbCard usb{ -1, QString() };
@@ -746,7 +748,10 @@ void CallRoute::onCallSink(pa_context *, const pa_sink_info *i, int eol, void *s
     const int found = eol < 0 || off || (music && btCard == PA_INVALID_INDEX)
         ? -1 : callSink(r->m_outputs, r->m_cardIndex, r->m_ucm, btCard);
     r->m_callSink = found < 0 ? PA_INVALID_INDEX : r->m_outputs.at(found).index;
-    r->m_callSinkName = found < 0 ? QString() : r->m_outputs.at(found).name;
+    // only for the log: a Bluetooth sink's name carries the device's address
+    r->m_callSinkName = found < 0 ? QString()
+        : r->m_outputs.at(found).bluetooth ? QStringLiteral("the Bluetooth device's sink")
+        : r->m_outputs.at(found).name;
     r->fastOut(found >= 0 && !r->m_ucm && !music);
     if (found < 0) {
         if (!r->m_saidNoSink)
@@ -927,6 +932,7 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
             if (success)
                 qInfo().noquote() << "voip: call heard on" << r->m_targetProfile << "of" << r->m_card;
             r->m_routed = true;
+            r->m_reapplied = false;
             r->listCallSink();
         } else {
             r->listSinks();
@@ -1009,6 +1015,15 @@ void CallRoute::giveUp(const char *why)
         m_lastHeard.clear();
         m_route = Route();
         emit passed({}, QString(), QString());
+        // the next call is not settled before its own first pass
+        emit settle(false);
+    } else if (m_routed && !m_reapplied) {
+        // the dropped connection took the call's watch with it: one pass
+        // connects anew and watches again, so a headset plugged in now is
+        // seen without a button press first; once a streak, so a hung
+        // PulseAudio is not asked every time limit
+        m_reapplied = true;
+        m_queue << Job{ Op::Apply };
     }
     done();
 }

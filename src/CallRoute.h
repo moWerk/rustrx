@@ -46,7 +46,9 @@ struct timeval;
 // the call where it belongs; afterwards everything goes back as it was.
 // The call's streams join the policy's "aliencall" group (App Support's
 // calls) by the rule rpm/harbour-rustrx-xpolicy.conf installs, so the
-// policy leaves them there. A phone without a communication mode (the
+// policy leaves them there, until the app's first Qt Multimedia sound
+// (the ringback) puts all its streams in "player" (docs/CALLS.md "The
+// earpiece"): the moves below hold in either group. A phone without a communication mode (the
 // mainline Pro¹-X) keeps its own profiles for earpiece and loudspeaker.
 // The choices are in CallRoutePlan.h.
 //
@@ -77,7 +79,8 @@ struct timeval;
 // a step and return, and PulseAudio's own thread (a threaded mainloop)
 // works the queue in order, each step from its callbacks. A step
 // PulseAudio does not finish within Keys::kCallRouteTimeoutMs is given up
-// and logged, and the connection is dropped (the next step connects anew).
+// and logged, and the connection is dropped (the next step connects anew;
+// during a call one pass follows at once, so the call is watched again).
 // The destructor gives a pending restore Keys::kCallRouteQuitWaitMs, then
 // stops that thread.
 class CallRoute : public QObject
@@ -214,6 +217,7 @@ private:
     Step m_step = Step::Idle;
     bool m_routed = false;             // the call is on our route now
     bool m_routeSpeaker = false;       // the speaker as last asked
+    bool m_reapplied = false;          // a pass queued after a give-up mid-call (once a streak)
     QString m_chosen;                  // the accessory asked for (CallRoutePlan::pick), "" the phone
     QStringList m_there;               // the accessories seen at the last pass
     QHash<QString, bool> m_mics;       // setMic's choices, by key

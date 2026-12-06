@@ -19,6 +19,7 @@ import QtMultimedia 5.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import Nemo.KeepAlive 1.2
+import Nemo.Policy 1.0
 import "../components"
 
 // A classic one-to-one call (rustrx.voip): who, how far it got, and the
@@ -105,6 +106,8 @@ Page {
     onCallStateChanged: {
         if (callState === "outgoing") placedHere = true
         else if (callState === "incoming") placedHere = false
+        // the volume keys while it rings (silenceRing)
+        if (callState === "incoming") forceActiveFocus()
     }
     readonly property bool failed: callState === "idle" && placedHere && !inCallWindow
         && ["invite_timeout", "ice_failed", "send_failed", "user_media_failed"].indexOf(call.endReason) >= 0
@@ -131,7 +134,11 @@ Page {
             if (page.running) page.lastCamera = page.call.camera
         }
     }
-    onStatusChanged: if (status === PageStatus.Active && callState === "idle" && !closer.running) closer.restart()
+    onStatusChanged: {
+        if (status === PageStatus.Active && callState === "idle" && !closer.running) closer.restart()
+        // the volume keys while it rings (silenceRing)
+        if (status === PageStatus.Active && callState === "incoming") forceActiveFocus()
+    }
     // the Element Call ring is over (declined, expired, answered elsewhere):
     // the page goes; Answer has opened the room already
     Connections {
@@ -146,6 +153,27 @@ Page {
         source: page.holdsVideo ? page.call.remoteVideo : null
         fillMode: VideoOutput.PreserveAspectCrop
     }
+
+    // ringing: a volume key silences the ring, as in the phone app (its
+    // IncomingCallView): the keys are ours while it rings (the policy's
+    // ScaleButton), else lipstick's volume
+    Permissions {
+        autoRelease: true
+        applicationClass: "call"
+        enabled: page.callState === "incoming"
+        Resource {
+            id: volumeKeys
+            type: Resource.ScaleButton
+            optional: true
+        }
+    }
+    function silenceRing() {
+        if (page.callState !== "incoming" || !volumeKeys.acquired) return
+        service.silenceRing(page.ring ? page.ring.roomId : page.call.roomId)
+    }
+    focus: true
+    Keys.onVolumeDownPressed: silenceRing()
+    Keys.onVolumeUpPressed: silenceRing()
 
     // ringing: the lower half answers or declines by a swipe, as in the phone app
     IncomingCallSwipe {
@@ -321,10 +349,13 @@ Page {
     // a device's own name, else what it is
     function deviceName(d) {
         if (d.name) return d.name
+        //: Call page, sound list: a Bluetooth device that has no name of its own
         //% "Bluetooth device"
         if (d.kind === "bluetooth") return qsTrId("rustrx-la-voip-route-bluetooth")
+        //: Call page, sound list: a car's Bluetooth with no name of its own
         //% "Car"
         if (d.kind === "car") return qsTrId("rustrx-la-voip-route-car")
+        //: Call page, sound list: a plugged-in headset (USB-C or wired) with no name of its own
         //% "Headset"
         return qsTrId("rustrx-la-voip-route-headset")
     }
@@ -364,6 +395,7 @@ Page {
                 Label {
                     width: parent.width
                     wrapMode: Text.Wrap
+                    //: Call page, the first call with a USB headset; %1 is the device's name
                     //% "First call with %1"
                     text: page.onDevice ? qsTrId("rustrx-he-voip-mic-first").arg(page.deviceName(page.onDevice)) : ""
                 }
@@ -372,6 +404,7 @@ Page {
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.secondaryColor
+                    //: Call page, under "First call with %1": the question, and what happens until it is answered
                     //% "Which microphone should calls use with it? Until you choose, the phone's microphone is on."
                     text: qsTrId("rustrx-la-voip-mic-first")
                 }
@@ -393,6 +426,7 @@ Page {
                 y: Theme.paddingMedium
                 width: parent.width
                 SectionHeader {
+                    //: Call page, the heading of the list of where the call is heard
                     //% "Sound"
                     text: qsTrId("rustrx-he-voip-route-sound")
                 }
@@ -407,6 +441,7 @@ Page {
                 }
                 CallRouteRow {
                     icon: "image://theme/icon-m-phone"
+                    //: Call page, sound list: the phone itself (its earpiece)
                     //% "Phone"
                     text: qsTrId("rustrx-la-voip-route-phone")
                     on: page.heardOn === "phone"
@@ -414,6 +449,7 @@ Page {
                 }
                 CallRouteRow {
                     icon: "image://theme/icon-m-speaker-on"
+                    //: Call page, sound list: the phone's loudspeaker
                     //% "Loudspeaker"
                     text: qsTrId("rustrx-la-voip-route-speaker")
                     on: page.heardOn === "speaker"
@@ -421,6 +457,7 @@ Page {
                 }
                 SectionHeader {
                     visible: !!page.onDevice && page.onDevice.mic
+                    //: Call page, sound list: the heading of the microphone choice; %1 is the device's name
                     //% "Microphone with %1"
                     text: page.onDevice ? qsTrId("rustrx-he-voip-route-mic").arg(page.deviceName(page.onDevice)) : ""
                 }
@@ -443,6 +480,7 @@ Page {
                     width: parent.width - 2 * Theme.horizontalPageMargin
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.secondaryColor
+                    //: Call page, sound list: under the microphone choice
                     //% "Remembered for this device."
                     text: qsTrId("rustrx-la-voip-route-remembered")
                 }

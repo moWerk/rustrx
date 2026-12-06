@@ -86,6 +86,31 @@ private slots:
                  QStringLiteral("HiFi (Headphones, Mic)"));
     }
 
+    // The same card since its headset microphone came (2026-12-06): each
+    // output is listed with "Headset" before "Mic", and the call took the
+    // headset microphone with nothing plugged in (b10).
+    // Planted-bug: ucmProfile takes the first match again.
+    void mainlineProfilesWithAHeadsetMicrophone()
+    {
+        const CallRoutePlan::Card pro1x{ QStringLiteral("alsa_card.Pro1X"), QStringLiteral("HiFi (Mic, Speaker)"),
+            { QStringLiteral("Voice Call (Earpiece, Headset)"), QStringLiteral("Voice Call (Earpiece, Mic)"),
+              QStringLiteral("Voice Call (Headphones, Headset)"), QStringLiteral("Voice Call (Headphones, Mic)"),
+              QStringLiteral("Voice Call (Headset, Speaker)"), QStringLiteral("Voice Call (Mic, Speaker)"),
+              QStringLiteral("HiFi (Earpiece, Headset)"), QStringLiteral("HiFi (Earpiece, Mic)"),
+              QStringLiteral("HiFi (Headphones, Headset)"), QStringLiteral("HiFi (Headphones, Mic)"),
+              QStringLiteral("HiFi (Headset, Speaker)"), QStringLiteral("HiFi (Mic, Speaker)"), QStringLiteral("off") } };
+        QCOMPARE(CallRoutePlan::ucmCard({ pro1x }), 0);
+        QCOMPARE(CallRoutePlan::ucmCallProfile(pro1x, pro1x.active, false), QStringLiteral("HiFi (Earpiece, Mic)"));
+        QCOMPARE(CallRoutePlan::ucmCallProfile(pro1x, pro1x.active, true), QStringLiteral("HiFi (Mic, Speaker)"));
+        // a headset that was on before the call keeps its profile
+        QCOMPARE(CallRoutePlan::ucmCallProfile(pro1x, QStringLiteral("HiFi (Headphones, Headset)"), false),
+                 QStringLiteral("HiFi (Headphones, Headset)"));
+        // a card with only the headset variant still gets it
+        const CallRoutePlan::Card onlyHeadset{ QStringLiteral("alsa_card.x"), QStringLiteral("HiFi (Headset, Speaker)"),
+            { QStringLiteral("HiFi (Earpiece, Headset)"), QStringLiteral("HiFi (Headset, Speaker)") } };
+        QCOMPARE(CallRoutePlan::ucmCallProfile(onlyHeadset, onlyHeadset.active, false), QStringLiteral("HiFi (Earpiece, Headset)"));
+    }
+
     void init()
     {
         QMutexLocker lock(&s_lock);
@@ -323,6 +348,9 @@ private slots:
         QCOMPARE(restorePort("output-parking", { "output-speaker", "output-usb_headset" }), QStringLiteral("output-usb_headset"));
         QCOMPARE(restorePort("output-parking", there), QStringLiteral("output-speaker"));
         QCOMPARE(restorePort(QString(), { "output-speaker", "output-wired_headphone" }), QStringLiteral("output-wired_headphone"));
+        // droid lists the earpiece as not available; it is there all the same
+        // (b4). Planted-bug: the earpiece restored as the loudspeaker.
+        QCOMPARE(restorePort("output-earpiece", { "output-parking", "output-speaker" }), QStringLiteral("output-earpiece"));
     }
 
     // Planted-bug: no time limit (the route stays busy for good and a
