@@ -17,7 +17,7 @@ connecting fibres, because Rust.
 
 **Contents:**
 [Why Rustrx](#why-rustrx) ·
-[What's new](#whats-new-in-090) ·
+[What's new](#whats-new-in-091) ·
 [Features](#features) ·
 [Install](#install) ·
 [Reporting problems](#reporting-problems) ·
@@ -41,43 +41,30 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.0
-
-An inbox, search across all rooms, an app lock, live location, smoother
-calls, and every bug we knew of fixed.
-
-- **Inbox:** mentions, invitations and requests to join wait in one row
-  under the tabs, marked by a yellow bell, only while there is something.
-- **Search across all rooms:** "Search" in the main pulley. First what the
-  phone has loaded, encrypted rooms included, then the server for
-  unencrypted rooms far back.
-- **App lock:** Settings > Privacy > "Lock Rustrx" asks for the phone's
-  security code or fingerprint.
-- **Live location:** share your position for 15 minutes, 1 hour or
-  8 hours, also in the background.
-- **Room tags:** your own tags on a room, and "Filter by tag" in the filter
-  menu. Element shows them too.
-- **Public rooms on other servers** in "Add room or contact".
-- **Calls:** direct calls play through the phone's low-latency output
-  (about 130 ms instead of 270 ms on the Jolla Phone 2026). Element Call
-  draws smoothly and says when it is still connecting.
-- **Chat:** code in black boxes, and all chat text in one colour for
-  readability.
-- **Notifications** show at once and fill in the text when the key arrives.
-- **Debug log:** "Send to the Rustrx testing room" posts it, anonymised.
-
-Thanks to dodoradio, Sharks, Paludan, Lowxorx and doctorflynt. Every
-detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
-
-<!--
 ## What's new in 0.9.1
 
-- **Native Matrix calls:** "Direct Matrix call" also calls people whose app
-  speaks only MatrixRTC (Element X), without a WebView (pull request #6 by
-  Paludan).
-- **Headsets:** USB-C, wired and Bluetooth headsets take the call; the
-  speaker button becomes a route button (pull request #7 by Paludan).
--->
+- **Native Matrix calls:** "Direct Matrix call" now speaks MatrixRTC
+  natively, so Rustrx calls and answers Element X users without a web
+  view. It still places a classic call where the other side recently used
+  one (pull request #6 by Paludan).
+- **The call page** names the protocol of the running call, plays a
+  ringback tone while it rings out, and says "Connecting…" or
+  "Reconnecting…" when the sound is not there yet.
+- **Headsets:** USB-C, wired and Bluetooth headsets take the call, classic
+  and native. A device plugged in during a call takes it, and unplugging
+  returns to the earpiece. A USB headset's microphone is asked about once
+  and remembered. With a headset connected, the speaker button becomes a
+  route button (pull request #7 by Paludan).
+- **Bluetooth hands-free** calls are heard in both directions.
+- **A volume key silences a ring** while the call page shows it, as in the
+  phone app.
+- **The menu** names the calls "Direct Matrix call" and "Element group
+  call".
+- **Fixes:** a quick redial after the other side hung up no longer shows a
+  stale "ended"; a plain-http server is refused before anything is sent.
+
+Thanks to Paludan for both pull requests. Every detail, and all earlier
+releases: [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -257,10 +244,10 @@ the tabs searches every setting and takes you to it.
 - **Encrypted group calls** need the community Gecko 153 web view (see
   [Install](#install)). Without it Rustrx says why and how to get it.
   Unencrypted rooms work with the system's web view.
-- **Native Matrix calls (from 0.9.1):** "Direct Matrix call" also reaches
+- **Native Matrix calls:** "Direct Matrix call" also reaches
   people whose app speaks only MatrixRTC, such as Element X, without a web
   view.
-- **Headsets (from 0.9.1):** USB-C, wired and Bluetooth headsets take the
+- **Headsets:** USB-C, wired and Bluetooth headsets take the
   call. With one connected, the speaker button becomes a route button.
 - **How calls work** on Sailfish OS, the earpiece included:
   [docs/CALLS.md](docs/CALLS.md).
@@ -534,10 +521,10 @@ instead of looking at what other clients do:
   in 0.8.0, performance in 0.8.2, security in 0.8.4) and the fixes for
   what users reported. 0.8.9 brought Element Call to encrypted rooms and
   video to direct calls; 0.9 the inbox, search across rooms and the app
-  lock.
-- **Next:** native MatrixRTC calls from Paludan's pull request (0.9.1),
-  then the rest of what the comparison with other clients found (0.9.2 and
-  on), then the weeks of testing by users.
+  lock; 0.9.1 native MatrixRTC calls and headsets (Paludan's pull
+  requests).
+- **Next:** the rest of what the comparison with other clients found
+  (0.9.2 and on), then the weeks of testing by users.
 - **1.0** comes after some quiet weeks.
 
 ## For developers
@@ -601,7 +588,7 @@ grading scheme is described at [moWerk/llmgd-specs](https://github.com/moWerk/ll
 
 ## Licence
 
-GPL-3.0-or-later. matrix-rust-sdk is Apache-2.0. Native Matrix calls (from 0.9.1) use Element's
+GPL-3.0-or-later. matrix-rust-sdk is Apache-2.0. Native Matrix calls use Element's
 matrix-rust-rtc and a port of its SDK backend (`core/rtc-backend`), both AGPL-3.0-only, so the
 library that includes them is distributed under the AGPL-3.0 terms for those parts. The bundled Source Sans 3 Semibold
 (`qml/fonts/`, by Adobe, unmodified) is under the SIL Open Font License 1.1. The emoji list

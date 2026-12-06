@@ -5,7 +5,46 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-<!-- 0.9.1: add its section here when it is released. -->
+## 0.9.1 (2026-12-07)
+
+Native MatrixRTC calls and headsets, both from Paludan's pull requests.
+
+Calls:
+
+- "Direct Matrix call" speaks MatrixRTC natively (Element X's calls),
+  through LiveKit's WebRTC with the media encrypted as Element X does. It
+  places a classic m.call call where the other side used one in the room
+  in the last 30 days and never MatrixRTC. Answering an Element X ring in
+  a direct chat joins natively; group calls stay on the Element Call page.
+- The call page names the protocol (MatrixRTC or Matrix VoIP), plays a
+  ringback tone while it rings out, ignores a hang-up tap for a second
+  after the phone leaves the ear, and says "Connecting…" until the other
+  side is heard and "Reconnecting…" during dropouts.
+- A classic invite during a native call is answered busy. Answering over
+  the lock screen or the app lock keeps the call window. A redial right
+  after the other side ended no longer shows a stale "ended".
+- Native calls play on the low-latency output like classic ones.
+
+Headsets:
+
+- USB-C, wired and Bluetooth headsets take the call, classic and native.
+  A device plugged in during a call takes it; unplugging returns to the
+  earpiece. A USB device's microphone is used once chosen ("First call
+  with <name>: Headset / Phone", remembered per device). With a device
+  connected, the speaker button becomes a route button.
+- Bluetooth hands-free: the call leaves the policy's null sink, so the
+  other side is heard in the headset.
+
+Also:
+
+- A volume key silences a ring while the call page shows it.
+- The menu says "Direct Matrix call" and "Element group call".
+- A typed plain-http server is refused before any request.
+- The README is now a user guide; this changelog holds the release
+  history.
+
+Thanks to Paludan for both pull requests and the low-latency find.
+
 
 ## 0.9.0 (2026-12-06)
 
