@@ -265,20 +265,10 @@ SilicaFlickable {
         // below the tab bar, as on every tab (SettingsPage.tabTop)
         Item { width: 1; height: settings.tabTop(tab) }
 
-        // the security glance on top of the page (the author, 12-08): the
-        // verdict and the ring; the safeguards themselves stay in Security
-        // status below
-        // the ring with twice the column's room above and below
-        Item { width: 1; height: 0 }
-        HaloRing {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(Theme.itemSizeHuge * 1.6, tab.width * 0.5, tab.height * 0.5)
-            height: width
-            slices: tab.safeguards
-            complete: tab.complete
-            touched: tab.touched
-        }
-        Item { width: 1; height: 0 }
+        // the security glance on top of the page, unchanged (the author,
+        // 12-08): the verdict, the ring and the safeguards; the notes stay in
+        // Security status below
+        // the verdict first: what follows details it
         Note {
             kind: "intro"
             horizontalAlignment: Text.AlignHCenter
@@ -292,6 +282,60 @@ SilicaFlickable {
                   //% "Not everything that protects your messages is active."
                   : qsTrId("rustrx-la-security-gaps")
         }
+
+        // the ring with twice the column's room above and below
+        Item { width: 1; height: 0 }
+        HaloRing {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(Theme.itemSizeHuge * 1.6, tab.width * 0.5, tab.height * 0.5)
+            height: width
+            slices: tab.safeguards
+            complete: tab.complete
+            touched: tab.touched
+        }
+        Item { width: 1; height: 0 }
+
+        // the safeguards, one line each, led by a small copy of the ring
+        // with its own arc; a missing one is the link to its fix. As wide
+        // as the widest line, centred, so they belong to the ring
+        Column {
+            id: guards
+            property real widest
+            function measure() {
+                var w = 0
+                for (var i = 0; i < guardLines.count; i++) {
+                    var line = guardLines.itemAt(i)
+                    if (line) w = Math.max(w, line.naturalWidth)
+                }
+                widest = w
+            }
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width, widest > 0 ? widest : parent.width)
+            Repeater {
+                id: guardLines
+                model: tab.safeguards
+                onItemAdded: guards.measure()
+                onItemRemoved: guards.measure()
+                SafeguardRow {
+                    onNaturalWidthChanged: guards.measure()
+                    status: modelData.status
+                    complete: tab.complete
+                    title: modelData.title
+                    detail: modelData.text + " " + modelData.fix
+                    fixable: modelData.go.length > 0
+                    onClicked: tab.follow(modelData.go)
+                    onHighlightedChanged: tab.touched = highlighted ? index : tab.touched === index ? -1 : tab.touched
+                    HaloRing {
+                        anchors.fill: parent
+                        slices: tab.safeguards
+                        complete: tab.complete
+                        only: index
+                    }
+                }
+            }
+        }
+
+        Item { width: 1; height: Theme.paddingSmall }
 
         // the way into the settings search (the author's spec, 12-01)
 
@@ -594,48 +638,6 @@ SilicaFlickable {
         // the ring, its safeguards and the notes: how safe the messages are
         //% "Security status"
         SectionHeader { text: qsTrId("rustrx-se-security-status") }
-
-        // the safeguards, one line each, led by a small copy of the ring
-        // with its own arc; a missing one is the link to its fix. As wide
-        // as the widest line, centred, so they belong to the ring
-        Column {
-            id: guards
-            property real widest
-            function measure() {
-                var w = 0
-                for (var i = 0; i < guardLines.count; i++) {
-                    var line = guardLines.itemAt(i)
-                    if (line) w = Math.max(w, line.naturalWidth)
-                }
-                widest = w
-            }
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width, widest > 0 ? widest : parent.width)
-            Repeater {
-                id: guardLines
-                model: tab.safeguards
-                onItemAdded: guards.measure()
-                onItemRemoved: guards.measure()
-                SafeguardRow {
-                    onNaturalWidthChanged: guards.measure()
-                    status: modelData.status
-                    complete: tab.complete
-                    title: modelData.title
-                    detail: modelData.text + " " + modelData.fix
-                    fixable: modelData.go.length > 0
-                    onClicked: tab.follow(modelData.go)
-                    onHighlightedChanged: tab.touched = highlighted ? index : tab.touched === index ? -1 : tab.touched
-                    HaloRing {
-                        anchors.fill: parent
-                        slices: tab.safeguards
-                        complete: tab.complete
-                        only: index
-                    }
-                }
-            }
-        }
-
-        Item { width: 1; height: Theme.paddingSmall }
 
         // the notes: worth knowing, no risk. Rows that lead somewhere sit
         // without the column's gap between them, as Silica lists them (0.8 audit)

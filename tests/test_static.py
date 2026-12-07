@@ -1825,7 +1825,7 @@ def test_room_header_is_mirrored_and_coloured_in_direct_chats_only():
     escaped now that the line is styled text."""
     r = code(ROOT / "qml/pages/RoomPage.qml")
     h = r[r.index("PageHeader {\n        id: header"):]
-    h = h[:h.index("MouseArea { anchors.fill: parent; onClicked: pageStack.navigateForward() }")]
+    h = h[:h.index("var dm = page.roomInfo")]
     assert "rightMargin" not in h.replace("leftMargin", "")
     assert "_titleItem.anchors.right = undefined" in h and "_titleItem.anchors.left = header.left" in h
     assert "_descriptionLabel.anchors.right = undefined" in h and "_descriptionLabel.anchors.left = header.left" in h
@@ -2278,3 +2278,14 @@ def test_the_accounts_notifications_are_on_the_account_tab():
     assert all(section < account.index(f'objectName: "{k}"') for k in keys)
     for k in ["closed-mode", "notify-reply", "notify-reactions", "notify-joins"]:
         assert f'objectName: "{k}"' in app_tab, k
+
+
+def test_a_direct_chats_header_opens_the_person():
+    """The author, 12-08: a tap on a direct chat's header opens the other
+    person's page; in a group it opens Room info (navigateForward).
+    Planted bug: always navigateForward."""
+    r = read("qml/pages/RoomPage.qml")
+    h = r[r.index("        // a tap on the header: in a direct chat the person's page"):]
+    h = h[:h.index("        Icon {")]
+    assert "page.roomInfo.is_dm === true" in h and "dm_user" in h
+    assert 'Qt.resolvedUrl("UserPage.qml")' in h and "pageStack.navigateForward()" in h
