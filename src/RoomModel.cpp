@@ -49,7 +49,7 @@ RoomModel::RoomModel(QObject *parent)
     const char *names[] = { "room_id", "name", "topic", "alias", "is_dm", "is_fav", "is_low", "unread",
                             "unread_floor", "notifications_floor", "marked_unread", "notifications", "highlights", "ts", "state", "encrypted", "section",
                             "avatar_path", "avatar_v", "has_avatar", "preview", "preview_sender",
-                            "muted", "own_read", "replaced_by", "in_call", "inviter_known",
+                            "muted", "own_read", "replaced_by", "in_call", "inviter_known", "invite_reason",
                             "is_space", "join_rule", "can_join_rules", "can_manage_children", "children", "parents",
                             "account", "uid", "name_html", "preview_html" };
     int role = Qt::UserRole + 1;

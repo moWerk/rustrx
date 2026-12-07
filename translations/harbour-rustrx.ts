@@ -78,6 +78,11 @@
         <source>Invitation. Tap to accept or decline.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-invitation-reason">
+        <source>Invitation: “%1”</source>
+        <extracomment>an invitation's line in the room list; %1 the reason its sender gave</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-encrypted">
         <source>Encrypted</source>
         <translation type="unfinished"></translation>
@@ -867,6 +872,15 @@
         <source>Sorted below the other rooms.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-sw-direct-chat">
+        <source>Direct chat</source>
+        <extracomment>room settings: whether the room counts as a direct chat (listed under People)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-direct-chat-desc">
+        <source>Listed with your people, not with the rooms.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-sw-ring-room">
         <source>Ring me in this room</source>
         <extracomment>switch on a room&apos;s page: whether calls in this room ring the phone</extracomment>
@@ -976,6 +990,15 @@
     </message>
     <message id="rustrx-la-encrypted-hint">
         <source>Cannot be turned off later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-no-federation">
+        <source>Only people on %1</source>
+        <extracomment>create a room or space: no one from other servers may join; %1 the own server, like tchncs.de</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-federation-hint">
+        <source>People on other servers can never join. Cannot be changed later.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-create">
@@ -1175,6 +1198,16 @@
     </message>
     <message id="rustrx-la-stranger-invites-hint">
         <source>A banner and the picture for invitations from people you share no room with. Off: they wait quietly in the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-block-invites">
+        <source>Block all invitations</source>
+        <extracomment>Settings &gt; Privacy: the server turns away every invitation to this account (MSC4380)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-block-invites-hint">
+        <source>Your server turns every invitation away before it reaches you, on all your devices.</source>
+        <extracomment>under Block all invitations</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-se-new-account">
@@ -1623,6 +1656,11 @@
     </message>
     <message id="rustrx-bt-knock">
         <source>Ask to join</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-knock-withdraw">
+        <source>Withdraw request</source>
+        <extracomment>join page, after asking to join: takes the request back</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-look-up">
@@ -2445,6 +2483,16 @@
         <extracomment>%1 a Matrix user id from a link</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-start-chat-unencrypted">
+        <source>Without encryption, your server and theirs can read everything in this chat. A new chat is started, not your encrypted one.</source>
+        <extracomment>start chat dialog, with Encrypted switched off</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-invite-unknown">
+        <source>Rustrx could not find a profile for %1. The ID may be mistyped, or the account may not exist. Invite anyway?</source>
+        <extracomment>%1 the Matrix id someone typed to invite (@name:server)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-no-link-refused">
         <source>Not opened: %1 links are not handed on</source>
         <extracomment>%1 the part of a link before the colon, e.g. &quot;file&quot;</extracomment>
@@ -2596,6 +2644,11 @@
     </message>
     <message id="rustrx-se-user-room">
         <source>In this room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-shared-rooms">
+        <source>Rooms you share</source>
+        <extracomment>person's page: the joined rooms and chats the person is in too</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-kick">
@@ -3672,6 +3725,16 @@
         <source>Asking to join</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-act-knock-withdraw">
+        <source>Withdrawing the request</source>
+        <extracomment>what was tried, in an error's lead-in (the join page's Withdraw request)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-invite-rules">
+        <source>Changing the invitation rule</source>
+        <extracomment>what was tried, in an error's lead-in (Settings &gt; Privacy, Block all invitations)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-act-name">
         <source>Changing your name</source>
         <translation type="unfinished"></translation>
@@ -4610,6 +4673,21 @@
         <extracomment>remorse timer while an invitation is declined and its sender blocked</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-accept-all">
+        <source>Accept all invitations</source>
+        <extracomment>invitation's menu: accepts every invitation in the list</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-decline-all">
+        <source>Decline all invitations</source>
+        <extracomment>invitation's menu: declines every invitation in the list</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-declining-all">
+        <source>Declining all</source>
+        <extracomment>remorse timer while every invitation in the list is declined</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-account-deactivated">
         <source>The account is closed, and this phone has forgotten it.</source>
         <extracomment>login page, after the account was deactivated from Settings</extracomment>
@@ -5067,9 +5145,29 @@
         <extracomment>room list filter: only rooms and chats where someone mentioned you</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-filter-invites">
+        <source>Invites</source>
+        <extracomment>room list filter: only the invitations</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-filter-low">
+        <source>Low priority</source>
+        <extracomment>room list filter: only the rooms and chats marked low priority (invitations still show)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-no-mentions">
         <source>No mentions</source>
         <extracomment>the room list is empty because the Mentions filter is on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-invites">
+        <source>No invitations</source>
+        <extracomment>the room list is empty because the Invites filter is on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-no-low">
+        <source>No low priority rooms</source>
+        <extracomment>the room list is empty because the Low priority filter is on</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-no-unread">
@@ -5296,6 +5394,16 @@
         <source>Forgetting</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-forget-all">
+        <source>Forget all</source>
+        <extracomment>left rooms page: the server forgets every room in the list, and the list empties</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-forgetting-all">
+        <source>Forgetting all</source>
+        <extracomment>remorse timer before every left room is forgotten</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-left-rooms-none">
         <source>No left rooms</source>
         <translation type="unfinished"></translation>
@@ -5322,6 +5430,11 @@
     <message id="rustrx-la-act-forget">
         <source>Forgetting the room</source>
         <extracomment>what was tried, in an error&apos;s lead-in (a left room&apos;s Forget)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-forget-all">
+        <source>Forgetting the rooms</source>
+        <extracomment>what was tried, in an error's lead-in (Left rooms, Forget all)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-own-pack">
@@ -5505,6 +5618,11 @@
     <message id="rustrx-la-inbox-invite">
         <source>Invitation</source>
         <extracomment>the inbox: an invitation to a room or chat, its sender not known</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-inbox-invite-reason">
+        <source>%1: “%2”</source>
+        <extracomment>the inbox, under an invitation: %1 the room, %2 the reason its sender gave</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-inbox-knock-from">

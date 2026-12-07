@@ -274,6 +274,25 @@ impl Core {
         Ok(())
     }
 
+    /// One's own request to join withdrawn: a leave of the knocked room,
+    /// as the plain request (the SDK's leave also leaves the joined
+    /// rooms this one replaced). A room the store has must be a knocked
+    /// one; one it does not know cannot be joined. "knock_withdrawn".
+    pub(crate) async fn knock_withdraw(&'static self, room_id: &str) -> Result<()> {
+        use matrix_sdk::ruma::api::client::membership::leave_room;
+        let client = self.client().await?;
+        let rid = RoomId::parse(room_id.trim())?;
+        if let Some(room) = client.get_room(&rid) {
+            if room.state() != RoomState::Knocked {
+                bail!("{room_id}: no request to join to withdraw");
+            }
+        }
+        client.send(leave_room::v3::Request::new(rid.clone())).await?;
+        tracing::info!("knock: request withdrawn");
+        self.emit(json!({"ev": "knock_withdrawn", "room_id": rid.as_str()}));
+        Ok(())
+    }
+
     /// A room's permalink with the servers that reach it (via), for sharing.
     pub(crate) async fn room_link(&'static self, room_id: &str) -> Result<()> {
         let room = self.room(room_id).await?;

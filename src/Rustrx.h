@@ -164,6 +164,11 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(int unreadChats READ unreadChats NOTIFY unreadChanged)
     // unreadTotal is a floor: one of its rooms counts only a floor ("20+")
     Q_PROPERTY(bool unreadFloor READ unreadFloor NOTIFY unreadChanged)
+    // the cover's: a low priority room counts its mentions only (Sharks'
+    // wish, 0.9.2); the room list's badges and Mark all as read go by the above
+    Q_PROPERTY(int coverUnread READ coverUnread NOTIFY unreadChanged)
+    Q_PROPERTY(int coverChats READ coverChats NOTIFY unreadChanged)
+    Q_PROPERTY(bool coverFloor READ coverFloor NOTIFY unreadChanged)
     // the shown account's lists: they change with the account
     Q_PROPERTY(RoomModel *rooms READ rooms NOTIFY shownAccountChanged)
     Q_PROPERTY(RoomModel *people READ people NOTIFY shownAccountChanged)
@@ -248,6 +253,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool hideMuted READ hideMuted WRITE setHideMuted NOTIFY settingsChanged)
     Q_PROPERTY(bool unreadOnly READ unreadOnly WRITE setUnreadOnly NOTIFY settingsChanged)
     Q_PROPERTY(bool mentionsOnly READ mentionsOnly WRITE setMentionsOnly NOTIFY settingsChanged)
+    Q_PROPERTY(bool invitesOnly READ invitesOnly WRITE setInvitesOnly NOTIFY settingsChanged)
+    Q_PROPERTY(bool lowOnly READ lowOnly WRITE setLowOnly NOTIFY settingsChanged)
     // the debug log in the data folder (on until 1.0; Settings)
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY settingsChanged)
     // calls through the server's relay only (Settings > Privacy)
@@ -368,6 +375,9 @@ public:
     int unreadTotal() const;
     int unreadChats() const;
     bool unreadFloor() const;
+    int coverUnread() const;
+    int coverChats() const;
+    bool coverFloor() const;
     RoomModel *rooms() const;
     RoomModel *people() const;
     RoomModel *favourites() const;
@@ -427,6 +437,10 @@ public:
     void setUnreadOnly(bool on);
     bool mentionsOnly() const;
     void setMentionsOnly(bool on);
+    bool invitesOnly() const;
+    void setInvitesOnly(bool on);
+    bool lowOnly() const;
+    void setLowOnly(bool on);
     bool debugLog() const;
     void setDebugLog(bool on);
     bool callsRelayOnly() const;
@@ -704,6 +718,8 @@ signals:
     void roomPreview(const QVariantMap &preview);
     // asked to join (knocked)
     void knocked(const QString &roomId);
+    // one's own request to join withdrawn (knock_withdraw)
+    void knockWithdrawn(const QString &roomId);
     // a room's or space's link to share
     void roomLink(const QString &roomId, const QString &link);
     // a request to join that was not notified yet
@@ -804,6 +820,13 @@ signals:
     void avatarFull(const QString &userId, const QString &path);
     // the room's polls for the poll history: { room_id, polls, loading, more } (room_polls)
     void roomPolls(const QVariantMap &list);
+    // the account's invite rule on its server (invite_rules): supported, block
+    void inviteRules(const QVariantMap &rules);
+    // the joined rooms a person is in too (shared_rooms)
+    void sharedRooms(const QString &userId, const QVariantList &rooms);
+    // an invitation held back: no profile found for the person
+    // (invite with check): room_id, user_id, reason
+    void inviteUnknown(const QVariantMap &ask);
     // some members' names in a room, { user id: name } (member_names)
     void memberNames(const QString &roomId, const QVariantMap &names);
     // a QR login's progress: state qr (width, modules), scanned, waiting

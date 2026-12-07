@@ -90,6 +90,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed. Both names are read: `im.ponies.room_emotes` and `m.room.image_pack` (state), `im.ponies.emote_rooms` and `m.image_pack.rooms` (the enabled lists, each naming packs of its own type), `im.ponies.user_emotes` (the own pack; the spec has no stable one) |
 | `room_preview` | `room_or_alias`, `via?` | `room_preview` |
 | `knock` | `room_or_alias`, `reason?`, `via?` | `knocked` |
+| `knock_withdraw` | `room_id` (one's own request to join taken back: a plain leave of the knocked room; refused for a room the store has in another state) | `knock_withdrawn` |
 | `room_link` | `room_id` | `room_link` |
 | `set_join_rule` | `room_id`, `rule` (invite, knock, public, restricted, knock_restricted) | `rooms` |
 | `space_open` / `space_close` | `space_id` | `space_rooms` (live until closed) |
@@ -128,6 +129,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call), `enabled` | `account_notifications` |
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
+| `set_is_direct` | `room_id`, `value?` (true; the account's m.direct; marking only in a joined room with one other member, unmarking any time) | `rooms` once the sync brings it |
 | `set_room_tag` | `room_id`, `tag` (the name without "u."; trimmed, not empty, at most 253 bytes), `value?` (true; false takes it off) | `rooms` (the row's `tags`, once synced); `error` on a bad name |
 | `get_room_ring` / `set_room_ring` | `room_id` / `room_id`, `value` ("Ring me in this room": whether a call there rings; kept on this device, call.rs) | `room_ring` |
 | `auto_save_config` | `on`, `since` (ms), `autoload` (`always`, `private`, `never`), `max_bytes`, `staging_dir` ("Save received media" and when it went on, the media autoload setting, the largest file saved, the UI's private staging folder; per login, nothing is saved before it came, auto_save.rs) | none |
@@ -137,14 +139,15 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `join_room` / `leave_room` | `room_id` | `rooms` |
 | `left_rooms` | | `left_rooms` |
 | `forget_room` | `room_id` (a left room: the Matrix forget, it goes from the store too) | `forgotten`, then `left_rooms` |
+| `forget_rooms` | `room_ids` (left rooms, forgotten one after the other; one not left is skipped, one that fails does not stop the rest) | `forgotten` for each, `left_rooms` once, then an error naming how many failed |
 | `decline_and_block` | `room_id` (an invitation: declined, and its sender as the invitation names them ignored) | `ignored_users` |
 | `join_by_id_or_alias` | `room_or_alias`, `via?` | `joined` |
 | `post_log` | `target` (a room id or alias), `path` (the anonymised debug log, a text file), `caption?` (the user's note) | `log_posted`; joined first where the account is no member (without `joined`), the file read first (nothing is joined for a file that cannot go), then sent as an `m.file` (text/plain) with the note as its caption, awaited rather than through the send queue and given up after 5 minutes (`upload: timed out`); an `error`'s message begins with `joining:` or `upload:` |
-| `create_dm` | `user_id` | `dm_ready` |
-| `create_room` | `name?`, `topic?`, `public?`, `alias?`, `encrypted?` (not public), `space?` (a space instead of a room), `parent?` (the space it goes into), `join_rule?` (invite, knock, public, restricted) | `joined` |
+| `create_dm` | `user_id`, `encrypted?` (true; false: an unencrypted direct chat with them, else a new one without encryption, never an encrypted one) | `dm_ready` |
+| `create_room` | `name?`, `topic?`, `public?`, `alias?`, `encrypted?` (not public), `space?` (a space instead of a room), `parent?` (the space it goes into), `join_rule?` (invite, knock, public, restricted), `federate?` (true; false: m.federate false, only the own server's people may ever join) | `joined` |
 | `room_members` | `room_id` | `members` |
 | `set_room_name` / `set_room_topic` | `room_id`, `name` / `topic` | `rooms` |
-| `invite` | `room_id`, `user_id` | |
+| `invite` | `room_id`, `user_id`, `reason?` (shown with the invitation; refused where the invitation hands over the keys of earlier messages: encrypted with the history shared or world readable, since the SDK's invite takes no reason), `check?` (false; true: the person's profile is looked up first, and none found answers `invite_unknown` instead of inviting) | `invite_unknown` |
 | `search` | `term` | `search_results` |
 | `search_rooms` | `term` (blank: the directory's biggest rooms, to look through), `server?` (a server's public directory; the own one without, or blank; a name that is no server name is an `error`, and so is a named server's directory that could not be searched) | `room_search_results` |
 | `search_messages` | `term`, `ask` (a number the answers carry), `next_batch?` (the server's next page only) | `message_search` (from the phone, then with the server; never `error`) |
@@ -185,11 +188,14 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_own_avatar` | `path` (a prepared picture) | `profile` |
 | `ignore_user` / `unignore_user` | `user_id` | `ignored_users` |
 | `ignored_users` | | `ignored_users` |
+| `invite_rules` | (the server's invite rule, MSC4380 `m.invite_permission_config`) | `invite_rules` |
+| `set_invite_rules` | `block` (true: the server turns every invitation away, `default_action` block; false: the rule taken off; refused where the server does not name `org.matrix.msc4380.stable`) | `invite_rules` |
 | `account_options` | | `account_options` |
 | `change_password` | `password` (the current one), `new_password` (the server logs the other devices out) | `password_changed`; a server without a password stage is said in `error` |
 | `deactivate_account` | `password` (closes the account on the server for good; this phone's store and media go as with `logout`) | `logged_out` with `reason` `deactivated` |
 | `user_info` | `user_id`, `room_id?` | `user_info` |
 | `avatar_full` | `user_id`, `room_id?` (their picture as the room shows it, else their profile's) | `avatar_full`; `error` where they have none or it is no picture Rustrx shows |
+| `shared_rooms` | `user_id` | `shared_rooms` |
 | `member_names` | `room_id`, `user_ids` (at most 500 are looked up) | `member_names` |
 | `kick` / `ban` / `unban` | `room_id`, `user_id`, `reason?` | `user_info` |
 
@@ -292,7 +298,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `pack_changed` | `pack` (as in `pack_list`, without `enabled`; `exists` false after `pack_remove`) |
 | `pack_enabled` | `room_id`, `state_key`, `type`, `enabled` |
 | `members` | `room_id`, `members`: `{user_id, name, power, role, membership, has_avatar}` (joined, invited, knocking and banned; `has_avatar`: a picture in the room, for `avatar_full`) |
-| `room_settings` | `room_id`, `own_level`, `role` (`creator`, `admin`, `moderator`, `member`), `version`, `version_default`, `versions` (stable ones, for those who may upgrade), `may` (`name`, `topic`, `avatar`, `join_rules`, `history`, `guest`, `encryption`, `server_acl`, `upgrade`, `aliases`, `pin`, `power_levels`, `space_child`, `invite`, `kick`, `ban`, `redact_other`, `notify_room`), `levels` (the fields of `set_level`, `events`: by type), `history_visibility`, `guests`, `encrypted`, `directory_public`, `canonical_alias`, `alt_aliases`, `server_acl` (`allow`, `deny`, `allow_ip_literals`, or null), `own_server`, `pinned`, `creators` |
+| `room_settings` | `room_id`, `own_level`, `role` (`creator`, `admin`, `moderator`, `member`), `version`, `version_default`, `versions` (stable ones, for those who may upgrade), `may` (`name`, `topic`, `avatar`, `join_rules`, `history`, `guest`, `encryption`, `server_acl`, `upgrade`, `aliases`, `pin`, `power_levels`, `space_child`, `invite`, `kick`, `ban`, `redact_other`, `notify_room`), `levels` (the fields of `set_level`, `events`: by type), `history_visibility`, `guests`, `encrypted`, `directory_public`, `canonical_alias`, `alt_aliases`, `server_acl` (`allow`, `deny`, `allow_ip_literals`, or null), `own_server`, `pinned`, `creators`, `staff` (`{user id: role}` for those with a level of their own at moderator or above and a v12 room's creators: the chat's role badges), `default_role` (everyone else's) |
 | `room_upgraded` | `room_id`, `replacement` |
 | `reported` | `room_id` or `user_id` |
 | `alias_added` | `room_id`, `alias` |
@@ -329,6 +335,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `device_deleted` | `device_id` |
 | `device_confirm_page` | `device_id`, `url` (the homeserver's single sign-on fallback page for this removal, built by the core), `session` (the interactive-auth session, for `delete_device` once back) |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
+| `invite_rules` | `supported` (the server names `org.matrix.msc4380.stable`), `block` (its rule turns every invitation away) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |
 | `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust}`, trust `verified` by us, `signed` by its owner only, `unsigned`) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default`; `avatar_path` (their picture, small, as the room shows it, else their profile's; null without one) |
@@ -340,6 +347,9 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `space_rooms` | `space_id`, `loading`, `rooms` (`room_id`, `name`, `topic`, `alias`, `avatar_mxc`, `is_space`, `member_count`, `children`, `join_rule`, `state`, `suggested`, `via`) |
 | `room_preview` | `room_or_alias`, `ok`, and when ok: `room_id`, `name`, `topic`, `alias`, `avatar_mxc`, `member_count`, `is_space`, `join_rule`, `state`; else `error` |
 | `knocked` | `room_id` |
+| `knock_withdrawn` | `room_id` |
+| `invite_unknown` | `room_id`, `user_id`, `reason` (null without one): an invitation held back, no profile found; the UI asks and sends `invite` again without `check` |
+| `shared_rooms` | `user_id`, `rooms`: `{room_id, name, avatar_path?, is_dm, is_space}` (the joined rooms the person is in too, as the store knows the members: a big room whose members are not all loaded can be missing; by name; a space named as one of the rooms left out; none for oneself) |
 | `member_joined` | `room_id`, `room_name`, `user_id`, `name`: someone new in a room (not a direct chat) where we are a moderator or admin; fresh joins only, not our own |
 | `room_link` | `room_id`, `link` (matrix.to with via) |
 | `knock_requests` | `room_id`, `room_name`, `is_space`, `requests` (`event_id`, `user_id`, `name`, `reason`, `ts`, `seen`), for rooms and spaces with the knock join rule where we may invite |
@@ -366,7 +376,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 
 ### Room object
 `room_id`, `name`, `topic`, `alias`, `avatar_path` (a cached file), `avatar_v`, `has_avatar`,
-`state` (`joined`, `invited`), `is_dm`, `direct_call` (a direct chat with at most two joined: a call there is one-to-one and rings, natively where it can; the core's one definition, for native calls and the UI), `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `tags` (the room's tags of one's own, m.tag `u.*`, without the `u.`, sorted; the room filter by tag), `encrypted`,
+`state` (`joined`, `invited`), `inviter`, `inviter_known`, `invite_reason` (an invitation's reason, one line of at most 200 characters, or null), `is_dm`, `direct_call` (a direct chat with at most two joined: a call there is one-to-one and rings, natively where it can; the core's one definition, for native calls and the UI), `dm_user` (the person of a direct chat), `is_fav`, `is_low`, `tags` (the room's tags of one's own, m.tag `u.*`, without the `u.`, sorted; the room filter by tag), `encrypted`,
 `unread` (counted from our read receipt over the events in memory as the SDK counts them, core/src/core/unread.rs: exact while the receipt is in memory and kept when the SDK unloads it, the last count plus what came since; short of the receipt the highest floor known, which never falls back when the room is closed: the SDK 0.20 count then fell to the messages of its last chunk), `unread_floor` (true when `unread` is above 0 and only a floor: the SDK's count without our receipt, which was not among the events in memory when the count began, so it counted every message there (a stored count after a start, higher than that, is not one); false once the receipt is in memory, and kept false when the SDK unloads it; the room list and the cover show the number as "20+"), `notifications_floor` (the same for `notifications` where that number is ours, higher than the server's: a room set to all messages shows it), `marked_unread` (marked unread by hand, m.marked_unread), `joined_members`, `notifications`, `highlights` (the server's, or ours counted the same way when higher), `server_notifications` (the server's `notifications` alone: a rise is a message the homeserver pushed, for the push channel's liveness check, src/UnifiedPush.cpp), `inbox` (the room's unread mentions for the inbox, newest first, each `event_id`, `sender`, `name`, `ts`, `preview` (at most 100 characters, the first line that is not a reply's quote): what the push rules highlight among others' messages, collected over the event cache, so encrypted rooms too; kept in `inbox.json` across a restart; core/src/core/inbox.rs), `ts` (last activity, ms), `latest_event_id`,
 `preview`, `preview_sender`, `preview_sender_avatar` (in a group, the cached picture of
 the latest message's sender, a file per picture shared by every room; null until the core has

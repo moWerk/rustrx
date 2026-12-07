@@ -27,6 +27,9 @@ Dialog {
     property string userId
     // their display name, if known
     property string name
+    // off: a chat without encryption (create_dm's encrypted), after the
+    // warning below
+    property alias encrypted: encryptSwitch.checked
 
     Column {
         width: parent.width
@@ -51,6 +54,20 @@ Dialog {
         Note {
             kind: "status"
             text: app.actingAs()
+        }
+        TextSwitch {
+            id: encryptSwitch
+            checked: true
+            text: qsTrId("rustrx-sw-encrypted")
+            description: qsTrId("rustrx-la-encrypted-hint")
+        }
+        // the warning while it is off
+        Note {
+            kind: "error"
+            text: encryptSwitch.checked ? ""
+                  //: start chat dialog, with Encrypted switched off
+                  //% "Without encryption, your server and theirs can read everything in this chat. A new chat is started, not your encrypted one."
+                  : qsTrId("rustrx-la-start-chat-unencrypted")
         }
     }
 }

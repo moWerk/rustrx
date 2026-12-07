@@ -21,7 +21,8 @@ import "../components"
 // The rooms this account left (Settings, Account), as the store knows
 // them: the latest left first. A tap shows the room's history read only
 // (RoomPage.readOnly); the menu rejoins where the room lets anyone in
-// (through the join page) or forgets it on the server, after a countdown.
+// (through the join page) or forgets it on the server, after a countdown;
+// the pulley forgets all of them at once (the archive cleared).
 Page {
     id: page
 
@@ -34,8 +35,10 @@ Page {
     Connections {
         target: rustrx
         onLeftRooms: { page.rooms = rooms; page.loaded = true }
-        onErrorOccurred: if (cmd === "left_rooms" || cmd === "forget_room") page.loaded = true
+        onErrorOccurred: if (cmd === "left_rooms" || cmd === "forget_room" || cmd === "forget_rooms") page.loaded = true
     }
+
+    RemorsePopup { id: remorse }
 
     // rooms anyone may join, or members of a space it belongs to; a ban
     // keeps one out whatever the rule
@@ -64,6 +67,24 @@ Page {
 
         header: PageHeader {
             title: qsTrId("rustrx-he-left-rooms")
+        }
+
+        // the rooms listed now, no others: those left meanwhile wait
+        PullDownMenu {
+            visible: page.rooms.length > 1
+            MenuItem {
+                //: left rooms page: the server forgets every room in the list, and the list empties
+                //% "Forget all"
+                text: qsTrId("rustrx-me-forget-all")
+                onClicked: {
+                    var ids = page.rooms.map(function (r) { return r.room_id }), core = rustrx
+                    //: remorse timer before every left room is forgotten
+                    //% "Forgetting all"
+                    remorse.execute(qsTrId("rustrx-re-forgetting-all"), function () {
+                        core.command({ cmd: "forget_rooms", room_ids: ids })
+                    })
+                }
+            }
         }
 
         delegate: ListItem {

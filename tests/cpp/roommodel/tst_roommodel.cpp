@@ -112,6 +112,17 @@ class TestRoomModel : public QObject
     Q_OBJECT
 
 private slots:
+    // an invitation's reason reaches the delegate (RoomDelegate reads
+    // model.invite_reason); a key without a role is undefined in QML.
+    // Planted-bug: leave "invite_reason" out of the role names.
+    void inviteReasonIsARole()
+    {
+        RoomModel m;
+        QVERIFY(role(m, "invite_reason") > 0);
+        m.setRooms({ room("a", { { "state", "invited" }, { "invite_reason", "come in" } }) });
+        QCOMPARE(m.data(m.index(0), role(m, "invite_reason")).toString(), QStringLiteral("come in"));
+    }
+
     // the first fill is one insert (it was one per row, each running the
     // views' handlers)
     void firstFillInOneStep()

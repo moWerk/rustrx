@@ -700,6 +700,22 @@ Page {
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_low_priority", room_id: roomId, value: !checked })
             }
+            // a direct chat (the account's m.direct) or a room: it moves
+            // between People and Rooms. Marking needs exactly one other
+            // member (the core's set_is_direct; with nobody else it would
+            // do nothing, so the switch hides, the author 12-07);
+            // unmarking any time
+            TextSwitch {
+                visible: !page.isSpace && (info.is_dm === true || (info.joined_members || 0) === 2)
+                //: room settings: whether the room counts as a direct chat (listed under People)
+                //% "Direct chat"
+                text: qsTrId("rustrx-sw-direct-chat")
+                //% "Listed with your people, not with the rooms."
+                description: qsTrId("rustrx-la-direct-chat-desc")
+                checked: info.is_dm === true
+                automaticCheck: false
+                onClicked: rustrx.command({ cmd: "set_is_direct", room_id: roomId, value: !checked })
+            }
             // the room's own tags, to filter the room list by (0.9)
             LinkRow {
                 visible: !page.isSpace
@@ -936,10 +952,21 @@ Page {
             property string term: userField.text.trim().replace(/^@/, "").toLowerCase()
             property var found: []
             property string asked
+            // someone from the lists, known to exist; a typed ID is
+            // looked up first (InviteUnknownDialog)
+            property bool picked
+            // a reason goes only with an invitation that hands over no
+            // keys (the SDK's invite takes none; the core's invite)
+            readonly property string shares: HistoryShare.inviteShares(info.encrypted, page.settings.history_visibility)
             canAccept: userField.text.trim().indexOf("@") === 0 && userField.text.indexOf(":") > 1
-            onAccepted: rustrx.command({ cmd: "invite", room_id: roomId, user_id: userField.text.trim() })
+            onAccepted: {
+                var c = { cmd: "invite", room_id: roomId, user_id: userField.text.trim(), check: !picked }
+                if (shares !== "keys" && reasonField.text.trim().length) c.reason = reasonField.text.trim()
+                rustrx.command(c)
+            }
             function invite(userId) {
                 userField.text = userId
+                picked = true
                 accept()
             }
             // already in the room or invited: not offered again
@@ -1024,11 +1051,22 @@ Page {
                         EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                         EnterKey.onClicked: dialog.accept()
                     }
+                    // shown with the invitation (the room list, the inbox)
+                    TextField {
+                        id: reasonField
+                        visible: dialog.shares !== "keys"
+                        width: parent.width
+                        label: qsTrId("rustrx-la-reason-optional")
+                        placeholderText: label
+                        EnterKey.enabled: dialog.canAccept
+                        EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                        EnterKey.onClicked: dialog.accept()
+                    }
                     // what the invitation hands over of an encrypted room's
                     // earlier messages (MSC4268, history-share.js)
                     Note {
                         kind: "footnote"
-                        readonly property string shares: HistoryShare.inviteShares(info.encrypted, page.settings.history_visibility)
+                        readonly property string shares: dialog.shares
                         text: shares === "keys"
                               //: invitation dialog, encrypted room whose history is for members: the keys to earlier messages go with the invitation
                               //% "They can read the earlier messages too: the keys go with the invitation."

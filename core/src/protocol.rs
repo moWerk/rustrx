@@ -300,6 +300,9 @@ pub(crate) enum Command {
     RemoveKeyword { keyword: String },
     SetFavourite { room_id: String, value: Option<bool> },
     SetLowPriority { room_id: String, value: Option<bool> },
+    /// The room as a direct chat (in the account's m.direct) or not; on
+    /// only with one other member. Answered by the room's row (`is_dm`).
+    SetIsDirect { room_id: String, value: Option<bool> },
     /// A tag of one's own on the room (m.tag "u.<tag>"): on, or off with
     /// value false. Answered by the room's row (`tags`) once it syncs.
     SetRoomTag { room_id: String, tag: String, value: Option<bool> },
@@ -347,6 +350,9 @@ pub(crate) enum Command {
     /// A left room forgotten on the server (the Matrix forget): it goes
     /// from the store too; answered by "forgotten", then "left_rooms".
     ForgetRoom { room_id: String },
+    /// Several left rooms forgotten (the archive cleared): "forgotten" for
+    /// each, then "left_rooms" once. A room not left is skipped.
+    ForgetRooms { room_ids: Vec<String> },
     /// An invitation declined and its sender ignored, in one step (the
     /// sender as the invitation names it, not as the UI says).
     DeclineAndBlock { room_id: String },
@@ -361,6 +367,9 @@ pub(crate) enum Command {
     RoomPreview { room_or_alias: String, via: Option<Vec<String>> },
     /// Ask to join a room or space whose join rule is "knock"; answered by "knocked".
     Knock { room_or_alias: String, reason: Option<String>, via: Option<Vec<String>> },
+    /// One's own request to join withdrawn (a leave of the knocked room);
+    /// answered by "knock_withdrawn".
+    KnockWithdraw { room_id: String },
     /// The room's matrix.to link with its servers; answered by "room_link".
     RoomLink { room_id: String },
     /// Who may join: "invite", "knock", "public", "restricted", "knock_restricted".
@@ -373,7 +382,9 @@ pub(crate) enum Command {
     /// Leave a space; with_rooms also leaves its rooms and subspaces.
     SpaceLeave { space_id: String, with_rooms: Option<bool> },
     /// Answered by "dm_ready".
-    CreateDm { user_id: String },
+    /// `encrypted` false: a new chat without encryption (never an
+    /// existing encrypted one); absent or true: the direct chat as before.
+    CreateDm { user_id: String, encrypted: Option<bool> },
     /// Answered by "joined".
     CreateRoom {
         name: Option<String>,
@@ -387,6 +398,8 @@ pub(crate) enum Command {
         parent: Option<String>,
         /// "invite", "knock", "public", "restricted" (members of the parent space)
         join_rule: Option<String>,
+        /// false: only people of one's own server may ever join (m.federate)
+        federate: Option<bool>,
     },
     /// Answered by "members".
     RoomMembers { room_id: String },
@@ -404,7 +417,11 @@ pub(crate) enum Command {
     /// profile's picture again.
     SetOwnRoomAvatar { room_id: String, path: Option<String> },
     SetRoomTopic { room_id: String, topic: String },
-    Invite { room_id: String, user_id: String },
+    /// `reason`: shown with the invitation; refused in a room whose
+    /// invitation hands over the keys of earlier messages (the SDK's
+    /// invite takes no reason). `check`: the person's profile is looked
+    /// up first; none found answers "invite_unknown" and invites no one.
+    Invite { room_id: String, user_id: String, reason: Option<String>, check: Option<bool> },
     /// Users and public rooms; answered by "search_results".
     Search { term: String },
     /// Public rooms and spaces in one server's directory (the own one when
@@ -423,10 +440,18 @@ pub(crate) enum Command {
 
     /// The users this account ignores: "ignored_users".
     IgnoredUsers,
+    /// The account's invite rule on the server (m.invite_permission_config,
+    /// MSC4380): "invite_rules" with `supported` and `block`.
+    InviteRules,
+    /// Every invitation turned away by the server, or none: "invite_rules".
+    SetInviteRules { block: bool },
     /// One person for their page (in a room: power, what we may do): "user_info".
     UserInfo { user_id: String, room_id: Option<String> },
     /// A person's picture large (as user_info takes it): "avatar_full".
     AvatarFull { user_id: String, room_id: Option<String> },
+    /// The joined rooms this person is in too, as the store knows the
+    /// members: "shared_rooms".
+    SharedRooms { user_id: String },
     /// The names of some of a room's members, as the room shows them
     /// (who reacted): "member_names".
     MemberNames { room_id: String, user_ids: Vec<String> },
@@ -657,13 +682,13 @@ mod tests {
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
-        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority", "set_room_tag",
+        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority", "set_is_direct", "set_room_tag",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
         "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
-        "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "room_link",
+        "join_room", "leave_room", "left_rooms", "forget_room", "forget_rooms", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "knock_withdraw", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "avatar_full", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "invite_rules", "set_invite_rules", "user_info", "avatar_full", "shared_rooms", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -682,7 +707,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 268;
+    const REQUIRED_FIELDS: usize = 273;
 
 
     /// The names serde knows, from its own error for an unknown tag

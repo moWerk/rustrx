@@ -24,6 +24,7 @@ import "app-lock.js" as AppLockRules
 import "components"
 import "sender-colours.js" as SenderColours
 import "voice.js" as Voice
+import "roles.js" as Roles
 
 ApplicationWindow {
     id: app
@@ -976,13 +977,14 @@ ApplicationWindow {
             // (recovery), keys, message source, devices, the login's server
             if (["recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
                  "export_keys", "import_keys", "event_source", "edit_history", "devices", "probe_server",
-                 "join_by_id_or_alias", "knock", "room_preview", "search_rooms",
+                 "join_by_id_or_alias", "knock", "knock_withdraw", "room_preview", "search_rooms",
                  // who reacted: the ids stand in for the names
                  "member_names",
                  // what the pages ask for themselves: without it a row stays away
                  "own_room_profile", "get_auto_delete", "get_auto_save", "account_options",
-                 // a presence a server does not give: the page shows none
-                 "get_presence",
+                 // a presence a server does not give: the page shows none;
+                 // nor the rooms one shares with someone
+                 "get_presence", "shared_rooms", "invite_rules",
                  // choice boxes that go back and say why (ChoiceBox.revert)
                  "set_join_rule", "set_history_visibility", "set_notification_mode", "set_level",
                  "set_user_level", "set_default_notification_mode",
@@ -1097,6 +1099,9 @@ ApplicationWindow {
         //: what was tried, in an error's lead-in (a left room's Forget)
         //% "Forgetting the room"
         case "forget_room": return qsTrId("rustrx-la-act-forget")
+        //: what was tried, in an error's lead-in (Left rooms, Forget all)
+        //% "Forgetting the rooms"
+        case "forget_rooms": return qsTrId("rustrx-la-act-forget-all")
         //% "Loading the picture"
         case "get_media": case "export_media": case "place_saved": return qsTrId("rustrx-la-act-media")
         // the pages that show their errors in place, through friendlyError
@@ -1108,6 +1113,9 @@ ApplicationWindow {
         case "export_chat": return qsTrId("rustrx-la-act-export-chat")
         //% "Asking to join"
         case "knock": return qsTrId("rustrx-la-act-knock")
+        //: what was tried, in an error's lead-in (the join page's Withdraw request)
+        //% "Withdrawing the request"
+        case "knock_withdraw": return qsTrId("rustrx-la-act-knock-withdraw")
         //% "Looking up the room"
         case "room_preview": return qsTrId("rustrx-la-act-preview")
         //% "Searching for rooms"
@@ -1147,7 +1155,10 @@ ApplicationWindow {
         //% "Changing the room's settings"
         case "set_join_rule": case "set_history_visibility": case "set_guest_access": case "enable_encryption": case "set_auto_delete": case "set_auto_save":
         case "set_directory_visibility": case "set_user_level": case "set_level": case "set_server_acl":
-        case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": return qsTrId("rustrx-la-act-settings")
+        case "set_aliases": case "add_alias": case "remove_alias": case "set_room_ring": case "set_is_direct": return qsTrId("rustrx-la-act-settings")
+        //: what was tried, in an error's lead-in (Settings > Privacy, Block all invitations)
+        //% "Changing the invitation rule"
+        case "set_invite_rules": return qsTrId("rustrx-la-act-invite-rules")
         default: return ""
         }
     }
@@ -1317,7 +1328,7 @@ ApplicationWindow {
             var d = pageStack.push(Qt.resolvedUrl("pages/StartChatDialog.qml"), { userId: id })
             d.accepted.connect(function () {
                 app.pendingDm = true
-                rustrx.command({ cmd: "create_dm", user_id: id })
+                rustrx.command({ cmd: "create_dm", user_id: id, encrypted: d.encrypted })
             })
         } else if (id.charAt(0) === "!" && rustrx.roomInfo(id).name && rustrx.roomInfo(id).state === "joined") {
             if (rustrx.roomInfo(id).is_space)
@@ -1708,9 +1719,40 @@ ApplicationWindow {
             app.roomSettingsById = all
         }
     }
+    // an invitation held back (invite with check): no profile found for
+    // the person; asked before it goes, once the invitation dialog that
+    // sent it has gone (a push during its transition is refused)
+    property var inviteAsk: null
+    Connections {
+        target: rustrx
+        onInviteUnknown: { app.inviteAsk = ask; inviteAskLater.restart() }
+    }
+    Timer {
+        id: inviteAskLater
+        interval: 200
+        onTriggered: {
+            if (!app.inviteAsk) return
+            if (pageStack.busy) { restart(); return }
+            var a = app.inviteAsk
+            app.inviteAsk = null
+            pageStack.push(Qt.resolvedUrl("pages/InviteUnknownDialog.qml"),
+                           { roomId: a.room_id, userId: a.user_id, reason: a.reason || "" })
+        }
+    }
     function roomMay(roomId) {
         var s = roomSettingsById[roomSettingsKey(roomId)]
         return s && s.may ? s.may : ({})
+    }
+    // a sender's role in a room for the badge beside their name in the
+    // chat (roles.js): "creator", "admin", "moderator", or ""
+    function senderRole(roomId, userId) {
+        return Roles.senderRole(roomSettingsById[roomSettingsKey(roomId)], userId)
+    }
+    function roleText(role) {
+        if (role === "creator") return qsTrId("rustrx-la-role-creator")
+        if (role === "admin") return qsTrId("rustrx-la-role-admin")
+        if (role === "moderator") return qsTrId("rustrx-la-role-moderator")
+        return ""
     }
     function roomPinned(roomId) {
         var s = roomSettingsById[roomSettingsKey(roomId)]

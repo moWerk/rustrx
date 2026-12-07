@@ -34,6 +34,8 @@ Page {
     property var info: ({})
     property bool loaded
     property string pendingDm
+    // the joined rooms they are in too (shared_rooms)
+    property var sharedRooms: []
 
     function load() { rustrx.command({ cmd: "user_info", user_id: userId, room_id: roomId }) }
     // their status message (rustrx.presence; asked for here, since sliding
@@ -42,6 +44,7 @@ Page {
     Component.onCompleted: {
         load()
         rustrx.command({ cmd: "get_presence", user_id: userId })
+        rustrx.command({ cmd: "shared_rooms", user_id: userId })
         // what one may in the room (removing their messages): app.roomMay
         if (roomId.length) rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
@@ -50,6 +53,7 @@ Page {
         target: rustrx
         onUserInfo: if (info.user_id === page.userId) { page.info = info; page.loaded = true }
         onAvatarFull: if (userId === page.userId && page.picturePage) page.picturePage.source = path
+        onSharedRooms: if (userId === page.userId) page.sharedRooms = rooms
         onErrorOccurred: {
             if (cmd === "user_info" || cmd === "kick" || cmd === "ban" || cmd === "unban"
                     || cmd === "verify_user" || cmd === "set_user_level"
@@ -392,6 +396,52 @@ Page {
                             //% "Not verified by its owner"
                             text: qsTrId("rustrx-la-device-not-signed")
                         }
+                    }
+                }
+            }
+
+            // the joined rooms they are in too, by name; a tap opens one
+            SectionHeader {
+                visible: !page.info.is_self && page.sharedRooms.length > 0
+                //: person's page: the joined rooms and chats the person is in too
+                //% "Rooms you share"
+                text: qsTrId("rustrx-se-shared-rooms")
+            }
+            Repeater {
+                model: page.info.is_self ? [] : page.sharedRooms
+                BackgroundItem {
+                    id: sharedRow
+                    width: column.width
+                    height: Theme.itemSizeMedium
+                    onClicked: {
+                        if (modelData.is_space)
+                            pageStack.push(Qt.resolvedUrl("SpacePage.qml"), { spaceId: modelData.room_id, spaceName: modelData.name || "" })
+                        else
+                            pageStack.push(Qt.resolvedUrl("RoomPage.qml"), { roomId: modelData.room_id, roomName: modelData.name || "" })
+                    }
+                    OwnAvatar {
+                        id: sharedAvatar
+                        x: Theme.horizontalPageMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.iconSizeMedium
+                        height: width
+                        letterSize: Theme.fontSizeMedium
+                        path: modelData.avatar_path || ""
+                        name: modelData.name || ""
+                        userId: modelData.room_id || ""
+                    }
+                    RowTexts {
+                        anchors {
+                            left: sharedAvatar.right
+                            leftMargin: Theme.paddingLarge
+                            right: parent.right
+                            rightMargin: Theme.horizontalPageMargin
+                            verticalCenter: parent.verticalCenter
+                        }
+                        text: modelData.name || modelData.room_id
+                        // a space says so, as the join page's results do
+                        description: modelData.is_space ? qsTrId("rustrx-la-kind-space") : ""
+                        highlighted: sharedRow.highlighted
                     }
                 }
             }

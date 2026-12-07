@@ -899,11 +899,16 @@ ListItem {
                         visible: !own && chatKind !== "direct" && runFirst
                         width: Math.min(implicitWidth, innerMax)
                         // a name another member has too: the user ID after it (audit UC7)
-                        textFormat: model.sender_ambiguous ? Text.StyledText : Text.PlainText
-                        text: model.sender_ambiguous
+                        // a role (owner, admin, moderator): its word after the
+                        // name, as the member list has it (room_settings' staff)
+                        readonly property string roleWord: !own && chatKind !== "direct" && runFirst ? app.roleText(app.senderRole(roomId, model.sender || "")) : ""
+                        textFormat: model.sender_ambiguous || roleWord.length ? Text.StyledText : Text.PlainText
+                        text: (model.sender_ambiguous
                               ? Markup.escaped(model.sender_name || "") + " <font color=\"" + Theme.secondaryColor + "\">"
                                 + Markup.escaped(model.sender || "") + "</font>"
-                              : model.sender_name || model.sender || ""
+                              : roleWord.length ? Markup.escaped(model.sender_name || model.sender || "")
+                              : model.sender_name || model.sender || "")
+                              + (roleWord.length ? " <font color=\"" + Theme.secondaryHighlightColor + "\">" + Markup.escaped(roleWord) + "</font>" : "")
                         truncationMode: TruncationMode.Fade
                         // a group's: bold (the shipped Semibold: the system
                         // font has no bold) in the person's colour, a size up

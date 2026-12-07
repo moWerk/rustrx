@@ -53,7 +53,7 @@ Page {
         rustrx.command({ cmd: "create_room", name: nameField.text.trim(), topic: topicField.text.trim(),
                          "public": rule === "public", alias: aliasField.text.trim(),
                          encrypted: !space && encryptSwitch.checked, space: space,
-                         parent: parentId, join_rule: rule })
+                         parent: parentId, join_rule: rule, federate: !localSwitch.checked })
     }
 
     Connections {
@@ -154,6 +154,18 @@ Page {
                 text: qsTrId("rustrx-sw-encrypted")
                 //% "Cannot be turned off later."
                 description: qsTrId("rustrx-la-encrypted-hint")
+            }
+
+            // only the own server's people, ever (m.federate false)
+            TextSwitch {
+                id: localSwitch
+                readonly property string server: rustrx.userId.indexOf(":") > 0 ? rustrx.userId.slice(rustrx.userId.indexOf(":") + 1) : ""
+                checked: false
+                //: create a room or space: no one from other servers may join; %1 the own server, like tchncs.de
+                //% "Only people on %1"
+                text: qsTrId("rustrx-sw-no-federation").arg(server)
+                //% "People on other servers can never join. Cannot be changed later."
+                description: qsTrId("rustrx-la-no-federation-hint")
             }
 
             PageButton {

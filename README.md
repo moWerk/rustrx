@@ -417,7 +417,8 @@ the tabs searches every setting and takes you to it.
   portrait".
 - **Reopen the last chat** when Rustrx starts: Settings > App > Behaviour.
 - **The cover** shows unread counts and the connection state, with actions
-  for search and the latest unread room. During a call, the call.
+  for search and the latest unread room. Low priority rooms count there
+  only with their mentions. During a call, the call.
 
 ![Rustrx 0.8.8 on the Jolla Phone 2026: chat effects over a chat, hearts, then confetti, then snow, sent with /hearts, /confetti and /snowfall; Settings' Accounts tab with Left rooms, Connection and the new Custom emoji section holding Create emoji from image and Emoji and sticker packs, the magnifying glass beside the tabs; the settings search for "share" listing Share the debug log and others with their place; the Accounts tab's own picture, status "Automatic", a status message and the security ring](screenshots/rustrx-0.8.8-effects-settings.jpg)
 
@@ -574,7 +575,9 @@ projectmoon, Sharks and Tealk. Some of them did more:
 - **Tealk** asked for the voice recorder with Pause, Discard and Send.
 - **doctorflynt** asked for the long press on links, saving by kind and
   saving received media.
-- **Sharks** asked for the chat text size and for telling senders apart.
+- **Sharks** asked for the chat text size, for telling senders apart,
+  and for a cover count that leaves low priority rooms out but for their
+  mentions.
 - **JimKnopfIoT**'s Xmatic made the classic WebRTC calls first and so
   brought them to Rustrx.
 - **Lowxorx**'s questions led to the security review guide, and Lowxorx's

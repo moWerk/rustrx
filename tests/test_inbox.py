@@ -214,3 +214,22 @@ def test_live_entry_opens_its_room():
     fn = fn[:fn.index("\n    }\n")]
     assert 'if (kind === "live") app.openIn(account, room)' in fn
     assert fn.index('kind === "live"') < fn.index("app.showEvent")
+
+
+def test_a_mention_is_marked_read():
+    """A mention opened or marked read from its long press sends our
+    receipt on its own message (never the room's newest) in its account,
+    then leaves the inbox; only mentions get the menu (0.9.2, A6).
+    Planted-bugs: markRead without the event id (the whole room read),
+    the menu on every kind, or opening without marking read."""
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    fn = main[main.index("function markInboxRead"):]
+    fn = fn[:fn.index("\n    }\n")]
+    assert "app.markRead(item.room_id, true, item.event_id, account >= 0 ? account : undefined)" in fn
+    assert "rustrx.dismissInbox(account, item.event_id)" in fn
+    opener = main[main.index("function openInboxItem"):]
+    opener = opener[:opener.index("\n    }\n")]
+    assert 'if (kind === "mention") markInboxRead(item)' in opener
+    row = _block(main, "id: inboxItemRow")
+    assert 'menu: modelData.kind === "mention" ? inboxMentionMenu : null' in row
+    assert "page.markInboxRead(item)" in row

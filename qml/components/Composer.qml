@@ -312,7 +312,8 @@ Column {
         else if (c.roomname) core.command({ cmd: "set_room_name", room_id: room, name: c.roomname })
         else if (c.roomnick) core.command({ cmd: "set_own_room_name", room_id: room, name: c.roomnick })
         else if (c.nick) core.command({ cmd: "set_display_name", name: c.nick })
-        else if (c.invite) core.command({ cmd: "invite", room_id: room, user_id: c.invite })
+        // a typed ID: its profile looked up first (InviteUnknownDialog)
+        else if (c.invite) core.command({ cmd: "invite", room_id: room, user_id: c.invite, check: true })
         else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
         else if (c.whois) pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: c.whois, roomId: room })
         else if (c.kick || c.ban || c.unban) {

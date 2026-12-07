@@ -31,6 +31,13 @@ static bool isInvited(const QVariantMap &room)
     return room.value("state").toString() == QLatin1String("invited");
 }
 
+// what a room adds to the cover's count: its badge, or for a low priority
+// room its mentions alone (Sharks' wish, 0.9.2); a mention count is exact
+static int coverCount(bool low, int badge, int highlights)
+{
+    return low ? highlights : badge;
+}
+
 // the number a room's badge stands for: notifications, else unread
 // messages; a room marked unread by hand counts one (as the SDK counts it)
 static int badgeCount(const QVariantMap &room)
@@ -252,6 +259,28 @@ void RoomLists::setMentionsOnly(bool on)
         setTabValue(QLatin1String(Keys::kMentionsOnly), on);
 }
 
+bool RoomLists::invitesOnly() const
+{
+    return tabValue(m_currentTab, QLatin1String(Keys::kInvitesOnly), Keys::kInvitesOnlyDefault).toBool();
+}
+
+void RoomLists::setInvitesOnly(bool on)
+{
+    if (on != invitesOnly())
+        setTabValue(QLatin1String(Keys::kInvitesOnly), on);
+}
+
+bool RoomLists::lowOnly() const
+{
+    return tabValue(m_currentTab, QLatin1String(Keys::kLowOnly), Keys::kLowOnlyDefault).toBool();
+}
+
+void RoomLists::setLowOnly(bool on)
+{
+    if (on != lowOnly())
+        setTabValue(QLatin1String(Keys::kLowOnly), on);
+}
+
 bool RoomLists::lowLast() const
 {
     return tabValue(m_currentTab, QLatin1String(Keys::kLowLast), Keys::kLowLastDefault).toBool();
@@ -276,6 +305,9 @@ RoomLists::TabOrder RoomLists::tabOrder(const QString &kind) const
     // "Unread" and "Mentions" too
     o.unreadOnly = tabValue(kind, QLatin1String(Keys::kUnreadOnly), Keys::kUnreadOnlyDefault).toBool();
     o.mentionsOnly = tabValue(kind, QLatin1String(Keys::kMentionsOnly), Keys::kMentionsOnlyDefault).toBool();
+    // "Invites" and "Low priority" too
+    o.invitesOnly = tabValue(kind, QLatin1String(Keys::kInvitesOnly), Keys::kInvitesOnlyDefault).toBool();
+    o.lowOnly = tabValue(kind, QLatin1String(Keys::kLowOnly), Keys::kLowOnlyDefault).toBool();
     // made only for the order by name (a QCollator per sort, used or not)
     if (o.byName && !m_collator)
         m_collator.reset(new QCollator);
@@ -345,12 +377,16 @@ uint RoomLists::tabsOf(const Row &r) const
         return 1u << TabSpaces;
     if (!r.shown)
         return 0;
-    // "Hide muted", "Unread" and "Mentions" in the filter menu, as the tab
-    // has them (invitations always show)
+    // "Hide muted", "Unread", "Mentions" and "Low priority" in the filter
+    // menu, as the tab has them (invitations always show); "Invites"
+    // shows the invitations alone, whatever else is on
     const auto hidden = [&r](const TabOrder &o) {
+        if (o.invitesOnly)
+            return !r.invited;
         if (r.invited)
             return false;
-        return (r.muted && o.hideMuted) || (o.unreadOnly && r.badge == 0) || (o.mentionsOnly && r.highlights == 0);
+        return (r.muted && o.hideMuted) || (o.unreadOnly && r.badge == 0) || (o.mentionsOnly && r.highlights == 0)
+                || (o.lowOnly && !r.low);
     };
     uint tabs = 0;
     if (r.dm) {
@@ -479,7 +515,8 @@ QVariantList RoomLists::inboxItems(const QVariantList &rows, const QVariantList 
                                  { "room_id", roomId }, { "room_name", roomName }, { "event_id", QString() },
                                  { "user_id", QString() }, { "name", m.value(QStringLiteral("inviter")).toString() },
                                  { "preview", QString() }, { "ts", m.value(QStringLiteral("ts")).toLongLong() },
-                                 { "is_dm", dm }, { "is_space", space } };
+                                 { "is_dm", dm }, { "is_space", space },
+                                 { "reason", m.value(QStringLiteral("invite_reason")).toString() } };
             continue;
         }
         for (const QVariant &e : m.value(QStringLiteral("inbox")).toList()) {
@@ -611,10 +648,12 @@ QVariantMap RoomLists::firstUnread() const
 {
     // the core sends the rooms by activity; take the first with something
     // unread, a room or a person, whatever the tabs' filters (the rooms the
-    // cover counts); a merged row carries its account
+    // cover counts: a low priority one only with a mention); a merged row
+    // carries its account
     for (const QVariant &v : m_lastRooms) {
         const QVariantMap r = v.toMap();
-        if (!isInvited(r) && !r.value("is_space").toBool() && badgeCount(r) > 0)
+        if (!isInvited(r) && !r.value("is_space").toBool()
+                && coverCount(r.value("is_low").toBool(), badgeCount(r), r.value("highlights").toInt()) > 0)
             return r;
     }
     return QVariantMap();
@@ -923,6 +962,7 @@ void RoomLists::distributeRooms()
     }
     QVector<int> members[TabCount];
     int unread = 0, chats = 0, floors = 0;
+    int cover = 0, coverChats = 0, coverFloors = 0;
     m_roomsById.clear();
     for (int i = 0; i < m_lastKeys.size(); ++i) {
         Row &r = m_rows[m_lastKeys.at(i)];
@@ -941,6 +981,14 @@ void RoomLists::distributeRooms()
             unread += r.badge;
             ++chats;
             floors += r.badgeFloor;
+        }
+        if (!r.invited) {
+            const int c = coverCount(r.low, r.badge, r.highlights);
+            if (c > 0) {
+                cover += c;
+                ++coverChats;
+                coverFloors += !r.low && r.badgeFloor;
+            }
         }
         if (m_displayOnly)
             continue;
@@ -987,10 +1035,14 @@ void RoomLists::distributeRooms()
     }
     m_placed = true;
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors) {
+    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors
+            || cover != m_coverTotal || coverChats != m_coverChats || coverFloors != m_coverFloors) {
         m_unreadTotal = unread;
         m_unreadChats = chats;
         m_unreadFloors = floors;
+        m_coverTotal = cover;
+        m_coverChats = coverChats;
+        m_coverFloors = coverFloors;
         m_pendingSignals.append([this]() { emit unreadChanged(); });
     }
     flushSignals();
@@ -1005,11 +1057,18 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
 {
     bool invites = false;
     int unread = m_unreadTotal, chats = m_unreadChats, floors = m_unreadFloors;
+    int cover = m_coverTotal, coverChats = m_coverChats, coverFloors = m_coverFloors;
     const auto uncount = [&](const Row &r) {
         if (!r.space && !r.invited && r.badge > 0) {
             unread -= r.badge;
             --chats;
             floors -= r.badgeFloor;
+        }
+        const int c = r.space || r.invited ? 0 : coverCount(r.low, r.badge, r.highlights);
+        if (c > 0) {
+            cover -= c;
+            --coverChats;
+            coverFloors -= !r.low && r.badgeFloor;
         }
     };
     QVector<QString> goneKeys;
@@ -1043,6 +1102,14 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
             unread += r.badge;
             ++chats;
             floors += r.badgeFloor;
+        }
+        if (!r.invited) {
+            const int c = coverCount(r.low, r.badge, r.highlights);
+            if (c > 0) {
+                cover += c;
+                ++coverChats;
+                coverFloors += !r.low && r.badgeFloor;
+            }
         }
         if (m_displayOnly)
             continue;
@@ -1122,10 +1189,14 @@ void RoomLists::placeTouched(const QVector<QString> &touched, const QVector<Row>
         tabModel(t)->setTouchedRows(tab.keys, inTab);
     }
     updateTargets();
-    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors) {
+    if (unread != m_unreadTotal || chats != m_unreadChats || floors != m_unreadFloors
+            || cover != m_coverTotal || coverChats != m_coverChats || coverFloors != m_coverFloors) {
         m_unreadTotal = unread;
         m_unreadChats = chats;
         m_unreadFloors = floors;
+        m_coverTotal = cover;
+        m_coverChats = coverChats;
+        m_coverFloors = coverFloors;
         m_pendingSignals.append([this]() { emit unreadChanged(); });
     }
     flushSignals();
@@ -1280,8 +1351,9 @@ void RoomLists::clearUnread()
 {
     // the totals are kept by row from here on: the next update counts anew
     m_placed = false;
-    if (m_unreadTotal || m_unreadChats || m_unreadFloors) {
+    if (m_unreadTotal || m_unreadChats || m_unreadFloors || m_coverTotal || m_coverChats || m_coverFloors) {
         m_unreadTotal = m_unreadChats = m_unreadFloors = 0;
+        m_coverTotal = m_coverChats = m_coverFloors = 0;
         emit unreadChanged();
     }
 }

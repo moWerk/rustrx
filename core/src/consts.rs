@@ -129,6 +129,9 @@ pub(crate) const MAX_TAG_BYTES: usize = 255;
 /// Names asked at once for the list of who reacted (one message's
 /// reactions; a key with more people than that shows the rest by id).
 pub(crate) const MEMBER_NAMES_MAX: usize = 500;
+/// An invitation's reason in the room list and the inbox, in characters
+/// (a stranger's text: a line, not a letter).
+pub(crate) const INVITE_REASON_MAX: usize = 200;
 /// Search across rooms (message_search.rs): the phone's matches kept per
 /// search, the server's asked per page, and the characters of a message's
 /// text sent to the page.

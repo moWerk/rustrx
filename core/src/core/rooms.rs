@@ -170,6 +170,23 @@ impl Core {
         Ok(())
     }
 
+    /// The room as a direct chat (the account's m.direct) or not. Marking
+    /// needs one other member: the SDK names every member as the chat's
+    /// person, and a group's would all count as one. The row's `is_dm`
+    /// follows once the sync brings the change back.
+    pub(crate) async fn set_is_direct(&self, room_id: &str, value: bool) -> Result<()> {
+        let room = self.room(room_id).await?;
+        if room.state() != RoomState::Joined || room.is_space() {
+            bail!("{room_id} is no joined room");
+        }
+        if value && room.active_members_count() > 2 {
+            bail!("only a room with one other member can be a direct chat");
+        }
+        room.set_is_direct(value).await?;
+        tracing::info!(value, "direct chat mark set");
+        Ok(())
+    }
+
     /// A tag of one's own on the room (m.tag "u.<name>", as Element names
     /// its sections), put on or taken off; the row's `tags` follow with
     /// the sync, on every device of the account.
@@ -240,6 +257,40 @@ impl Core {
         tracing::info!("left room forgotten");
         self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
         self.left_rooms().await
+    }
+
+    /// Left rooms forgotten one after the other (the archive cleared): a
+    /// room that is not left (rejoined meanwhile) is skipped, one that
+    /// fails does not stop the rest. "forgotten" for each, "left_rooms"
+    /// once, then an error naming how many failed.
+    pub(crate) async fn forget_rooms(&self, room_ids: &[String]) -> Result<()> {
+        let client = self.client().await?;
+        let (mut done, mut failed) = (0usize, 0usize);
+        for id in room_ids {
+            let Some(room) = RoomId::parse(id).ok().and_then(|r| client.get_room(&r)) else {
+                failed += 1;
+                continue;
+            };
+            if !matches!(room.state(), RoomState::Left | RoomState::Banned) {
+                continue;
+            }
+            match room.forget().await {
+                Ok(()) => {
+                    done += 1;
+                    self.emit(json!({"ev": "forgotten", "room_id": room.room_id().as_str()}));
+                }
+                Err(e) => {
+                    failed += 1;
+                    tracing::info!("forget: {e}");
+                }
+            }
+        }
+        tracing::info!(done, failed, "left rooms forgotten");
+        self.left_rooms().await?;
+        if failed > 0 {
+            bail!("{failed} rooms could not be forgotten");
+        }
+        Ok(())
     }
 
     /// An invitation declined and its sender ignored. The sender is the
@@ -438,12 +489,29 @@ impl Core {
     }
 
     /// The direct chat with someone, made when there is none: "dm_ready".
-    pub(crate) async fn create_dm(&self, user_id: &str) -> Result<()> {
+    /// Not `encrypted`: an unencrypted direct chat with them, else a new
+    /// one without encryption (the start dialog warns first); an
+    /// encrypted chat is never handed out for it.
+    pub(crate) async fn create_dm(&self, user_id: &str, encrypted: bool) -> Result<()> {
         let client = self.client().await?;
         let user = UserId::parse(user_id.trim())?;
-        let room = match client.get_dm_room(&user) {
-            Some(r) => r,
-            None => client.create_dm(&user).await?,
+        let room = if encrypted {
+            match client.get_dm_room(&user) {
+                Some(r) => r,
+                None => client.create_dm(&user).await?,
+            }
+        } else {
+            match client.get_dm_rooms(&user).find(|r| !r.encryption_state().is_encrypted()) {
+                Some(r) => r,
+                None => {
+                    let mut req = create_room::v3::Request::new();
+                    req.invite = vec![user.clone()];
+                    req.is_direct = true;
+                    req.preset = Some(create_room::v3::RoomPreset::TrustedPrivateChat);
+                    tracing::info!("direct chat without encryption made");
+                    client.create_room(req).await?
+                }
+            }
         };
         self.emit(json!({"ev": "dm_ready", "room_id": room.room_id().as_str(), "user_id": user.as_str()}));
         Ok(())
@@ -461,6 +529,7 @@ impl Core {
         space: bool,
         parent: Option<&str>,
         join_rule: Option<&str>,
+        federate: bool,
     ) -> Result<()> {
         use matrix_sdk::ruma::events::room::join_rules::{AllowRule, JoinRule, Restricted, RoomJoinRulesEventContent};
         let client = self.client().await?;
@@ -477,8 +546,8 @@ impl Core {
             let content = RoomEncryptionEventContent::with_recommended_defaults();
             req.initial_state.push(InitialStateEvent::with_empty_state_key(content).to_raw_any());
         }
-        if space {
-            req.creation_content = Some(matrix_sdk::ruma::serde::Raw::new(&json!({"type": "m.space"}))?.cast_unchecked());
+        if let Some(content) = creation_content(space, federate) {
+            req.creation_content = Some(matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked());
         }
         // who may join, when not public: invite (the preset's), ask to
         // join, or the members of the parent space
@@ -583,9 +652,66 @@ impl Core {
         Ok(())
     }
 
-    pub(crate) async fn invite(&self, room_id: &str, user_id: &str) -> Result<()> {
+    /// An invitation, with a reason or without. `check`: a person whose
+    /// profile the server does not give (no such account, a typo, or a
+    /// server that will not tell) is asked about first: "invite_unknown",
+    /// and nobody is invited. A reason goes by the plain request, which
+    /// hands over no keys: refused where the SDK's invite would share the
+    /// earlier messages (history-share.js), so the invitation dialog's
+    /// promise holds.
+    pub(crate) async fn invite(&self, room_id: &str, user_id: &str, reason: Option<&str>, check: bool) -> Result<()> {
+        use matrix_sdk::ruma::api::client::membership::invite_user::{self, v3::InviteUserId};
         let room = self.room(room_id).await?;
-        room.invite_user_by_id(&UserId::parse(user_id.trim())?).await?;
+        let user = UserId::parse(user_id.trim())?;
+        if check {
+            if let Err(e) = room.client().account().fetch_user_profile_of(&user).await {
+                tracing::info!("invite: no profile ({e}), asking first");
+                self.emit(json!({"ev": "invite_unknown", "room_id": room.room_id().as_str(), "user_id": user.as_str(), "reason": reason}));
+                return Ok(());
+            }
+        }
+        let Some(reason) = reason else {
+            room.invite_user_by_id(&user).await?;
+            return Ok(());
+        };
+        if invite_shares_keys(room.encryption_state().is_encrypted(), &room.history_visibility_or_default()) {
+            bail!("an invitation that hands over the earlier messages' keys takes no reason");
+        }
+        let mut recipient = InviteUserId::new(user);
+        recipient.reason = Some(reason.to_owned());
+        let request = invite_user::v3::Request::new(room.room_id().to_owned(), invite_user::v3::InvitationRecipient::UserId(recipient));
+        room.client().send(request).await?;
+        // as the SDK's invite: the members again before the next send
+        room.mark_members_missing();
+        Ok(())
+    }
+
+    /// The joined rooms this person is in too, as the store knows their
+    /// members (a big room's are not all loaded: it may be missing):
+    /// "shared_rooms", by name. None for oneself.
+    pub(crate) async fn shared_rooms(&self, user_id: &str) -> Result<()> {
+        use matrix_sdk::ruma::events::room::member::MembershipState;
+        let client = self.client().await?;
+        let user = UserId::parse(user_id.trim())?;
+        let dir = self.data_dir.join(AVATAR_DIR);
+        let mut rooms = Vec::new();
+        if client.user_id() != Some(&*user) {
+            for room in client.joined_rooms() {
+                if !matches!(room.get_member_no_sync(&user).await, Ok(Some(m)) if *m.membership() == MembershipState::Join) {
+                    continue;
+                }
+                let avatar = avatar_file(&dir, &room);
+                rooms.push(json!({
+                    "room_id": room.room_id().as_str(),
+                    "name": room_name(&room),
+                    "avatar_path": avatar.exists().then(|| avatar.to_string_lossy().into_owned()),
+                    "is_dm": room.is_direct().await.unwrap_or(false),
+                    "is_space": room.is_space(),
+                }));
+            }
+        }
+        let rooms = shared_rooms_shown(rooms);
+        self.emit(json!({"ev": "shared_rooms", "user_id": user.as_str(), "rooms": rooms}));
         Ok(())
     }
 
@@ -876,6 +1002,41 @@ fn directory_server(server: Option<&str>) -> Result<Option<OwnedServerName>> {
 /// A tag name as typed ("Work") as the m.tag key of one's own ("u.Work"):
 /// trimmed, not empty, at most MAX_TAG_BYTES with its prefix (the spec's
 /// limit). A name given with its prefix keeps it once.
+/// A new room's m.room.create content beyond the server's own: a space's
+/// type, and m.federate false for a room only the own server's people may
+/// ever join (fixed for good). None when neither.
+fn creation_content(space: bool, federate: bool) -> Option<Value> {
+    let mut c = serde_json::Map::new();
+    if space {
+        c.insert("type".into(), json!("m.space"));
+    }
+    if !federate {
+        c.insert("m.federate".into(), json!(false));
+    }
+    (!c.is_empty()).then_some(Value::Object(c))
+}
+
+/// The shared rooms as the person's page lists them, by name: a space
+/// named as one of the rooms is left out (a community's space and its
+/// main room, "AsteroidOS" twice; the author, 12-07); the other spaces
+/// stay, marked by their `is_space`.
+fn shared_rooms_shown(mut rooms: Vec<Value>) -> Vec<Value> {
+    let key = |r: &Value| r["name"].as_str().unwrap_or("").to_lowercase();
+    let room_names: std::collections::HashSet<String> =
+        rooms.iter().filter(|r| r["is_space"] != true).map(key).collect();
+    rooms.retain(|r| r["is_space"] != true || !room_names.contains(&key(r)));
+    rooms.sort_by_cached_key(key);
+    rooms
+}
+
+/// Whether an invitation here hands over the keys of earlier messages:
+/// the SDK shares them where the room is encrypted and its history is for
+/// members (shared) or anyone (world_readable), as history-share.js says.
+fn invite_shares_keys(encrypted: bool, visibility: &matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility) -> bool {
+    use matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility;
+    encrypted && matches!(visibility, HistoryVisibility::Shared | HistoryVisibility::WorldReadable)
+}
+
 fn user_tag(tag: &str) -> Result<UserTagName> {
     let t = tag.trim();
     let t = t.strip_prefix("u.").unwrap_or(t).trim();
@@ -1021,6 +1182,47 @@ fn member_content_with(current: &Value, field: &str, value: Option<&str>) -> Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A space's type and the no-federation flag, each only when asked.
+    /// Planted-bug: write m.federate true for every room, or drop the
+    /// space type when federate is off.
+    #[test]
+    fn creation_content_only_what_was_asked() {
+        assert_eq!(creation_content(false, true), None);
+        assert_eq!(creation_content(true, true), Some(json!({"type": "m.space"})));
+        assert_eq!(creation_content(false, false), Some(json!({"m.federate": false})));
+        assert_eq!(creation_content(true, false), Some(json!({"type": "m.space", "m.federate": false})));
+    }
+
+    /// A space named as a shared room goes (any case); a space of its own
+    /// name stays; by name after.
+    /// Planted-bugs: drop every space, or compare names with their case.
+    #[test]
+    fn a_space_named_as_a_room_goes() {
+        let rows = vec![
+            json!({"room_id": "!s", "name": "asteroidOS", "is_space": true}),
+            json!({"room_id": "!r", "name": "AsteroidOS", "is_space": false}),
+            json!({"room_id": "!t", "name": "Tools", "is_space": true}),
+            json!({"room_id": "!a", "name": "alpha", "is_space": false}),
+        ];
+        let shown = shared_rooms_shown(rows);
+        let got: Vec<&str> = shown.iter().map(|r| r["room_id"].as_str().unwrap()).collect();
+        assert_eq!(got, vec!["!a", "!r", "!t"]);
+    }
+
+    /// A reason goes only where the invitation shares no keys: encrypted
+    /// with the history for members or anyone is the SDK's key sharing.
+    /// Planted-bug: drop `encrypted &&`, or leave out WorldReadable.
+    #[test]
+    fn a_reason_only_where_no_keys_go() {
+        use matrix_sdk::ruma::events::room::history_visibility::HistoryVisibility as H;
+        assert!(invite_shares_keys(true, &H::Shared));
+        assert!(invite_shares_keys(true, &H::WorldReadable));
+        assert!(!invite_shares_keys(true, &H::Invited));
+        assert!(!invite_shares_keys(true, &H::Joined));
+        assert!(!invite_shares_keys(false, &H::Shared));
+        assert!(!invite_shares_keys(false, &H::WorldReadable));
+    }
 
     /// A leave's own time and who did it; a join (a store not caught up)
     /// gives no time.

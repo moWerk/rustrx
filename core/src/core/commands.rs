@@ -234,6 +234,7 @@ impl Core {
             RemoveKeyword { keyword } => self.remove_keyword(&keyword).await,
             SetFavourite { room_id, value } => self.set_favourite(&room_id, value.unwrap_or(true)).await,
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
+            SetIsDirect { room_id, value } => self.set_is_direct(&room_id, value.unwrap_or(true)).await,
             SetRoomTag { room_id, tag, value } => self.set_room_tag(&room_id, &tag, value.unwrap_or(true)).await,
             GetRoomRing { room_id } => self.room_ring(&room_id).await,
             SetRoomRing { room_id, value } => self.set_room_ring(&room_id, value).await,
@@ -265,11 +266,13 @@ impl Core {
             LeaveRoom { room_id } => self.leave_room(&room_id).await,
             LeftRooms => self.left_rooms().await,
             ForgetRoom { room_id } => self.forget_room(&room_id).await,
+            ForgetRooms { room_ids } => self.forget_rooms(&room_ids).await,
             DeclineAndBlock { room_id } => self.decline_and_block(&room_id).await,
             JoinByIdOrAlias { room_or_alias, via } => self.join_by_id_or_alias(&room_or_alias, &via).await,
             PostLog { target, path, caption } => self.post_log(&target, &path, given(&caption)).await,
             RoomPreview { room_or_alias, via } => self.room_preview(&room_or_alias, &via).await,
             Knock { room_or_alias, reason, via } => self.knock(&room_or_alias, given(&reason), &via).await,
+            KnockWithdraw { room_id } => self.knock_withdraw(&room_id).await,
             RoomLink { room_id } => self.room_link(&room_id).await,
             SetJoinRule { room_id, rule } => self.set_join_rule(&room_id, &rule).await,
             SpaceOpen { space_id } => self.space_open(&space_id).await,
@@ -280,8 +283,8 @@ impl Core {
             SpaceAddChild { space_id, room_id } => self.space_add_child(&space_id, &room_id).await,
             SpaceRemoveChild { space_id, room_id } => self.space_remove_child(&space_id, &room_id).await,
             SpaceLeave { space_id, with_rooms } => self.space_leave(&space_id, with_rooms.unwrap_or(false)).await,
-            CreateDm { user_id } => self.create_dm(&user_id).await,
-            CreateRoom { name, topic, public, alias, encrypted, space, parent, join_rule } => {
+            CreateDm { user_id, encrypted } => self.create_dm(&user_id, encrypted != Some(false)).await,
+            CreateRoom { name, topic, public, alias, encrypted, space, parent, join_rule, federate } => {
                 self.create_room(
                     given(&name),
                     given(&topic),
@@ -291,6 +294,7 @@ impl Core {
                     space.unwrap_or(false),
                     given(&parent),
                     given(&join_rule),
+                    federate != Some(false),
                 )
                 .await
             }
@@ -302,7 +306,7 @@ impl Core {
             SetOwnRoomName { room_id, name } => self.set_own_room_name(&room_id, &name).await,
             SetOwnRoomAvatar { room_id, path } => self.set_own_room_avatar(&room_id, given(&path)).await,
             SetRoomTopic { room_id, topic } => self.set_room_topic(&room_id, &topic).await,
-            Invite { room_id, user_id } => self.invite(&room_id, &user_id).await,
+            Invite { room_id, user_id, reason, check } => self.invite(&room_id, &user_id, given(&reason), check == Some(true)).await,
             Search { term } => self.search(&term).await,
             SearchRooms { term, server } => self.search_rooms(&term, given(&server)).await,
             SearchMessages { term, ask, next_batch } => self.search_messages(&term, ask, given(&next_batch)).await,
@@ -343,8 +347,11 @@ impl Core {
             IgnoreUser { user_id } => self.ignore_user(&user_id).await,
             UnignoreUser { user_id } => self.unignore_user(&user_id).await,
             IgnoredUsers => self.ignored_users().await,
+            InviteRules => self.invite_rules().await,
+            SetInviteRules { block } => self.set_invite_rules(block).await,
             UserInfo { user_id, room_id } => self.user_info(&user_id, given(&room_id)).await,
             AvatarFull { user_id, room_id } => self.avatar_full(&user_id, given(&room_id)).await,
+            SharedRooms { user_id } => self.shared_rooms(&user_id).await,
             MemberNames { room_id, user_ids } => self.member_names(&room_id, &user_ids).await,
             Kick { room_id, user_id, reason } => self.moderate("kick", &room_id, &user_id, given(&reason)).await,
             Ban { room_id, user_id, reason } => self.moderate("ban", &room_id, &user_id, given(&reason)).await,

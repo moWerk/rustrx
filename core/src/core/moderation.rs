@@ -42,6 +42,21 @@ pub(crate) fn role_of(p: UserPowerLevel) -> &'static str {
     }
 }
 
+/// The people with a role in a room, for the badge beside their name in
+/// the chat: everyone with a level of their own at moderator or above, and
+/// a v12 room's creators; and the role of everyone else (the room's
+/// default, a member's almost always).
+fn staff_json(levels: &RoomPowerLevels, creators: &[matrix_sdk::ruma::OwnedUserId]) -> (Value, &'static str) {
+    let mut out = serde_json::Map::new();
+    for user in levels.users.keys().chain(creators) {
+        let role = role_of(levels.for_user(user));
+        if role != "member" {
+            out.insert(user.to_string(), Value::from(role));
+        }
+    }
+    (Value::Object(out), role_of(UserPowerLevel::Int(levels.users_default)))
+}
+
 fn int(level: i64) -> Result<Int> {
     Int::new(level).ok_or_else(|| anyhow!("level out of range"))
 }
@@ -317,6 +332,8 @@ impl Core {
             })
         });
         let acl = acl.map(|c| json!({"allow": c.allow, "deny": c.deny, "allow_ip_literals": c.allow_ip_literals}));
+        let creators = room.creators().unwrap_or_default();
+        let (staff, default_role) = levels.as_ref().map_or((json!({}), "member"), |l| staff_json(l, &creators));
         // the versions a room can be upgraded to: the server's default, and
         // the stable ones it offers (only for those who may upgrade)
         let (version_default, versions) = if may["upgrade"].as_bool() == Some(true) {
@@ -362,7 +379,9 @@ impl Core {
             "server_acl": acl,
             "own_server": acl_host(me.server_name().as_str()),
             "pinned": pinned.iter().map(|e| e.to_string()).collect::<Vec<_>>(),
-            "creators": room.creators().unwrap_or_default().iter().map(|u| u.to_string()).collect::<Vec<_>>(),
+            "creators": creators.iter().map(|u| u.to_string()).collect::<Vec<_>>(),
+            "staff": staff,
+            "default_role": default_role,
         }));
         Ok(())
     }
@@ -850,6 +869,30 @@ mod tests {
         assert!(set_pinned(&mut list, &event("$a:x"), false));
         assert!(!set_pinned(&mut list, &event("$a:x"), false));
         assert_eq!(list, vec![event("$b:x")]);
+    }
+
+    /// Only the people with a role, by their own level; a creator by
+    /// theirs (in a v1 room: their entry, not a role of their own); the
+    /// default for the rest.
+    /// Planted-bugs: keep members (`if true`), or read `users_default` for
+    /// everyone (for_user left out).
+    #[test]
+    fn staff_has_only_roles() {
+        use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsSource;
+        use matrix_sdk::ruma::room_version_rules::AuthorizationRules;
+        use matrix_sdk::ruma::OwnedUserId;
+        let id = |s: &str| OwnedUserId::try_from(s).unwrap();
+        let mut levels = RoomPowerLevels::new(RoomPowerLevelsSource::None, &AuthorizationRules::V1, Vec::<OwnedUserId>::new());
+        levels.users.insert(id("@admin:x"), int(100).unwrap());
+        levels.users.insert(id("@mod:x"), int(50).unwrap());
+        levels.users.insert(id("@some:x"), int(10).unwrap());
+        let (staff, default) = staff_json(&levels, &[id("@maker:x")]);
+        assert_eq!(staff, json!({"@admin:x": "admin", "@mod:x": "moderator"}));
+        assert_eq!(default, "member");
+        levels.users_default = int(50).unwrap();
+        let (staff, default) = staff_json(&levels, &[]);
+        assert_eq!(staff, json!({"@admin:x": "admin", "@mod:x": "moderator"}));
+        assert_eq!(default, "moderator");
     }
 
     /// Planted-bug: map `Infinite` to "admin" (room creators of v12 rooms

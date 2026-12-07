@@ -129,7 +129,7 @@ Page {
         dialog.accepted.connect(function () {
             page.pending = name
             page.pendingId = userId
-            rustrx.command({ cmd: "create_dm", user_id: userId })
+            rustrx.command({ cmd: "create_dm", user_id: userId, encrypted: dialog.encrypted })
         })
     }
 

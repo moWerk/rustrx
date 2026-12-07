@@ -352,6 +352,45 @@ impl Core {
         Ok(())
     }
 
+    /// The account's invite rule on its server (MSC4380, the stable
+    /// m.invite_permission_config): whether the server offers it (its
+    /// versions name the feature), and whether it turns every invitation
+    /// away. "invite_rules".
+    pub(crate) async fn invite_rules(&self) -> Result<()> {
+        let client = self.client().await?;
+        let supported = match client.unstable_features().await {
+            Ok(f) => invite_rules_offered(f.iter().map(|f| f.as_str())),
+            Err(e) => {
+                tracing::info!("invite rules: no versions ({e})");
+                false
+            }
+        };
+        let block = if supported {
+            let raw = client.account().fetch_account_data(INVITE_RULES_TYPE.into()).await?;
+            raw.map(|r| invite_rules_block(&raw_value(&r))).unwrap_or(false)
+        } else {
+            false
+        };
+        self.emit(json!({"ev": "invite_rules", "supported": supported, "block": block}));
+        Ok(())
+    }
+
+    /// Every invitation turned away by the server ("block"), or the rule
+    /// taken off again (an empty content: invitations as usual). Only
+    /// where the server offers it; "invite_rules" after.
+    pub(crate) async fn set_invite_rules(&self, block: bool) -> Result<()> {
+        let client = self.client().await?;
+        let offered = client.unstable_features().await.map(|f| invite_rules_offered(f.iter().map(|f| f.as_str())))?;
+        if !offered {
+            bail!("the server has no invite rules (MSC4380)");
+        }
+        let content = if block { json!({"default_action": "block"}) } else { json!({}) };
+        let raw = matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked();
+        client.account().set_account_data_raw(INVITE_RULES_TYPE.into(), raw).await?;
+        tracing::info!(block, "invite rules set");
+        self.invite_rules().await
+    }
+
     /// The decrypted copies this app keeps, and the SDK's media cache;
     /// answered with the new sizes ("storage").
     pub(crate) async fn clear_media(&self) -> Result<()> {
@@ -578,5 +617,41 @@ mod tests {
         assert_eq!(device_name("  Jolla C2 "), Some("Jolla C2"));
         assert_eq!(device_name("   "), None);
         assert_eq!(device_name(""), None);
+    }
+}
+
+/// The account data of the server's invite rules (MSC4380, stable name).
+const INVITE_RULES_TYPE: &str = "m.invite_permission_config";
+
+/// The server offers invite rules: its versions name MSC4380 (the
+/// unstable flag, or ".stable" for the stable event type; matrix.org and
+/// tchncs.de send "org.matrix.msc4380.stable", 12-07). The unstable-only
+/// event (block_all) is not written.
+fn invite_rules_offered<'a>(features: impl Iterator<Item = &'a str>) -> bool {
+    features.into_iter().any(|f| f == "org.matrix.msc4380.stable")
+}
+
+/// Whether the rule turns every invitation away: default_action "block";
+/// anything else (missing, unknown) lets them in, as the spec says.
+fn invite_rules_block(content: &Value) -> bool {
+    content.get("default_action").and_then(Value::as_str) == Some("block")
+}
+
+#[cfg(test)]
+mod invite_rules_tests {
+    use super::*;
+
+    /// Only the stable flag counts; "block" alone blocks.
+    /// Planted-bugs: accept "org.matrix.msc4380" (whose event is the
+    /// unstable block_all), or read any default_action as a block.
+    #[test]
+    fn invite_rules_read_as_the_spec_says() {
+        assert!(invite_rules_offered(["v1.17", "org.matrix.msc4380.stable"].into_iter()));
+        assert!(!invite_rules_offered(["org.matrix.msc4380"].into_iter()));
+        assert!(!invite_rules_offered(std::iter::empty()));
+        assert!(invite_rules_block(&json!({"default_action": "block"})));
+        assert!(!invite_rules_block(&json!({"default_action": "allow"})));
+        assert!(!invite_rules_block(&json!({})));
+        assert!(!invite_rules_block(&json!({"default_action": 3})));
     }
 }

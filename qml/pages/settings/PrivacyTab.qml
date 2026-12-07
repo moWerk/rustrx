@@ -29,7 +29,19 @@ SilicaFlickable {
     property Item settings
 
     contentHeight: column.height
-    Component.onCompleted: takeJump()
+    Component.onCompleted: {
+        takeJump()
+        rustrx.command({ cmd: "invite_rules" })
+    }
+
+    // the server's invite rule (MSC4380): shown only where the server
+    // offers it; the local switch for strangers stays for every server
+    property var inviteRules: ({})
+    Connections {
+        target: rustrx
+        onInviteRules: tab.inviteRules = rules
+        onErrorOccurred: if (cmd === "set_invite_rules") rustrx.command({ cmd: "invite_rules" })
+    }
 
     // a settings search result on this tab (SettingsPage.jumpTo): shown
     // and lit once the tab has laid out
@@ -291,6 +303,22 @@ SilicaFlickable {
             checked: app.strangerInvites
             automaticCheck: false
             onClicked: app.strangerInvites = !app.strangerInvites
+        }
+
+        // every invitation turned away by the server itself, before any
+        // device sees it (m.invite_permission_config "block")
+        TextSwitch {
+            objectName: "block-invites"
+            visible: tab.inviteRules.supported === true
+            //: Settings > Privacy: the server turns away every invitation to this account (MSC4380)
+            //% "Block all invitations"
+            text: qsTrId("rustrx-la-block-invites")
+            //: under Block all invitations
+            //% "Your server turns every invitation away before it reaches you, on all your devices."
+            description: qsTrId("rustrx-la-block-invites-hint")
+            checked: tab.inviteRules.block === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_invite_rules", block: !checked })
         }
 
         LinkRow {

@@ -59,6 +59,9 @@ def test_the_cover_adds_the_plus():
     m = re.search(r"readonly property string chatPlus: (.*?\"\+\" : \"\")", c, re.S)
     assert " ".join(m.group(1).split()) == ('(chat.notifications > 0 ? chat.notifications_floor === true '
                                            ': chat.unread > 0 && chat.unread_floor === true) ? "+" : ""'), m.group(1)
-    assert re.search(r'rustrx\.unreadTotal\)\s*\+ \(rustrx\.unreadFloor \? "\+" : ""\)', c)
+    # the cover's own count (Sharks' wish, 0.9.2: low priority rooms by
+    # their mentions only), with its own floor
+    assert re.search(r'rustrx\.coverUnread\)\s*\+ \(rustrx\.coverFloor \? "\+" : ""\)', c)
     assert re.search(r"cover\.chatUnread\)\s*\+ cover\.chatPlus", c)
     assert "Q_PROPERTY(bool unreadFloor READ unreadFloor NOTIFY unreadChanged)" in read("src/Rustrx.h")
+    assert "Q_PROPERTY(bool coverFloor READ coverFloor NOTIFY unreadChanged)" in read("src/Rustrx.h")

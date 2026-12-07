@@ -39,6 +39,10 @@ Page {
     property bool loading
     property bool waiting
     property bool asked
+    // the room asked to join (knocked, or the preview says so): its
+    // request can be withdrawn; withdrawn, the preview's "knocked" is past
+    property string knockRoom
+    property bool withdrawn
     // what went wrong, in words (the server's own text is in the debug log)
     property string problem
     // the address leads nowhere: offer to search for its name (the author's wish, 0.8)
@@ -186,7 +190,7 @@ Page {
 
     readonly property bool known: preview.ok === true
     readonly property string rule: known ? preview.join_rule : ""
-    readonly property string state_: known ? preview.state : ""
+    readonly property string state_: !known ? "" : withdrawn && preview.state === "knocked" ? "" : preview.state
 
     function look() {
         var id = addressField.text.trim()
@@ -212,6 +216,11 @@ Page {
         waiting = true
         rustrx.command({ cmd: "knock", room_or_alias: address, reason: reasonField.text.trim(), via: via })
     }
+    function withdraw() {
+        problem = ""
+        waiting = true
+        rustrx.command({ cmd: "knock_withdraw", room_id: knockRoom || preview.room_id })
+    }
 
     Component.onCompleted: {
         if (address.length) { addressField.text = address; if (!lookFirst) look(); return }
@@ -235,7 +244,13 @@ Page {
             else
                 pageStack.replace(Qt.resolvedUrl("RoomPage.qml"), { roomId: roomId, roomName: page.preview.name || "" })
         }
-        onKnocked: { page.waiting = false; page.asked = true }
+        onKnocked: { page.waiting = false; page.asked = true; page.withdrawn = false; page.knockRoom = roomId }
+        onKnockWithdrawn: {
+            if (roomId !== (page.knockRoom || page.preview.room_id)) return
+            page.waiting = false
+            page.asked = false
+            page.withdrawn = true
+        }
         onRoomSearchResults: {
             if (results.term !== page.searched || page.askedServers.indexOf(results.server || "") < 0) return
             page.searching = Math.max(0, page.searching - 1)
@@ -253,7 +268,7 @@ Page {
             page.found = all
         }
         onErrorOccurred: {
-            if (cmd === "join_by_id_or_alias" || cmd === "knock" || cmd === "room_preview") {
+            if (cmd === "join_by_id_or_alias" || cmd === "knock" || cmd === "room_preview" || cmd === "knock_withdraw") {
                 page.waiting = false
                 page.loading = false
                 // a private room's preview comes as ok: false, not as an error
@@ -511,9 +526,13 @@ Page {
             }
 
             // side by side while they fit, stacked when a translation is
-            // too long (a Row ran off the page; 0.8 audit, one button rule)
+            // too long (a Row ran off the page; 0.8 audit, one button rule).
+            // Shown by the buttons' own wishes: a child's `visible` is false
+            // while this row is hidden, so the row read from them never came
+            // back once all were hidden (an address typed in, then a room
+            // that only lets one ask)
             Item {
-                visible: joinButton.visible || knockButton.visible || lookButton.visible
+                visible: joinButton.wanted || knockButton.wanted || lookButton.wanted || withdrawButton.wanted
                 width: parent.width
                 height: buttons.height + 2 * Theme.paddingMedium
                 ButtonLayout {
@@ -522,7 +541,8 @@ Page {
                     width: parent.width
                     Button {
                         id: lookButton
-                        visible: page.lookFirst && page.address.length > 0
+                        readonly property bool wanted: page.lookFirst && page.address.length > 0
+                        visible: wanted
                         //: join page opened by a link from another app: looks the room up at its server
                         //% "Look up"
                         text: qsTrId("rustrx-bt-look-up")
@@ -530,9 +550,10 @@ Page {
                     }
                     Button {
                         id: joinButton
-                        visible: page.address.length > 0 && !page.loading && !page.asked && page.state_ !== "banned"
+                        readonly property bool wanted: page.address.length > 0 && !page.loading && !page.asked && page.state_ !== "banned"
                                  && page.state_ !== "knocked" && page.rule !== "knock" && page.rule !== "invite"
                                  && (page.known || page.preview.ok === false)
+                        visible: wanted
                         enabled: !page.waiting
                         text: page.state_ === "joined" || page.state_ === "invited"
                               //% "Open"
@@ -543,11 +564,23 @@ Page {
                     }
                     Button {
                         id: knockButton
-                        visible: reasonField.show
+                        readonly property bool wanted: reasonField.show
+                        visible: wanted
                         enabled: !page.waiting
                         //% "Ask to join"
                         text: qsTrId("rustrx-bt-knock")
                         onClicked: page.knock()
+                    }
+                    // one's own request to join, taken back
+                    Button {
+                        id: withdrawButton
+                        readonly property bool wanted: (page.asked || page.state_ === "knocked") && (page.knockRoom.length > 0 || !!page.preview.room_id)
+                        visible: wanted
+                        enabled: !page.waiting
+                        //: join page, after asking to join: takes the request back
+                        //% "Withdraw request"
+                        text: qsTrId("rustrx-bt-knock-withdraw")
+                        onClicked: page.withdraw()
                     }
                 }
             }

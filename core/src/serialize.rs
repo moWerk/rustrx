@@ -357,7 +357,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
     let parents = state_keys(room.get_state_events(StateEventType::SpaceParent).await.unwrap_or_default());
     // who sent an invitation: their name, else their id; and whether we
     // share a room with them (a stranger's invitation can stay quiet)
-    let (inviter, inviter_known) = if room.state() == RoomState::Invited {
+    let (inviter, inviter_known, invite_reason) = if room.state() == RoomState::Invited {
         match room.invite_details().await.ok() {
             Some(i) => {
                 // once per invitation (until a full pass): a stranger's was a
@@ -372,20 +372,23 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
                         }
                     }
                 }
+                let reason = i.invitee.event().reason().and_then(invite_reason);
                 let name = match i.inviter {
                     Some(m) => m.name().to_owned(),
                     None => i.inviter_id.to_string(),
                 };
-                (Some(name), known)
+                (Some(name), known, reason)
             }
-            None => (None, false),
+            None => (None, false, None),
         }
     } else {
-        (None, false)
+        (None, false, None)
     };
     json!({
         "inviter": inviter,
         "inviter_known": inviter_known,
+        // the invitation's reason, the sender's text: one line, capped
+        "invite_reason": invite_reason,
         "muted": muted,
         "own_read": own_read,
         "replaced_by": replaced_by,
@@ -449,6 +452,20 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "children": children,
         "child_ids": child_ids,
         "parents": parents,
+    })
+}
+
+/// An invitation's reason as the room list shows it: its sender's text on
+/// one line (runs of white space one space), at most INVITE_REASON_MAX
+/// characters; blank is none.
+pub(crate) fn invite_reason(text: &str) -> Option<String> {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    Some(match line.char_indices().nth(crate::consts::INVITE_REASON_MAX) {
+        Some((cut, _)) => format!("{}…", &line[..cut]),
+        None => line,
     })
 }
 
@@ -1228,6 +1245,23 @@ fn poll_disclosed(kind: &PollKind) -> bool {
 mod tests {
     use super::*;
     use crate::consts::PREVIEW_CHARS;
+
+    /// An invitation's reason: one line, capped, blank is none.
+    /// Planted-bug: keep the newlines, cut by bytes (a panic inside a
+    /// multi-byte letter), or return Some("") for white space.
+    #[test]
+    fn an_invitation_reason_is_one_capped_line() {
+        use crate::consts::INVITE_REASON_MAX;
+        assert_eq!(invite_reason("  come\n\n in\t please "), Some("come in please".to_owned()));
+        assert_eq!(invite_reason(" \n\t "), None);
+        assert_eq!(invite_reason(""), None);
+        let long = "ä".repeat(INVITE_REASON_MAX + 5);
+        let cut = invite_reason(&long).unwrap();
+        assert_eq!(cut.chars().count(), INVITE_REASON_MAX + 1);
+        assert!(cut.ends_with('…'));
+        let exact = "x".repeat(INVITE_REASON_MAX);
+        assert_eq!(invite_reason(&exact), Some(exact.clone()));
+    }
     use matrix_sdk::ruma::user_id;
 
     /// A root whose replies are all redacted shows no thread mark: the SDK

@@ -285,14 +285,27 @@ Page {
             //% "in %1 until %2"
             return qsTrId("rustrx-la-inbox-live-where").arg(rustrx.roomInfoIn(item.account, item.room_id).name || "")
                        .arg(Format.formatDate(new Date(item.until), Formatter.TimeValue))
+        if (item.kind === "invite" && item.reason)
+            //: the inbox, under an invitation: %1 the room, %2 the reason its sender gave
+            //% "%1: “%2”"
+            return qsTrId("rustrx-la-inbox-invite-reason").arg(item.room_name).arg(item.reason)
         return item.kind === "mention" ? item.preview : item.room_name
     }
     // a tap: the mention's message in its room, the invitation in its list,
     // the requests on their page; a mention leaves the inbox as it is tapped
+    // a mention read: our receipt (and read marker) on its message, as
+    // the room list's Mark as read but up to the mention only (never past
+    // messages not seen), then it leaves the inbox (0.9.2, the author's A6)
+    function markInboxRead(item) {
+        var account = item.account !== undefined ? item.account : -1
+        app.markRead(item.room_id, true, item.event_id, account >= 0 ? account : undefined)
+        rustrx.dismissInbox(account, item.event_id)
+    }
     function openInboxItem(item) {
         var account = item.account !== undefined ? item.account : -1
         var kind = item.kind, room = item.room_id, event = item.event_id
-        if (kind === "mention") rustrx.dismissInbox(account, event)
+        // opened: read as well (A6)
+        if (kind === "mention") markInboxRead(item)
         inboxOpen = false
         if (kind === "live") app.openIn(account, room)
         else if (kind === "knock") pageStack.push(Qt.resolvedUrl("KnockPage.qml"))
@@ -476,7 +489,8 @@ Page {
                                        ? Theme.highlightColor
                                        : rustrx.sortOrder !== "activity" || page.filterLocked || rustrx.hideMuted
                                          || rustrx.spaceFilter.length > 0 || rustrx.tagFilter.length > 0
-                                         || rustrx.unreadOnly || rustrx.mentionsOnly ? Theme.secondaryHighlightColor
+                                         || rustrx.unreadOnly || rustrx.mentionsOnly
+                                         || rustrx.invitesOnly || rustrx.lowOnly ? Theme.secondaryHighlightColor
                                                                           : Theme.secondaryColor
                             }
                         }
@@ -626,11 +640,26 @@ Page {
                         // icon size
                         Repeater {
                             model: page.shownMenu === "inbox" ? page.inboxItems : []
-                            BackgroundItem {
+                            // a mention's long press: "Mark as read" (0.9.2, the
+                            // author's A6), Silica's context menu under the row
+                            ListItem {
                                 id: inboxItemRow
                                 width: page.width
-                                height: Theme.itemSizeMedium
+                                contentHeight: Theme.itemSizeMedium
                                 onClicked: page.openInboxItem(modelData)
+                                menu: modelData.kind === "mention" ? inboxMentionMenu : null
+                                Component {
+                                    id: inboxMentionMenu
+                                    ContextMenu {
+                                        MenuItem {
+                                            text: qsTrId("rustrx-me-mark-read")
+                                            onClicked: {
+                                                var item = modelData
+                                                page.markInboxRead(item)
+                                            }
+                                        }
+                                    }
+                                }
                                 // the item's account, the room rows' bar (merged view)
                                 Rectangle {
                                     visible: app.accountChips && modelData.account !== undefined
@@ -662,6 +691,8 @@ Page {
                                         width: parent.width
                                         horizontalAlignment: Text.AlignRight
                                         truncationMode: TruncationMode.Fade
+                                        // names and texts from others: never rich text
+                                        textFormat: Text.PlainText
                                         text: page.inboxTitle(modelData)
                                         font.pixelSize: Theme.fontSizeSmall
                                         color: inboxItemRow.highlighted ? Theme.highlightColor : Theme.primaryColor
@@ -672,6 +703,7 @@ Page {
                                         horizontalAlignment: Text.AlignRight
                                         truncationMode: TruncationMode.Fade
                                         maximumLineCount: 1
+                                        textFormat: Text.PlainText
                                         text: page.inboxDetail(modelData)
                                         font.pixelSize: Theme.fontSizeSmall
                                         color: inboxItemRow.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
@@ -811,7 +843,13 @@ Page {
                                 { key: "unreadOnly", text: qsTrId("rustrx-me-filter-unread") },
                                 //: room list filter: only rooms and chats where someone mentioned you
                                 //% "Mentions"
-                                { key: "mentionsOnly", text: qsTrId("rustrx-me-filter-mentions") }
+                                { key: "mentionsOnly", text: qsTrId("rustrx-me-filter-mentions") },
+                                //: room list filter: only the invitations
+                                //% "Invites"
+                                { key: "invitesOnly", text: qsTrId("rustrx-me-filter-invites") },
+                                //: room list filter: only the rooms and chats marked low priority (invitations still show)
+                                //% "Low priority"
+                                { key: "lowOnly", text: qsTrId("rustrx-me-filter-low") }
                             ] : []
                             BackgroundItem {
                                 id: optionRow
@@ -1188,6 +1226,15 @@ Page {
                           //: the room list filtered by a tag, nothing in this tab; %1 the tag
                           //% "Nothing here tagged %1"
                           ? qsTrId("rustrx-la-no-tag-match").arg(rustrx.tagFilter)
+                          : (rustrx.invitesOnly || rustrx.lowOnly) && !isSpaces
+                            && (rustrx.syncState === "running" || rustrx.syncState === "idle")
+                          ? (rustrx.invitesOnly
+                             //: the room list is empty because the Invites filter is on
+                             //% "No invitations"
+                             ? qsTrId("rustrx-la-no-invites")
+                             //: the room list is empty because the Low priority filter is on
+                             //% "No low priority rooms"
+                             : qsTrId("rustrx-la-no-low"))
                           : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
                             && (rustrx.syncState === "running" || rustrx.syncState === "idle")
                           ? (rustrx.mentionsOnly
@@ -1202,7 +1249,7 @@ Page {
                           ? qsTrId("rustrx-la-empty")
                           : qsTrId("rustrx-la-cover-offline")
                     hintText: rustrx.roomFilter.length || ((rustrx.spaceFilter.length || rustrx.tagFilter.length) && !isSpaces) ? ""
-                              : (rustrx.unreadOnly || rustrx.mentionsOnly) && !isSpaces
+                              : (rustrx.unreadOnly || rustrx.mentionsOnly || rustrx.invitesOnly || rustrx.lowOnly) && !isSpaces
                                 && (rustrx.syncState === "running" || rustrx.syncState === "idle")
                               //% "The filter icon at the top shows the other rooms again."
                               ? qsTrId("rustrx-la-filter-empty-hint")

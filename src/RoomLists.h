@@ -59,6 +59,11 @@ public:
     // a room in unreadTotal counts only a floor of its unread messages
     // (the core's unread_floor): the total is one too, "20+"
     bool unreadFloor() const { return m_unreadFloors > 0; }
+    // the cover's count (Sharks' wish, 0.9.2): as unreadTotal, but a low
+    // priority room counts its mentions only; the rows' badges stay
+    int coverUnread() const { return m_coverTotal; }
+    int coverChats() const { return m_coverChats; }
+    bool coverFloor() const { return m_coverFloors > 0; }
     const QHash<QString, QVariantMap> &roomsById() const { return m_roomsById; }
     QVariantMap roomInfo(const QString &roomId) const;
     QVariantMap firstUnread() const;
@@ -80,6 +85,10 @@ public:
     void setUnreadOnly(bool on);
     bool mentionsOnly() const;
     void setMentionsOnly(bool on);
+    bool invitesOnly() const;
+    void setInvitesOnly(bool on);
+    bool lowOnly() const;
+    void setLowOnly(bool on);
     QString roomFilter() const { return m_roomFilter; }
     void setRoomFilter(const QString &text);
     // the filter by space: a joined space's row key (its id, its uid in
@@ -221,7 +230,7 @@ private:
     };
     struct TabOrder {
         bool favsFirst = false, lowAtEnd = true, byUnread = false, byName = false, hideMuted = false;
-        bool unreadOnly = false, mentionsOnly = false;
+        bool unreadOnly = false, mentionsOnly = false, invitesOnly = false, lowOnly = false;
     };
     // a tab's rows as its model has them: each one's key and sort key
     struct TabRows {
@@ -307,6 +316,7 @@ private:
     int m_unreadTotal = 0;
     int m_unreadChats = 0;
     int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor
+    int m_coverTotal = 0, m_coverChats = 0, m_coverFloors = 0;
     QHash<QString, int> m_notificationCounts;
     // the server's counts: a rise is a message the homeserver pushed
     QHash<QString, int> m_serverCounts;

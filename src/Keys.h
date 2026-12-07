@@ -77,6 +77,11 @@ static const char kUnreadOnly[] = "unreadOnly";
 static const bool kUnreadOnlyDefault = false;
 static const char kMentionsOnly[] = "mentionsOnly";
 static const bool kMentionsOnlyDefault = false;
+// only the invitations, only the low priority rooms
+static const char kInvitesOnly[] = "invitesOnly";
+static const bool kInvitesOnlyDefault = false;
+static const char kLowOnly[] = "lowOnly";
+static const bool kLowOnlyDefault = false;
 static const char kLowLast[] = "lowLast";
 static const bool kLowLastDefault = true;
 

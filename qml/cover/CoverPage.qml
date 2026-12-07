@@ -119,8 +119,8 @@ CoverBackground {
             visible: rustrx.loggedIn
             Label {
                 id: countLabel
-                text: (rustrx.unreadTotal >= Tunables.coverKiloFrom ? Math.floor(rustrx.unreadTotal / 1000) + "K" : rustrx.unreadTotal)
-                      + (rustrx.unreadFloor ? "+" : "")
+                text: (rustrx.coverUnread >= Tunables.coverKiloFrom ? Math.floor(rustrx.coverUnread / 1000) + "K" : rustrx.coverUnread)
+                      + (rustrx.coverFloor ? "+" : "")
                 font.pixelSize: Theme.fontSizeHuge
                 color: Theme.primaryColor
             }
@@ -139,7 +139,7 @@ CoverBackground {
         Row {
             width: parent.width
             spacing: Theme.paddingMedium
-            visible: rustrx.loggedIn && rustrx.unreadChats > 0
+            visible: rustrx.loggedIn && rustrx.coverChats > 0
             Label {
                 anchors.verticalCenter: chatsCount.verticalCenter
                 //% "in"
@@ -148,7 +148,7 @@ CoverBackground {
             }
             Label {
                 id: chatsCount
-                text: rustrx.unreadChats
+                text: rustrx.coverChats
                 font.pixelSize: Theme.fontSizeHuge
             }
             Label {
@@ -368,7 +368,7 @@ CoverBackground {
         pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), {}, PageStackAction.Immediate)
     }
     CoverActionList {
-        enabled: rustrx.loggedIn && !cover.inCall && rustrx.unreadChats > 0
+        enabled: rustrx.loggedIn && !cover.inCall && rustrx.coverChats > 0
         CoverAction {
             iconSource: "image://theme/icon-cover-search"
             onTriggered: cover.search()
@@ -383,7 +383,7 @@ CoverBackground {
         }
     }
     CoverActionList {
-        enabled: rustrx.loggedIn && !cover.inCall && rustrx.unreadChats === 0
+        enabled: rustrx.loggedIn && !cover.inCall && rustrx.coverChats === 0
         CoverAction {
             iconSource: "image://theme/icon-cover-search"
             onTriggered: cover.search()

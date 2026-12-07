@@ -332,6 +332,7 @@ QStringList stateOf(RoomLists *l)
         out << rows.join('\n');
     }
     out << QStringLiteral("unread %1 %2 %3").arg(l->unreadTotal()).arg(l->unreadChats()).arg(l->unreadFloor());
+    out << QStringLiteral("cover %1 %2 %3").arg(l->coverUnread()).arg(l->coverChats()).arg(l->coverFloor());
     QStringList ids = l->roomsById().keys();
     ids.sort();
     for (const QString &id : ids)
@@ -463,6 +464,39 @@ private slots:
         QCOMPARE(unread, QStringList({ "marked", "u2m", "u3" }));
     }
 
+    // The cover (Sharks' wish, 0.9.2): a low priority room counts its
+    // mentions only, and no floor; the list's totals (Mark all as read)
+    // and the row badges are untouched. A row update (placeTouched) moves
+    // the cover count with it, and the cover's next unread room skips a
+    // quiet low priority one.
+    // Planted-bug: coverCount returns the badge for a low room.
+    // Planted-bug: placeTouched's uncount leaves the cover count alone
+    // (the update adds the room twice).
+    void coverSkipsLowPriority()
+    {
+        QVariantList rooms {
+            room("lowquiet", { { "is_low", true }, { "unread", 7 }, { "unread_floor", true } }),
+            room("lowmention", { { "is_low", true }, { "notifications", 4 }, { "highlights", 1 } }),
+            room("u2", { { "unread", 2 } }),
+        };
+        Lists l(dir("cover"), { QString(), QVariant(), QVariant() });
+        l.all(rooms);
+        QCOMPARE(l.lists->unreadTotal(), 13);
+        QCOMPARE(l.lists->unreadChats(), 3);
+        QCOMPARE(l.lists->coverUnread(), 3);
+        QCOMPARE(l.lists->coverChats(), 2);
+        QVERIFY(!l.lists->coverFloor());
+        QVERIFY(l.lists->unreadFloor());
+        QCOMPARE(l.lists->firstUnread().value("room_id").toString(), QStringLiteral("lowmention"));
+        // the mention read: the quiet low room still does not count
+        rooms[1] = room("lowmention", { { "is_low", true }, { "unread", 3 } });
+        l.all(rooms);
+        QCOMPARE(l.lists->coverUnread(), 2);
+        QCOMPARE(l.lists->coverChats(), 1);
+        QCOMPARE(l.lists->firstUnread().value("room_id").toString(), QStringLiteral("u2"));
+        QCOMPARE(l.lists->unreadTotal(), 12);
+    }
+
     // "20+" (0.8.9): the total is a floor while a room in it shows a floor
     // as its badge: the unread count with unread_floor, or the
     // notifications with notifications_floor; a badge showing exact
@@ -568,6 +602,49 @@ private slots:
         for (int i = 0; i < s.lists->all()->rowCount(); ++i)
             ids << s.lists->all()->get(i).value("room_id").toString();
         QCOMPARE(ids, QStringList({ "invite", "counted", "notified", "marked", "mention" }));
+    }
+
+    // "Invites" and "Low priority" in the filter menu: Invites shows the
+    // invitations alone (whatever else is on), Low priority the low
+    // priority rooms with the invitations; each tab keeps its own.
+    // Planted-bug: the invites filter returns early for invitations only
+    // (the joined rooms stay). Planted-bug: lowOnly reads is_fav.
+    void invitesAndLowFilters()
+    {
+        const QVariantList rooms {
+            room("plain", { { "unread", 1 } }),
+            room("low", { { "is_low", true } }),
+            room("fav", { { "is_fav", true } }),
+            room("invite", { { "state", "invited" } }),
+        };
+        Lists l(dir("invitesonly"), { QString(), QVariant(), QVariant() });
+        l.settings.setValue("tabs/all/invitesOnly", true);
+        l.settings.setValue("tabs/all/unreadOnly", true);
+        l.lists.reset(new RoomLists(&l.settings));
+        QCOMPARE(l.all(rooms), QStringList({ "invite" }));
+        l.lists->setCurrentTab(QStringLiteral("all"));
+        QCOMPARE(l.lists->invitesOnly(), true);
+        QCOMPARE(l.lists->lowOnly(), false);
+
+        Lists m(dir("lowonly"), { QString(), QVariant(), QVariant() });
+        m.settings.setValue("tabs/all/lowOnly", true);
+        m.lists.reset(new RoomLists(&m.settings));
+        QCOMPARE(m.all(rooms), QStringList({ "invite", "low" }));
+        // the Rooms tab keeps its own (off)
+        QCOMPARE(m.lists->rooms()->rowCount(), rooms.size());
+
+        // switched from the menu: the current tab's own key, and off again
+        Lists s(dir("lowswitch"), { QString(), QVariant(), QVariant() });
+        s.lists->setCurrentTab(QStringLiteral("all"));
+        QCOMPARE(s.all(rooms).size(), rooms.size());
+        s.lists->setLowOnly(true);
+        QCOMPARE(s.settings.value("tabs/all/lowOnly").toBool(), true);
+        QCOMPARE(s.lists->all()->rowCount(), 2);
+        s.lists->setInvitesOnly(true);
+        QCOMPARE(s.lists->all()->rowCount(), 1);
+        s.lists->setInvitesOnly(false);
+        s.lists->setLowOnly(false);
+        QCOMPARE(s.lists->all()->rowCount(), rooms.size());
     }
 
     // Planted-bug: tabValue reads the shared value even where the tab has
@@ -678,6 +755,8 @@ private slots:
                 settings.setValue(k + "hideMuted", below(3) == 0);
                 settings.setValue(k + "unreadOnly", below(4) == 0);
                 settings.setValue(k + "mentionsOnly", below(6) == 0);
+                settings.setValue(k + "invitesOnly", below(8) == 0);
+                settings.setValue(k + "lowOnly", below(6) == 0);
             }
             // two accounts, each as deltas (d) and as full events (f); the
             // merged view of each pair
@@ -719,8 +798,10 @@ private slots:
                 if (what == 0) {
                     // a setting of one tab, then shown again
                     const QString k = QStringLiteral("tabs/") + QLatin1String(kinds[below(5)]) + QLatin1Char('/');
-                    switch (below(6)) {
+                    switch (below(8)) {
                     case 0: settings.setValue(k + "sortOrder", QLatin1String(orders[below(3)])); break;
+                    case 5: settings.setValue(k + "invitesOnly", below(4) == 0); break;
+                    case 6: settings.setValue(k + "lowOnly", below(3) == 0); break;
                     case 1: settings.setValue(k + "favsOnTop", below(2) == 0); break;
                     case 2: settings.setValue(k + "lowLast", below(2) == 0); break;
                     case 3: settings.setValue(k + "unreadOnly", below(2) == 0); break;
@@ -1055,15 +1136,16 @@ private slots:
 
     // Every kind in one list, newest first, an invitation without a time
     // on top; a mention carries its room, sender and preview, a request
-    // its reason.
+    // its reason, an invitation its own.
     // Planted-bug: leave out the rows' "inbox" (only invitations and
-    // requests show), or sort oldest first.
+    // requests show), or sort oldest first. Planted-bug: the invitation's
+    // reason read from "reason" (the row's is "invite_reason").
     void inboxCollectsEveryKind()
     {
         Lists l(dir("inbox-kinds"), { QString(), QVariant(), QVariant() });
         l.lists->setRooms({
             room("!r", { { "name", "Room" }, { "inbox", QVariantList { mention("$m2", 200, "Ann"), mention("$m1", 100) } } }),
-            room("!i", { { "state", "invited" }, { "inviter", "Bob" } }),
+            room("!i", { { "state", "invited" }, { "inviter", "Bob" }, { "invite_reason", "join us" } }),
             room("!q"),
         });
         l.lists->setKnockRequests({ { "room_id", "!q" }, { "room_name", "Q" }, { "is_space", false },
@@ -1080,6 +1162,7 @@ private slots:
         // no name looked up yet: the id
         QCOMPARE(items.at(3).toMap().value("name").toString(), QStringLiteral("@ann:x"));
         QCOMPARE(items.at(0).toMap().value("name").toString(), QStringLiteral("Bob"));
+        QCOMPARE(items.at(0).toMap().value("reason").toString(), QStringLiteral("join us"));
         QCOMPARE(items.at(2).toMap().value("preview").toString(), QStringLiteral("let me in"));
         QCOMPARE(items.at(2).toMap().value("name").toString(), QStringLiteral("@eve:y"));
     }

@@ -1067,6 +1067,9 @@ void Rustrx::setColourAccounts(bool on)
 int Rustrx::unreadTotal() const { return shownLists()->unreadTotal(); }
 int Rustrx::unreadChats() const { return shownLists()->unreadChats(); }
 bool Rustrx::unreadFloor() const { return shownLists()->unreadFloor(); }
+int Rustrx::coverUnread() const { return shownLists()->coverUnread(); }
+int Rustrx::coverChats() const { return shownLists()->coverChats(); }
+bool Rustrx::coverFloor() const { return shownLists()->coverFloor(); }
 
 QVariantMap Rustrx::wideSizes(QObject *camera, int screenWidth) const
 {
@@ -1126,6 +1129,10 @@ bool Rustrx::unreadOnly() const { return shownLists()->unreadOnly(); }
 void Rustrx::setUnreadOnly(bool on) { shownLists()->setUnreadOnly(on); }
 bool Rustrx::mentionsOnly() const { return shownLists()->mentionsOnly(); }
 void Rustrx::setMentionsOnly(bool on) { shownLists()->setMentionsOnly(on); }
+bool Rustrx::invitesOnly() const { return shownLists()->invitesOnly(); }
+void Rustrx::setInvitesOnly(bool on) { shownLists()->setInvitesOnly(on); }
+bool Rustrx::lowOnly() const { return shownLists()->lowOnly(); }
+void Rustrx::setLowOnly(bool on) { shownLists()->setLowOnly(on); }
 QString Rustrx::roomFilter() const { return shownLists()->roomFilter(); }
 void Rustrx::setRoomFilter(const QString &text) { shownLists()->setRoomFilter(text); }
 QString Rustrx::spaceFilter() const { return shownLists()->spaceFilter(); }
@@ -2139,6 +2146,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit roomPreview(ev);
     } else if (type == QLatin1String("knocked")) {
         emit knocked(ev.value("room_id").toString());
+    } else if (type == QLatin1String("knock_withdrawn")) {
+        emit knockWithdrawn(ev.value("room_id").toString());
     } else if (type == QLatin1String("room_link")) {
         emit roomLink(ev.value("room_id").toString(), ev.value("link").toString());
     } else if (type == QLatin1String("calls_allowed")) {
@@ -2224,6 +2233,12 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit avatarFull(ev.value("user_id").toString(), ev.value("path").toString());
     } else if (type == QLatin1String("room_polls")) {
         emit roomPolls(ev);
+    } else if (type == QLatin1String("invite_rules")) {
+        emit inviteRules(ev);
+    } else if (type == QLatin1String("shared_rooms")) {
+        emit sharedRooms(ev.value("user_id").toString(), ev.value("rooms").toList());
+    } else if (type == QLatin1String("invite_unknown")) {
+        emit inviteUnknown(ev);
     } else if (type == QLatin1String("member_names")) {
         emit memberNames(ev.value("room_id").toString(), ev.value("names").toMap());
     } else if (type == QLatin1String("ignored_users")) {

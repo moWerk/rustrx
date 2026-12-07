@@ -58,6 +58,24 @@ ListItem {
         else rustrx.command(c)
     }
     readonly property bool invited: model.state === "invited"
+    // the invitations in this row's list, each with its account (the
+    // merged view's to their own): Accept all and Decline all
+    function invitesHere() {
+        var out = [], list = item.ListView.view ? item.ListView.view.model : null
+        for (var i = 0; list && i < list.count; i++) {
+            var r = list.get(i)
+            if (r.state !== "invited") continue
+            out.push({ room_id: r.room_id, account: r.account !== undefined && r.account !== null ? r.account : -1 })
+        }
+        return out
+    }
+    // each one accepted (joined), by its own account
+    function acceptAll(invites) {
+        for (var i = 0; i < invites.length; i++) {
+            if (invites[i].account >= 0) rustrx.commandTo(invites[i].account, { cmd: "join_room", room_id: invites[i].room_id })
+            else rustrx.command({ cmd: "join_room", room_id: invites[i].room_id })
+        }
+    }
     // marked unread by hand ("Mark as unread"): unread, with no count
     readonly property bool hasUnread: model.notifications > 0 || model.unread > 0 || model.marked_unread === true
     // a favourite with something unread glows (Settings): a band across the
@@ -450,8 +468,13 @@ ListItem {
         description: {
             // a new indent needs a new layout (Qt 5.6 has no forceLayout)
             var unused = descriptionIndent
-            //% "Invitation. Tap to accept or decline."
-            if (invited) return qsTrId("rustrx-la-invitation")
+            // with its reason, the sender's text, when it has one
+            if (invited) return model.invite_reason
+                                //: an invitation's line in the room list; %1 the reason its sender gave
+                                //% "Invitation: “%1”"
+                                ? qsTrId("rustrx-la-invitation-reason").arg(Markup.escaped(model.invite_reason))
+                                //% "Invitation. Tap to accept or decline."
+                                : qsTrId("rustrx-la-invitation")
             // a space: its topic, else how many rooms it holds
             //: %n the rooms in a space
             //% "%n rooms"
@@ -537,6 +560,9 @@ ListItem {
     Component {
         id: contextMenu
         ContextMenu {
+            id: roomMenu
+            // read once as the menu opens
+            readonly property var invites: invited ? item.invitesHere() : []
             MenuItem {
                 visible: invited
                 //% "Accept invitation"
@@ -570,6 +596,33 @@ ListItem {
                     item.remorseAction(qsTrId("rustrx-re-declining-blocking"), function () {
                         if (acc >= 0) core.commandTo(acc, { cmd: "decline_and_block", room_id: id })
                         else core.command({ cmd: "decline_and_block", room_id: id })
+                    })
+                }
+            }
+            // every invitation in the list at once, while there are two or
+            // more; as one: accepting at once, declining after a countdown
+            MenuItem {
+                visible: invited && roomMenu.invites.length > 1
+                //: invitation's menu: accepts every invitation in the list
+                //% "Accept all invitations"
+                text: qsTrId("rustrx-me-accept-all")
+                onClicked: item.acceptAll(roomMenu.invites)
+            }
+            MenuItem {
+                visible: invited && roomMenu.invites.length > 1
+                //: invitation's menu: declines every invitation in the list
+                //% "Decline all invitations"
+                text: qsTrId("rustrx-me-decline-all")
+                onClicked: {
+                    // the callback runs after the menu is gone; keep what it needs
+                    var all = roomMenu.invites, core = rustrx
+                    //: remorse timer while every invitation in the list is declined
+                    //% "Declining all"
+                    item.remorseAction(qsTrId("rustrx-re-declining-all"), function () {
+                        for (var i = 0; i < all.length; i++) {
+                            if (all[i].account >= 0) core.commandTo(all[i].account, { cmd: "leave_room", room_id: all[i].room_id })
+                            else core.command({ cmd: "leave_room", room_id: all[i].room_id })
+                        }
                     })
                 }
             }
