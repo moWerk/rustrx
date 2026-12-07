@@ -53,7 +53,9 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QClipboard>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -295,6 +297,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // a call's events go to the account it is on
     connect(m_voip, &Voip::command, this, [this](const QVariantMap &cmd) { commandTo(m_voipKey, cmd); });
     m_voip->setRelayOnly(callsRelayOnly());
+    m_voip->setFallbackStun(callsFallbackStun());
     // the earpiece during a call (the loudspeaker on the speaker button)
     m_callRoute = new CallRoute(this);
     connect(m_voip, &Voip::audioNeeded, m_callRoute, &CallRoute::setActive);
@@ -939,6 +942,20 @@ void Rustrx::setCallsRelayOnly(bool on)
         return;
     m_settings.setValue(QLatin1String(Keys::kVoipRelayOnly), on);
     m_voip->setRelayOnly(on);
+    emit settingsChanged();
+}
+
+bool Rustrx::callsFallbackStun() const
+{
+    return m_settings.value(QLatin1String(Keys::kVoipFallbackStun), Keys::kVoipFallbackStunDefault).toBool();
+}
+
+void Rustrx::setCallsFallbackStun(bool on)
+{
+    if (on == callsFallbackStun())
+        return;
+    m_settings.setValue(QLatin1String(Keys::kVoipFallbackStun), on);
+    m_voip->setFallbackStun(on);
     emit settingsChanged();
 }
 
@@ -1763,6 +1780,20 @@ QString Rustrx::picture(const QString &path) const
     return m_pictures.ok(local) ? QStringLiteral("file://") + local : QString::fromLatin1(PixelGate::kRefusedUrl);
 }
 
+bool Rustrx::copyPicture(const QString &path) const
+{
+    const QString local = Media::localPath(path);
+    if (local.isEmpty() || !m_pictures.ok(local))
+        return false;
+    QImageReader reader(local);
+    reader.setAutoTransform(true);
+    const QImage image = reader.read();
+    if (image.isNull())
+        return false;
+    QGuiApplication::clipboard()->setImage(image);
+    return true;
+}
+
 bool Rustrx::isPicture(const QString &path) const
 {
     QFile f(Media::localPath(path));
@@ -1904,11 +1935,11 @@ void Rustrx::setOwnRoomAvatar(const QString &roomId, const QString &path)
 }
 
 void Rustrx::sendFile(const QString &roomId, const QString &path, const QString &caption,
-                      const QString &threadRoot)
+                      const QString &threadRoot, bool spoiler)
 {
     // the account named now: a video made smaller goes minutes later, when
     // another account may be shown
-    m_media->sendFile(roomId, path, caption, threadRoot, m_cur->key);
+    m_media->sendFile(roomId, path, caption, threadRoot, m_cur->key, spoiler);
 }
 
 void Rustrx::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption)
@@ -2112,6 +2143,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit roomLink(ev.value("room_id").toString(), ev.value("link").toString());
     } else if (type == QLatin1String("calls_allowed")) {
         emit callsAllowed(ev.value("room_id").toString());
+    } else if (type == QLatin1String("calls_closed")) {
+        emit callsClosed(ev.value("room_id").toString(), ev.value("own_blocked").toBool());
     } else if (type == QLatin1String("image_packs")) {
         if (ev.value("room_id").toString() == m_openRoomId)
             qCDebug(Perf::category).noquote().nospace() << "perf: room_packs t=" << Perf::ms()
@@ -2187,6 +2220,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit qrGrant(ev);
     } else if (type == QLatin1String("user_info")) {
         emit userInfo(ev);
+    } else if (type == QLatin1String("avatar_full")) {
+        emit avatarFull(ev.value("user_id").toString(), ev.value("path").toString());
+    } else if (type == QLatin1String("room_polls")) {
+        emit roomPolls(ev);
     } else if (type == QLatin1String("member_names")) {
         emit memberNames(ev.value("room_id").toString(), ev.value("names").toMap());
     } else if (type == QLatin1String("ignored_users")) {

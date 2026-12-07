@@ -66,7 +66,10 @@ Page {
 
     function run(key, emote) {
         var info = page.info
-        if (key === "reply" || key === "quote" || key === "edit" || key === "save") {
+        // a poll's Edit is its page, not the chat's text field
+        if (key === "edit" && info.poll) {
+            actions.run(key, info, emote, page)
+        } else if (key === "reply" || key === "quote" || key === "edit" || key === "save") {
             backToChat(key)
         } else if (key === "thread") {
             pageStack.replace(Qt.resolvedUrl("ThreadPage.qml"),

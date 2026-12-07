@@ -159,6 +159,11 @@ public:
     // only relay (TURN) candidates: the peer sees the server's address,
     // never this phone's; with no relay to be had the call ends
     void setRelayOnly(bool on) { m_relayOnly = on; }
+    // a public STUN server where the homeserver gives no TURN (Keys::kVoipFallbackStun)
+    void setFallbackStun(bool on) { m_fallbackStun = on; }
+    // the STUN server a call uses: the TURN host's, else the fallback where
+    // allowed; none with relay only (STUN would only find the address to hide)
+    static QString stunServer(const QStringList &turnUris, bool relayOnly, bool fallback);
     // another call runs (a native one, NativeCall.h): an invite meanwhile is
     // answered busy, as one during a classic call is
     void setOtherCall(bool on) { m_otherCall = on; }
@@ -370,6 +375,7 @@ private:
     bool m_turnAsked = false;
     bool m_waitingForTurn = false;
     bool m_relayOnly = false;
+    bool m_fallbackStun = false;
 
     GstElement *m_pipe = nullptr;
     GstElement *m_webrtc = nullptr;

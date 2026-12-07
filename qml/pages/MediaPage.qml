@@ -158,7 +158,18 @@ Page {
                 width: grid.cellWidth
                 height: grid.cellHeight
                 readonly property bool isVideo: model.type === "video"
-                onClicked: page.openPicture(rustrx.galleryPictures.get(index))
+                // sent as a spoiler: white until a tap, as in the chat (and
+                // open where it was opened there)
+                property bool opened
+                readonly property bool covered: model.spoiler === true && !opened && !app.spoilerMediaOpen[model.event_id]
+                onClicked: {
+                    if (covered) {
+                        opened = true
+                        app.spoilerMediaOpen[model.event_id] = true
+                        return
+                    }
+                    page.openPicture(rustrx.galleryPictures.get(index))
+                }
                 // the thumbnail where there is one, else a picture small
                 // enough to fetch by itself (as the chat's rows ask)
                 Component.onCompleted: {
@@ -188,9 +199,14 @@ Page {
                     source: model.thumb_path && model.thumb_path.length ? rustrx.picture(model.thumb_path)
                           : !cell.isVideo && model.media_path && model.media_path.length ? rustrx.picture(model.media_path) : ""
                 }
+                Rectangle {
+                    visible: cell.covered
+                    anchors.fill: parent
+                    color: "white"
+                }
                 // a video told from a photo, as in the chat
                 Image {
-                    visible: cell.isVideo
+                    visible: cell.isVideo && !cell.covered
                     anchors.centerIn: parent
                     width: Theme.iconSizeMedium
                     height: width

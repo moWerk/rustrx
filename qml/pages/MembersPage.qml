@@ -33,6 +33,13 @@ Page {
     property var members: []
     // the member a direct chat was asked for from this page
     property string pendingDm
+    // a member's picture full screen (the menu's Show picture): asked for
+    // large (avatar_full), the page opens when it has come
+    property string pictureFor
+    function showPicture(userId) {
+        pictureFor = userId
+        rustrx.command({ cmd: "avatar_full", user_id: userId, room_id: roomId })
+    }
 
     // back from a person's page (a kick, a ban, a new role): the list again
     onStatusChanged: if (status === PageStatus.Active && members.length) rustrx.command({ cmd: "room_members", room_id: roomId })
@@ -59,7 +66,7 @@ Page {
                 if (groupOf(m) !== groups[g]) continue
                 if (f.length && (m.name || "").toLowerCase().indexOf(f) < 0 && m.user_id.toLowerCase().indexOf(f) < 0) continue
                 out.push({ user_id: m.user_id, name: m.name, role: m.role, power: m.power, group: groups[g],
-                           header: first && g > 0 })
+                           has_avatar: m.has_avatar === true, header: first && g > 0 })
                 first = false
             }
         }
@@ -93,7 +100,15 @@ Page {
             pageStack.replaceAbove(main, Qt.resolvedUrl("RoomPage.qml"),
                                    { roomId: roomId, roomName: rustrx.roomInfo(roomId).name || userId })
         }
-        onErrorOccurred: if (cmd === "create_dm") page.pendingDm = ""
+        onErrorOccurred: {
+            if (cmd === "create_dm") page.pendingDm = ""
+            if (cmd === "avatar_full") page.pictureFor = ""
+        }
+        onAvatarFull: {
+            if (userId !== page.pictureFor || page.status !== PageStatus.Active) return
+            page.pictureFor = ""
+            pageStack.push(Qt.resolvedUrl("ImagePage.qml"), { source: path, fullLoaded: true })
+        }
     }
 
     // the title and the search above the list, not in it: a new list with
@@ -135,8 +150,9 @@ Page {
             ListItem {
                 id: row
                 contentHeight: Theme.itemSizeMedium
-                // nothing to do with oneself here (direct chat, ignore): no menu
-                menu: isSelf ? null : memberMenu
+                // oneself: only Show picture (no direct chat, no ignore);
+                // no menu without a picture
+                menu: isSelf && modelData.has_avatar !== true ? null : memberMenu
                 readonly property bool isSelf: modelData.user_id === rustrx.userId
                 onClicked: pageStack.push(Qt.resolvedUrl("UserPage.qml"),
                                           { userId: modelData.user_id, roomId: page.roomId, name: modelData.name || "" })
@@ -171,7 +187,16 @@ Page {
                 Component {
                     id: memberMenu
                     ContextMenu {
+                        // their picture full screen, as a tap on it on their page
                         MenuItem {
+                            visible: modelData.has_avatar === true
+                            //: a member's long-press menu: their picture full screen
+                            //% "Show picture"
+                            text: qsTrId("rustrx-me-show-picture")
+                            onClicked: page.showPicture(modelData.user_id)
+                        }
+                        MenuItem {
+                            visible: !row.isSelf
                             //% "Direct chat"
                             text: qsTrId("rustrx-me-direct-chat")
                             onClicked: {
@@ -180,6 +205,7 @@ Page {
                             }
                         }
                         MenuItem {
+                            visible: !row.isSelf
                             //% "Ignore this person"
                             text: qsTrId("rustrx-me-ignore")
                             onClicked: {

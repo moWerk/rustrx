@@ -645,6 +645,21 @@ pub(crate) fn raw_blurhash(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEve
     c.new_content.as_deref().and_then(from).or_else(|| from(&c)).filter(|b| blurhash_ok(b))
 }
 
+/// MSC4193's mark on a picture or video, under the name Cinny sends.
+pub(crate) const SPOILER_KEY: &str = "page.codeberg.everypizza.msc4193.spoiler";
+
+/// Whether a picture or video is marked as a spoiler: MSC4193 under
+/// Cinny's name (true) or the stable `m.spoiler` (an object, or true),
+/// in the content or an edit's new content.
+pub(crate) fn raw_spoiler(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> bool {
+    let Ok(Some(c)) = raw.get_field::<Value>("content") else { return false };
+    let marked = |c: &Value| {
+        c.get(SPOILER_KEY) == Some(&Value::Bool(true))
+            || matches!(c.get("m.spoiler"), Some(Value::Bool(true) | Value::Object(_)))
+    };
+    marked(&c) || c.get("m.new_content").is_some_and(marked)
+}
+
 fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Message) {
     put(o, "body", msg.body());
     put(o, "edited", msg.is_edited());
@@ -1003,6 +1018,14 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                     put(&mut o, "blurhash", b);
                 }
             }
+            // a picture or video to cover until tapped (MSC4193); a caption
+            // edit by another client may leave the mark out: once marked,
+            // the original keeps it covered
+            if matches!(o.get("type").and_then(Value::as_str), Some("image" | "video"))
+                && (e.original_json().is_some_and(raw_spoiler) || e.latest_json().is_some_and(raw_spoiler))
+            {
+                put(&mut o, "spoiler", true);
+            }
             // a call membership (Element Call's): who joined or left the call,
             // from the event itself (the timeline knows it only as some state)
             if let TimelineItemContent::OtherState(st) = e.content() {
@@ -1344,6 +1367,35 @@ mod tests {
                 .collect();
             let _ = blurhash_ok(&t);
         }
+    }
+
+    /// MSC4193's mark, as Cinny sends it and as the spec names it, also in
+    /// an edit's new content; anything else is no spoiler.
+    /// Planted-bugs: compare the key with any truthy value ("false" and
+    /// false covered too); miss m.spoiler as an object (the spec's form).
+    #[test]
+    fn spoiler_under_both_names() {
+        let m = |c: Value| raw_spoiler(&raw_event(c));
+        let base = || json!({"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/b"});
+        let mut c = base();
+        c[SPOILER_KEY] = json!(true);
+        assert!(m(c));
+        let mut c = base();
+        c["m.spoiler"] = json!({"reason": "food"});
+        assert!(m(c));
+        let mut c = base();
+        c["m.spoiler"] = json!(true);
+        assert!(m(c));
+        let mut c = base();
+        c[SPOILER_KEY] = json!(false);
+        assert!(!m(c));
+        let mut c = base();
+        c[SPOILER_KEY] = json!("false");
+        assert!(!m(c));
+        assert!(!m(base()));
+        let mut c = base();
+        c["m.new_content"] = json!({"msgtype": "m.image", "body": "a.jpg", "url": "mxc://a/b", SPOILER_KEY: true});
+        assert!(m(c));
     }
 
     /// The newer name of MSC2448 is read from the event itself, an edit's

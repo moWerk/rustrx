@@ -252,6 +252,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY settingsChanged)
     // calls through the server's relay only (Settings > Privacy)
     Q_PROPERTY(bool callsRelayOnly READ callsRelayOnly WRITE setCallsRelayOnly NOTIFY settingsChanged)
+    // a public STUN server for classic calls where the server has no relay (off by default)
+    Q_PROPERTY(bool callsFallbackStun READ callsFallbackStun WRITE setCallsFallbackStun NOTIFY settingsChanged)
     // the lists show only rooms whose name or address contains this (not kept)
     Q_PROPERTY(QString roomFilter READ roomFilter WRITE setRoomFilter NOTIFY roomFilterChanged)
     // the filter by space: a space's row key from the spaces list (uid or
@@ -429,6 +431,8 @@ public:
     void setDebugLog(bool on);
     bool callsRelayOnly() const;
     void setCallsRelayOnly(bool on);
+    bool callsFallbackStun() const;
+    void setCallsFallbackStun(bool on);
     // the logs in one text file in the app's cache, anonymised, for the
     // testing room (post_log) and the share sheet; its path
     Q_INVOKABLE QString shareableLog();
@@ -547,6 +551,9 @@ public:
     // whether a received file's bytes are a picture the chat draws (JPEG,
     // PNG, GIF, WebP; audit UC2): any other shows as a file
     Q_INVOKABLE bool isPicture(const QString &path) const;
+    // a received picture's file onto the clipboard as an image (Copy
+    // picture); false when it cannot be drawn (no picture, past PixelGate)
+    Q_INVOKABLE bool copyPicture(const QString &path) const;
     // whether a received file, saved, may be opened in the app
     // for its type (OpenCheck, audit UC5); else it is only saved
     Q_INVOKABLE bool mayOpen(const QString &path) const;
@@ -579,8 +586,9 @@ public:
     // and one emoji's picture ("" when there is none)
     Q_INVOKABLE QString emojify(const QString &html, int height) const;
     Q_INVOKABLE QString emojiUrl(const QString &emoji) const;
+    // spoiler: a picture or video covered until tapped (MSC4193)
     Q_INVOKABLE void sendFile(const QString &roomId, const QString &path, const QString &caption = QString(),
-                              const QString &threadRoot = QString());
+                              const QString &threadRoot = QString(), bool spoiler = false);
     // a picture from the phone as the room's picture: upright, at most 512 px
     Q_INVOKABLE void setRoomAvatar(const QString &roomId, const QString &path);
     // a picture from the phone as one's own picture, prepared the same way
@@ -668,6 +676,9 @@ signals:
     void directCallPlaced();
     // starting a call opened the room's calls to everyone (permissions)
     void callsAllowed(const QString &roomId);
+    // a call start found calls closed to members where we may open them:
+    // nothing started, the user is asked (call_start's allow_calls)
+    void callsClosed(const QString &roomId, bool ownBlocked);
     void knockRequestsChanged();
     // any account's requests to join changed (knockCountIn)
     void accountKnocksChanged(int account);
@@ -789,6 +800,10 @@ signals:
     void ignoredUsers(const QVariantList &users);
     // one person for their page (user_info)
     void userInfo(const QVariantMap &info);
+    // a person's picture large, its file (avatar_full)
+    void avatarFull(const QString &userId, const QString &path);
+    // the room's polls for the poll history: { room_id, polls, loading, more } (room_polls)
+    void roomPolls(const QVariantMap &list);
     // some members' names in a room, { user id: name } (member_names)
     void memberNames(const QString &roomId, const QVariantMap &names);
     // a QR login's progress: state qr (width, modules), scanned, waiting

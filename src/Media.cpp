@@ -363,7 +363,7 @@ static void sweepOutgoing(const QSet<QString> &waiting)
 }
 
 void Media::sendFile(const QString &roomId, const QString &path, const QString &caption,
-                     const QString &threadRoot, int account)
+                     const QString &threadRoot, int account, bool spoiler)
 {
     QSet<QString> waiting;
     for (const Outgoing &o : m_outgoing)
@@ -378,6 +378,8 @@ void Media::sendFile(const QString &roomId, const QString &path, const QString &
         cmd.insert("thread_root", threadRoot);
     if (!caption.trimmed().isEmpty())
         cmd.insert("caption", caption.trimmed());
+    if (spoiler)
+        cmd.insert("spoiler", true);
 
     // pictures go out the way Element expects them: upright, at most 2048 px
     // on the long side when the setting asks for it, with their size and a

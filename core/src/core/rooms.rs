@@ -545,7 +545,9 @@ impl Core {
                 // join, invite, knock or ban: the page sorts them in sections
                 json!({"user_id": m.user_id().as_str(), "name": m.name(), "power": power,
                        "role": super::moderation::role_of(m.power_level()),
-                       "membership": m.membership().to_string()})
+                       "membership": m.membership().to_string(),
+                       // the members list's "Show picture" (avatar_full)
+                       "has_avatar": m.avatar_url().is_some()})
             })
             .collect();
         tracing::debug!(target: "rustrx::perf", members = members.len(), ms = t.elapsed().as_millis() as u64, "room_members");
@@ -708,6 +710,7 @@ impl Core {
         let user = UserId::parse(user_id.trim())?;
         let identity = client.encryption().get_user_identity(&user).await.ok().flatten();
         let ignored = client.subscribe_to_ignore_user_list_changes().get().iter().any(|u| u == user.as_str());
+        let mut avatar: Option<String> = None;
         let mut info = json!({
             "ev": "user_info", "user_id": user.as_str(),
             "has_identity": identity.is_some(),
@@ -747,6 +750,7 @@ impl Core {
                 let level_of = |u: &UserId, synced: UserPowerLevel| levels.as_ref().map_or(synced, |l| l.for_user(u));
                 let theirs = level_of(&user, member.power_level());
                 info["name"] = json!(member.name());
+                avatar = member.avatar_url().map(|u| u.to_string());
                 info["membership"] = json!(member.membership().to_string());
                 info["power"] = json!(power(theirs));
                 info["role"] = json!(super::moderation::role_of(theirs));
@@ -774,11 +778,67 @@ impl Core {
             }
         }
         if info.get("name").is_none() {
-            let name = client.account().fetch_user_profile_of(&user).await.ok()
-                .and_then(|p| p.get("displayname").and_then(Value::as_str).map(str::to_owned));
-            info["name"] = json!(name);
+            let profile = client.account().fetch_user_profile_of(&user).await.ok();
+            let field = |f: &str| profile.as_ref().and_then(|p| p.get(f).and_then(Value::as_str).map(str::to_owned));
+            info["name"] = json!(field("displayname"));
+            avatar = field("avatar_url");
         }
+        // their picture as the room shows it (else their profile's), small;
+        // avatar_full brings it large
+        let avatar = avatar.filter(|u| u.starts_with("mxc://"));
+        info["avatar_path"] = json!(match &avatar {
+            Some(mxc) => self.member_avatar_file(&client, mxc).await,
+            None => None,
+        });
         self.emit(info);
+        Ok(())
+    }
+
+    /// A person's picture large (their page's tap on it): as user_info
+    /// takes it (the room's member event, else their profile), fetched at
+    /// up to AVATAR_LARGE_PX, kept with the media (the cache's size limit
+    /// and Clear media take it as any picture). Answered by "avatar_full" with the
+    /// file, or an error where they have none or it is no picture.
+    pub(crate) async fn avatar_full(&self, user_id: &str, room_id: Option<&str>) -> Result<()> {
+        let client = self.client().await?;
+        let user = UserId::parse(user_id.trim())?;
+        let room = room_id.and_then(|r| RoomId::parse(r).ok()).and_then(|r| client.get_room(&r));
+        let mut mxc = None;
+        let mut member = false;
+        if let Some(room) = &room {
+            if let Ok(Some(m)) = room.get_member_no_sync(&user).await {
+                member = true;
+                mxc = m.avatar_url().map(|u| u.to_string());
+            }
+        }
+        if !member {
+            let profile = client.account().fetch_user_profile_of(&user).await?;
+            mxc = profile.get("avatar_url").and_then(Value::as_str).map(str::to_owned);
+        }
+        let mxc = mxc.filter(|u| u.starts_with("mxc://")).context("no picture")?;
+        let file = large_avatar_file(&self.data_dir.join(MEDIA_DIR), &mxc);
+        if !file.exists() {
+            let request = MediaRequestParameters {
+                source: MediaSource::Plain(OwnedMxcUri::from(mxc.as_str())),
+                format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(AVATAR_LARGE_PX.into(), AVATAR_LARGE_PX.into())),
+            };
+            let bytes = client.media().get_media_content(&request, true).await?;
+            // only a picture Rustrx draws is kept (audit UC2)
+            crate::core::timeline::picture_extension(&bytes).context("the picture is in a format Rustrx does not show")?;
+            let part = crate::core::media_cache::temp_path(&file);
+            if let Err(e) = async {
+                tokio::fs::write(&part, &bytes).await?;
+                tokio::fs::rename(&part, &file).await
+            }
+            .await
+            {
+                tokio::fs::remove_file(&part).await.ok();
+                return Err(e.into());
+            }
+        } else {
+            crate::core::media_cache::touch(&file);
+        }
+        self.emit(json!({"ev": "avatar_full", "user_id": user.as_str(), "path": file.to_string_lossy()}));
         Ok(())
     }
 
@@ -795,6 +855,13 @@ impl Core {
         }
         self.user_info(user_id, Some(room_id)).await
     }
+}
+
+/// A person's large picture (avatar_full) in the media folder, by its mxc
+/// address as the small one (sender_avatar_file).
+fn large_avatar_file(dir: &std::path::Path, mxc: &str) -> std::path::PathBuf {
+    let hex: String = mxc.bytes().map(|b| format!("{b:02x}")).collect();
+    dir.join(format!("avatar-{hex}.img"))
 }
 
 /// The server whose directory is searched: None for the own one (no name,

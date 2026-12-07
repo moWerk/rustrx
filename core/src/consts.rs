@@ -158,6 +158,9 @@ pub(crate) const CHAT_EXPORT_NAME_CHARS: usize = 60;
 
 pub(crate) const ROOM_AVATAR_PX: u32 = 192;
 pub(crate) const OWN_AVATAR_PX: u32 = 256;
+/// A person's picture shown large (avatar_full): the side asked of the
+/// server's thumbnailer, scaled (not cropped), sharp on a phone's screen.
+pub(crate) const AVATAR_LARGE_PX: u32 = 800;
 pub(crate) const MEDIA_THUMB_PX: u32 = 640;
 /// Small: a custom emoji is drawn at the height of a line.
 pub(crate) const EMOTE_PX: u32 = 96;
@@ -182,6 +185,17 @@ pub(crate) const GALLERY_PAGE_ITEMS: usize = 30;
 /// The gallery lists at most this many (pictures and files together), and
 /// asks no further page beyond them.
 pub(crate) const GALLERY_MAX_ITEMS: usize = 1000;
+
+// A room's poll history (polls.rs); its pages are of the gallery's size
+// (GALLERY_BATCH_EVENTS)
+
+/// Batches at most per "polls_more": polls are rare, so a page looks
+/// further than the gallery's before it stops.
+pub(crate) const POLLS_PAGE_BATCHES: u32 = 10;
+/// A "polls_more" stops once this many new polls came.
+pub(crate) const POLLS_PAGE_ITEMS: usize = 10;
+/// The history lists at most this many polls, and asks no further page.
+pub(crate) const POLLS_MAX_ITEMS: usize = 500;
 
 // Link previews (link_preview.rs)
 

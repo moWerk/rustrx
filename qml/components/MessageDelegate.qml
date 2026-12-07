@@ -27,6 +27,7 @@ import "../menu-order.js" as MenuOrder
 import "../read-markers.js" as ReadMarkers
 import "../selection.js" as Selection
 import "../sender-colours.js" as SenderColours
+import "../voice.js" as Voice
 
 // One timeline row: a date divider, a read marker, or an event. An event is
 // a bubble, own messages at the right in the highlight colour, others at the
@@ -57,7 +58,7 @@ ListItem {
 
     property string roomId
     signal reply(string eventId, string text)
-    signal edit(string eventId, string text)
+    signal edit(string eventId, string text, string shown)
     // "Quote": the sender's name and the text, for the text field
     signal quoteMessage(string sender, string text)
     signal resend(string txnId)
@@ -208,6 +209,9 @@ ListItem {
         var emotes = sent ? emoteList() : []
         // the body is the caption where there is one (the core's caption())
         var hasCaption = !!(model.caption && model.caption.length)
+        // what can carry a caption (a voice message is talk: none added)
+        var captionable = sent && (msgType === "image" || msgType === "video" || msgType === "file" || msgType === "audio")
+        var mayEdit = own && model.editable === true
         var picture = !failed && (msgType === "image" || msgType === "sticker") && !notPicture
                       ? String(model.media_path || model.thumb_path || "") : ""
         var info = {
@@ -217,6 +221,15 @@ ListItem {
             // picture by its thumbnail
             msgType: msgType, filename: model.filename || "",
             thumb: notPicture ? "" : model.thumb_path || (msgType === "image" ? (model.media_path || "") : ""),
+            // what Edit starts from: the text, or the caption (none: empty,
+            // not the file's name the body is then)
+            editText: captionable ? (hasCaption ? body : "") : body,
+            captioned: hasCaption,
+            // a caption being added: the line over the field names the file
+            editShown: captionable && !hasCaption ? String(model.filename || body) : "",
+            // a poll's Edit opens the poll's page with it
+            poll: msgType === "poll" ? { question: body, answers: (model.answers || []).map(function (a) { return a.text }),
+                                         multiple: (model.max_selections || 1) > 1, disclosed: model.disclosed !== false } : null,
             emotes: emotes,
             // the picture on this phone, for Make custom emoji: the whole
             // one where it was opened, else its thumbnail
@@ -226,9 +239,13 @@ ListItem {
             rows: {
                 reply: canAct && !failed && !cancellable ? 1 : 0,
                 thread: canAct && !failed && !inThread && !model.thread_root ? 1 : 0,
-                // a text, or one's own picture's, video's or file's caption
-                edit: own && model.editable === true && (msgType === "text" || msgType === "emote" || msgType === "notice"
-                      || (sent && hasCaption && (msgType === "image" || msgType === "video" || msgType === "file" || msgType === "audio"))) ? 1 : 0,
+                // a text; one's own picture's, video's or file's caption, to
+                // change or add; one's own poll before anyone voted (the
+                // core's editable: open, no votes)
+                edit: mayEdit && (msgType === "text" || msgType === "emote" || msgType === "notice"
+                      || (captionable && (hasCaption || !voice)) || (sent && msgType === "poll")) ? 1 : 0,
+                // the caption taken away: the file shows by its name again
+                uncaption: mayEdit && captionable && hasCaption ? 1 : 0,
                 // what it read before, for a message that shows "edited"
                 history: sent && model.edited === true ? 1 : 0,
                 // one's own poll while it is open
@@ -245,6 +262,8 @@ ListItem {
                 forward: link ? 1 : 0,
                 emoji: emotes.length,
                 makeemoji: picture.length > 0 ? 1 : 0,
+                // the picture as an image on the clipboard (Copy picture)
+                copypicture: picture.length > 0 && !spoilerCovered ? 1 : 0,
                 source: sent ? 1 : 0,
                 pin: link && may.pin === true ? 1 : 0,
                 report: link && !own ? 1 : 0,
@@ -277,7 +296,8 @@ ListItem {
             msg.openThread(id, true)
             break
         case "edit":
-            msg.edit(model.event_id, model.body || "")
+            if (msgType === "poll") actions.run(key, info, emote, null)
+            else msg.edit(model.event_id, info.editText, info.editShown)
             break
         case "quote":
             msg.quoteMessage(model.sender_name || model.sender || "", model.body || "")
@@ -428,8 +448,8 @@ ListItem {
     property bool wantPlay
     property bool audioUsed
     readonly property bool voice: msgType === "audio" && model.voice === true
-    // the next speed of the toggle: 1×, 1.5×, 2×, then 1× again
-    function nextVoiceRate() { app.voiceRate = app.voiceRate >= 2 ? 1 : app.voiceRate + 0.5 }
+    // the next speed of the toggle (Voice.rates), then the first again
+    function nextVoiceRate() { app.settings.voiceRate = Voice.nextRate(app.voiceRate) }
     readonly property var player: audioLoader.item
     readonly property bool playing: player !== null && player.playbackState === Audio.PlayingState
     Loader {
@@ -499,6 +519,12 @@ ListItem {
         // (pictures, files, sounds and places still open themselves)
         if (model.thread_root && !inThread && !isMedia && !isFile && msgType !== "audio" && msgType !== "location") {
             msg.openThread(model.thread_root, false)
+            return
+        }
+        // a covered spoiler: the first tap on it uncovers, nothing opens
+        if (spoilerCovered && tapOnContent) {
+            spoilerOpened = true
+            if (eventId.length) app.spoilerMediaOpen[eventId] = true
             return
         }
         // a picture, file or sound still on its way has nothing to open yet
@@ -609,6 +635,11 @@ ListItem {
     property bool heldAsked
     readonly property bool held: isMedia && !own && !mediaAutoload && !heldAsked
                                  && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
+    // a picture or video sent as a spoiler, not yet tapped open (for the
+    // rest of this run: app.spoilerMediaOpen)
+    readonly property bool spoilerCovered: model.spoiler === true && (msgType === "image" || msgType === "video")
+                                           && !spoilerOpened && !app.spoilerMediaOpen[eventId]
+    property bool spoilerOpened
     function loadHeld() {
         heldAsked = true
         if (isGif) { gifDone = false; gifTapped = true }
@@ -1108,8 +1139,8 @@ ListItem {
                             }
                         }
                         // a voice message's speed, once its player is there:
-                        // a tap goes 1×, 1.5×, 2× (for every voice message
-                        // of this run); its taps are its own, not the row's
+                        // a tap goes 1×, 1.25×, 1.5×, 2× (for every voice
+                        // message, kept); its taps are its own, not the row's
                         Loader {
                             id: speedToggle
                             active: voice && audioUsed
@@ -1332,6 +1363,15 @@ ListItem {
                                         font.bold: true
                                         color: Theme.primaryColor
                                     }
+                                }
+                                // a picture or video sent as a spoiler (MSC4193): a white
+                                // box the size of its preview until a tap (the author,
+                                // 12-07), over everything of it
+                                Rectangle {
+                                    visible: msg.spoilerCovered
+                                    anchors.fill: parent
+                                    z: 1
+                                    color: "white"
                                 }
                                 // a video is told from a photo before the tap (0.8 audit, icons)
                                 Image {

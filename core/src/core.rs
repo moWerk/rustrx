@@ -108,6 +108,10 @@ struct State {
     media: Option<gallery::OpenMedia>,
     /// bumped by every open and close of the media page, as thread_seq
     media_seq: u64,
+    /// the room's poll history while its page is open (polls.rs), and its
+    /// open and close count, as media's
+    polls: Option<polls::OpenPolls>,
+    polls_seq: u64,
     /// bumped by every close and open of the thread and the thread list: an
     /// open whose build took long sees that a close came meanwhile
     thread_seq: u64,
@@ -164,6 +168,9 @@ impl State {
         }
         if let Some(media) = self.media.take() {
             tasks.push(media.task_handle());
+        }
+        if let Some(polls) = self.polls.take() {
+            tasks.push(polls.task_handle());
         }
         self.space_service = None;
         self.room_writes.clear();

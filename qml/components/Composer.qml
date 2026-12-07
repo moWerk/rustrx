@@ -54,6 +54,9 @@ Column {
     property string mode: ""
     property string targetId
     property string targetText
+    // what the line over the field names when it is not targetText: a
+    // caption being added shows the file's name (the author, 12-07)
+    property string targetShown
     // the field holds the user's own text (an edit or a reaction is not a draft)
     readonly property bool holdsDraft: mode === "" || mode === "reply"
     readonly property bool hasDraft: holdsDraft && input.text.trim().length > 0
@@ -97,18 +100,18 @@ Column {
 
     function reply(id, text) {
         if (!holdsDraft) cancel()
-        mode = "reply"; targetId = id; targetText = text
+        mode = "reply"; targetId = id; targetText = text; targetShown = ""
     }
-    function edit(id, text) {
+    function edit(id, text, shown) {
         stash()
-        mode = "edit"; targetId = id; targetText = text
+        mode = "edit"; targetId = id; targetText = text; targetShown = shown || ""
         put(text)
         input.cursorPosition = text.length
     }
     // a text reaction; the draft waits meanwhile
     function react(id, text) {
         stash()
-        mode = "react"; targetId = id; targetText = text
+        mode = "react"; targetId = id; targetText = text; targetShown = ""
         put("")
     }
     // drop the reply, edit or reaction; the draft comes back after an edit
@@ -118,7 +121,7 @@ Column {
         if (roomCountdown && remorse.active) remorse.cancel()
         var back = !holdsDraft
         restoring = true
-        mode = ""; targetId = ""; targetText = ""
+        mode = ""; targetId = ""; targetText = ""; targetShown = ""
         if (back) input.text = drafts ? rustrx.draft(roomId, rootId) : ""
         restoring = false
     }
@@ -145,7 +148,7 @@ Column {
     function saveDraft() {
         var key = app.editDraftKey(roomId, rootId)
         if (mode === "edit" && input.text !== targetText)
-            app.editDrafts[key] = { id: targetId, original: targetText, text: input.text }
+            app.editDrafts[key] = { id: targetId, original: targetText, shown: targetShown, text: input.text }
         else
             delete app.editDrafts[key]
         if (drafts && holdsDraft) rustrx.setDraft(roomId, input.text, rootId)
@@ -157,7 +160,7 @@ Column {
         var e = app.editDrafts[key]
         if (!e) return false
         delete app.editDrafts[key]
-        mode = "edit"; targetId = e.id; targetText = e.original
+        mode = "edit"; targetId = e.id; targetText = e.original; targetShown = e.shown || ""
         put(e.text)
         return true
     }
@@ -177,7 +180,7 @@ Column {
             rustrx.command({ cmd: "react", room_id: roomId, event_id: targetId, key: command[1].trim() })
             put("")
             if (drafts) rustrx.setDraft(roomId, "", rootId)
-            mode = ""; targetId = ""; targetText = ""
+            mode = ""; targetId = ""; targetText = ""; targetShown = ""
             input.forceActiveFocus()
             return
         }
@@ -251,7 +254,7 @@ Column {
         pickedRooms = []
         put("")
         if (drafts) rustrx.setDraft(roomId, "", rootId)
-        mode = ""; targetId = ""; targetText = ""
+        mode = ""; targetId = ""; targetText = ""; targetShown = ""
         if (typing) {
             typingTimer.stop()
             if (app.sendTyping) rustrx.command({ cmd: "typing", room_id: roomId, typing: false })
@@ -761,7 +764,7 @@ Column {
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.secondaryHighlightColor
             maximumLineCount: 1
-            readonly property string quoted: composer.targetText.replace(/\s+/g, " ")
+            readonly property string quoted: (composer.targetShown || composer.targetText).replace(/\s+/g, " ")
             text: composer.mode === "edit"
                   //: %1 the original text
                   //% "Editing: %1"

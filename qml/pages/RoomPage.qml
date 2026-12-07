@@ -156,10 +156,11 @@ Page {
             readOnArrival()
             // back from a search result: to that message, not to the old place
             if (searchJump.length) {
-                var target = searchJump
+                var target = searchJump, focused = searchJumpFocused
                 searchJump = ""
+                searchJumpFocused = false
                 anchor.release()
-                jumpTo(target)
+                jumpTo(target, focused)
             }
             // back from Jump to a date (the room's page): to that day
             takeDateJump()
@@ -353,8 +354,8 @@ Page {
     // whatever is in the composer, taken out of it (VoicePage calls it too)
     function takeCaption() { return composer ? composer.takeCaption() : "" }
 
-    function startEdit(eventId, text) {
-        if (composer) composer.edit(eventId, text)
+    function startEdit(eventId, text, shown) {
+        if (composer) composer.edit(eventId, text, shown)
         showComposer()
     }
 
@@ -368,7 +369,7 @@ Page {
             if (composer) composer.quote(info.sender, info.body)
             showComposer()
         } else if (key === "edit") {
-            startEdit(info.eventId, info.body)
+            startEdit(info.eventId, info.editText !== undefined ? info.editText : info.body, info.editShown || "")
         } else if (key === "save") {
             savingId = info.eventId
             rustrx.exportMedia(info.roomId, info.eventId)
@@ -1112,7 +1113,7 @@ Page {
                 if (page.composer) page.composer.reply(eventId, text)
                 page.showComposer()
             }
-            onEdit: page.startEdit(eventId, text)
+            onEdit: page.startEdit(eventId, text, shown)
             onQuoteMessage: {
                 if (page.composer) page.composer.quote(sender, text)
                 page.showComposer()
@@ -1179,21 +1180,32 @@ Page {
     // the gallery picker for pictures or the one for videos, in this page's
     // place; what was chosen is sent, the composer's text the caption of a
     // single one
-    function pickMedia(videos) {
+    // spoiler: covered for the others until tapped (the media page's switch)
+    function pickMedia(videos, spoiler) {
         var picker = pageStack.replace(videos ? multiVideoPicker : multiImagePicker)
         picker.accepted.connect(function () {
             var caption = picker.selectedContent.count === 1 ? page.takeCaption() : ""
             for (var i = 0; i < picker.selectedContent.count; i++)
-                rustrx.sendFile(roomId, picker.selectedContent.get(i).filePath, caption)
+                rustrx.sendFile(roomId, picker.selectedContent.get(i).filePath, caption, "", spoiler === true)
         })
     }
-    // the file picker in this page's place; the file chosen is sent, the
-    // composer's text its caption
+    // the file picker in this page's place, several files at once as the
+    // gallery pickers; what was chosen is sent, the composer's text the
+    // caption of a single one.
+    // Accept in a folder goes straight back to the chat (the picker's
+    // accept destination; its own default went up one folder per Accept,
+    // and each Accept sent the files again: C2 12-06), and they are sent
+    // once whatever happens
     function pickFile() {
-        var picker = pageStack.replace(filePicker)
-        picker.selectedContentPropertiesChanged.connect(function () {
-            if (picker.selectedContentProperties.filePath)
-                rustrx.sendFile(roomId, picker.selectedContentProperties.filePath, page.takeCaption())
+        var picker = pageStack.replace(filePicker, { _maskedAcceptDestination: page,
+                                                     acceptDestinationAction: PageStackAction.Pop })
+        var sent = false
+        picker.accepted.connect(function () {
+            if (sent) return
+            sent = true
+            var caption = picker.selectedContent.count === 1 ? page.takeCaption() : ""
+            for (var i = 0; i < picker.selectedContent.count; i++)
+                rustrx.sendFile(roomId, picker.selectedContent.get(i).filePath, caption)
         })
     }
     Component {
@@ -1227,7 +1239,7 @@ Page {
                         onClicked: modelData.live ? pageStack.replace(Qt.resolvedUrl("LiveLocationPage.qml"), { roomId: page.roomId })
                                    : modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
                                    : modelData.file ? page.pickFile()
-                                   : page.pickMedia(modelData.videos)
+                                   : page.pickMedia(modelData.videos, spoilerSwitch.checked)
                         Icon {
                             id: choiceIcon
                             x: Theme.horizontalPageMargin
@@ -1249,13 +1261,24 @@ Page {
                         }
                     }
                 }
+                // the pictures or videos chosen next go out covered: the
+                // others see them once they tap (MSC4193, as Cinny)
+                TextSwitch {
+                    id: spoilerSwitch
+                    //: the attachment page: the pictures or videos chosen next are covered until tapped
+                    //% "Send as spoiler"
+                    text: qsTrId("rustrx-sw-media-spoiler")
+                    //: under Send as spoiler
+                    //% "Pictures and videos only. Others see them once they tap."
+                    description: qsTrId("rustrx-la-media-spoiler-hint")
+                }
             }
         }
     }
 
     Component {
         id: filePicker
-        FilePickerPage { }
+        MultiFilePickerDialog { }
     }
 
     function insertEmoji(emoji) {
@@ -1347,6 +1370,9 @@ Page {
     // page asked for while searching; false when none can be asked for
     // now (one is on its way, the start is in, the room is not the open one)
     property string searchJump
+    // the poll history's jump: beyond the pages it goes back, focused, as
+    // an inbox mention's (a poll may be far back)
+    property bool searchJumpFocused
     function searchOlder() {
         if (paginating || atStart || !inTimeline) return false
         paginating = true

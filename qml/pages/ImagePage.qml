@@ -31,7 +31,9 @@ Page {
     id: page
 
     property string roomId
-    // the picture opened, and what the opener had of it
+    // the picture opened, and what the opener had of it; no event (a
+    // person's picture, UserPage): `source` alone, with fullLoaded, no
+    // fetch and no menu
     property string eventId
     property string source
     property bool fullLoaded
@@ -41,6 +43,7 @@ Page {
     property var rows: null
     readonly property bool listed: !!rows && typeof rows.pictureIds === "function"
     readonly property bool fromGallery: rows === rustrx.galleryPictures
+    readonly property bool plain: !eventId.length
     // the picture shown, for the save
     readonly property string shownId: view.currentItem ? view.currentItem.eventId : eventId
     // one save at a time; its event, for the notice when it is done
@@ -356,6 +359,7 @@ Page {
 
                 PushUpMenu {
                     id: pushUp
+                    visible: !page.plain
                     MenuItem {
                         //: a picture's, video's or file's menu: a copy into Pictures, Videos, Music, Documents or Downloads
                         //% "Save"

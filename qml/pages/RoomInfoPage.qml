@@ -342,6 +342,16 @@ Page {
                         d.accepted.connect(function () { page.exportAsked = true })
                     }
                 }
+                // the room's polls, open and ended, with their votes
+                // (PollHistoryPage, polls.rs)
+                LinkRow {
+                    visible: !page.isSpace
+                    height: Theme.itemSizeMedium
+                    icon: "image://theme/icon-m-history"
+                    iconSize: Theme.iconSizeMedium
+                    text: qsTrId("rustrx-he-polls")
+                    onClicked: pageStack.push(Qt.resolvedUrl("PollHistoryPage.qml"), { roomId: roomId, roomName: info.name || "" })
+                }
                 // the composer's push-up menu holds its four entries
                 LinkRow {
                     visible: !page.isSpace

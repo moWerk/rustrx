@@ -200,6 +200,19 @@ SilicaFlickable {
             onClicked: rustrx.callsRelayOnly = !rustrx.callsRelayOnly
         }
 
+        // classic calls where the server has no relay (D3, off by default)
+        TextSwitch {
+            objectName: "fallback-stun"
+            //: Settings > Privacy > Calls; turn.matrix.org is a name, not translated
+            //% "Fallback call assist (turn.matrix.org)"
+            text: qsTrId("rustrx-la-fallback-stun")
+            //% "When your server has no relay, direct calls ask turn.matrix.org for your phone's internet address, so they can connect. That server learns the address. Has no effect while Calls only through a relay is on."
+            description: qsTrId("rustrx-la-fallback-stun-hint")
+            checked: rustrx.callsFallbackStun
+            automaticCheck: false
+            onClicked: rustrx.callsFallbackStun = !rustrx.callsFallbackStun
+        }
+
         // what anyone holding or seeing the phone learns
         //% "Screen"
         SectionHeader { text: qsTrId("rustrx-se-screen") }

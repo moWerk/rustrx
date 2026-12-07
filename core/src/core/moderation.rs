@@ -146,12 +146,29 @@ fn set_permission(levels: &mut RoomPowerLevels, key: &str, value: Int) -> Result
         "ban" => levels.ban = value,
         "redact" => levels.redact = value,
         "notify_room" => levels.notifications.room = value,
+        // taking part in calls is posting a call membership: both kinds
+        // (as ensure_call_permission opens them)
+        "calls" => {
+            for t in super::call::CALL_MEMBER_TYPES {
+                levels.events.insert(TimelineEventType::from(t), value);
+            }
+        }
         t if LEVEL_EVENTS.contains(&t) => {
             levels.events.insert(TimelineEventType::from(t), value);
         }
         other => bail!("no such permission {other}"),
     }
     Ok(())
+}
+
+/// The level from which one may take part in calls: the higher of the
+/// two call membership kinds' (each the settings' default where unset).
+fn calls_level(levels: &RoomPowerLevels) -> Int {
+    super::call::CALL_MEMBER_TYPES
+        .iter()
+        .map(|t| levels.events.get(&TimelineEventType::from(*t)).copied().unwrap_or(levels.state_default))
+        .max()
+        .unwrap_or(levels.state_default)
 }
 
 /// An event pinned (at the end) or unpinned; false when nothing changes.
@@ -295,6 +312,7 @@ impl Core {
                 "invite": i64::from(l.invite), "kick": i64::from(l.kick),
                 "ban": i64::from(l.ban), "redact": i64::from(l.redact),
                 "notify_room": i64::from(l.notifications.room),
+                "calls": i64::from(calls_level(l)),
                 "events": events,
             })
         });
@@ -713,6 +731,31 @@ mod tests {
         assert_eq!(acl_host("1.2.3.4:80"), "1.2.3.4");
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         assert!(acl_allows(&s(&["example.org"]), &s(&[]), acl_host("example.org:8448")));
+    }
+
+    /// The call row: one choice sets both membership kinds, and what is
+    /// shown is the higher one, the default where a kind is unset.
+    /// Planted-bugs: set only the first kind (Element Call's legacy form
+    /// stays blocked); show the lower level (a half-open room looks open).
+    #[test]
+    fn calls_row_covers_both_membership_kinds() {
+        use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsSource;
+        use matrix_sdk::ruma::room_version_rules::AuthorizationRules;
+        let mut levels = RoomPowerLevels::new(RoomPowerLevelsSource::None, &AuthorizationRules::V1, Vec::<matrix_sdk::ruma::OwnedUserId>::new());
+        levels.state_default = int(50).unwrap();
+        assert_eq!(calls_level(&levels), int(50).unwrap());
+        set_permission(&mut levels, "calls", int(0).unwrap()).unwrap();
+        for t in crate::core::call::CALL_MEMBER_TYPES {
+            assert_eq!(levels.events.get(&TimelineEventType::from(t)), Some(&int(0).unwrap()), "{t}");
+        }
+        assert_eq!(calls_level(&levels), int(0).unwrap());
+        // ruma reads both names as one event type (m.call.member is an
+        // alias of the MSC3401 name, the one Element Call posts), so the
+        // levels as sent name only that one; either raised shows the row
+        // raised
+        assert_eq!(TimelineEventType::from("m.call.member").to_string(), "org.matrix.msc3401.call.member");
+        levels.events.insert(TimelineEventType::from(crate::core::call::CALL_MEMBER_TYPES[1]), int(100).unwrap());
+        assert_eq!(calls_level(&levels), int(100).unwrap());
     }
 
     /// Planted-bug: drop the zero padding: "100" sorts before "20".

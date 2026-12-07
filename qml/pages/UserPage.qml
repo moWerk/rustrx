@@ -49,6 +49,7 @@ Page {
     Connections {
         target: rustrx
         onUserInfo: if (info.user_id === page.userId) { page.info = info; page.loaded = true }
+        onAvatarFull: if (userId === page.userId && page.picturePage) page.picturePage.source = path
         onErrorOccurred: {
             if (cmd === "user_info" || cmd === "kick" || cmd === "ban" || cmd === "unban"
                     || cmd === "verify_user" || cmd === "set_user_level"
@@ -166,6 +167,17 @@ Page {
         default: return qsTrId("rustrx-la-role-member")
         }
     }
+    // the picture full screen: the small one at once, the large one in
+    // its place when it has come
+    property Item picturePage
+    function showPicture() {
+        if (!page.info.avatar_path) return
+        picturePage = pageStack.push(Qt.resolvedUrl("ImagePage.qml"),
+                                     { source: page.info.avatar_path, fullLoaded: true })
+        var c = { cmd: "avatar_full", user_id: page.userId }
+        if (page.roomId.length) c.room_id = page.roomId
+        rustrx.command(c)
+    }
     function setLevel(level) {
         page.loaded = false
         rustrx.command({ cmd: "set_user_level", room_id: page.roomId, user_id: page.userId, level: level })
@@ -217,6 +229,30 @@ Page {
             Note {
                 kind: "status"
                 text: page.statusMsg
+            }
+
+            // their picture, as large as the room's on room info; a tap
+            // shows it full screen (avatar_full fetches it larger)
+            BackgroundItem {
+                id: pictureItem
+                visible: personPicture.status === Image.Ready
+                width: parent.width
+                height: Theme.itemSizeHuge + Theme.paddingLarge
+                onClicked: page.showPicture()
+                Image {
+                    id: personPicture
+                    anchors.centerIn: parent
+                    width: Theme.itemSizeHuge
+                    height: width
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    source: page.info.avatar_path ? rustrx.picture(page.info.avatar_path) : ""
+                    // the same mask as the room list
+                    layer.enabled: app.avatarRadius > 0
+                    layer.effect: RoundMask { radius: app.avatarRadius }
+                }
             }
 
             // how it stands; lit once verified (0.8 audit: no interactive colour)

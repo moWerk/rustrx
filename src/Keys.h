@@ -395,6 +395,14 @@ static const int kCallKeepAliveRenewMs = 60000;
 // never touched it gets this default
 static const char kVoipRelayOnly[] = "callsRelayOnly";
 static const bool kVoipRelayOnlyDefault = true;
+// a classic call where the homeserver offers no relay (TURN): a public
+// STUN server finds this phone's internet address, which it then learns.
+// Off by default (the author, 12-07: privacy); with relay only it is
+// never asked (relay only never uses STUN)
+static const char kVoipFallbackStun[] = "callsFallbackStun";
+static const bool kVoipFallbackStunDefault = false;
+// Element's fallback ("call assist"), the one Element Web and Element X offer
+static const char kVoipFallbackStunUrl[] = "stun://turn.matrix.org:3478";
 // the call's route (CallRoute): a step PulseAudio has not finished in this
 // long is given up; quitting gives a pending restore this long
 static const int kCallRouteTimeoutMs = 3000;

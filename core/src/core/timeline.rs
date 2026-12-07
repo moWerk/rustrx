@@ -842,6 +842,7 @@ impl Core {
         voice: bool,
         duration_ms: Option<u64>,
         thread_root: Option<&str>,
+        spoiler: bool,
     ) -> Result<()> {
         let room = self.room(room_id).await?;
         let path = PathBuf::from(path);
@@ -904,6 +905,7 @@ impl Core {
             let duration = duration_ms.map(Duration::from_millis);
             config.info = Some(AttachmentInfo::Voice(BaseAudioInfo { duration, size, ..Default::default() }));
         }
+        config.extra_content = spoiler_content(&mime, spoiler);
         // through the send queue: the message shows at once as a local
         // echo with its upload progress, instead of only once uploaded
         tl.send_attachment(path, mime, config).use_send_queue().await?;
@@ -975,8 +977,7 @@ impl Core {
             }
         };
         let target = EditTarget::of(item.as_ref().and_then(|i| i.content().as_message()).map(|m| m.msgtype()));
-        let content = edit_content(body, target.old_html.as_deref(), target.emote, emotes, mentions, &rooms);
-        let edited = if target.media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) };
+        let edited = edit_of(&target, body, emotes, mentions, &rooms);
         tl.edit(&id, edited).await?;
         Ok(())
     }
@@ -2000,6 +2001,30 @@ fn caption_edit(content: RoomMessageEventContent) -> EditedContent {
     EditedContent::MediaCaption { caption: Some(caption), formatted_caption, mentions: content.mentions }
 }
 
+/// The content a picture or video marked as a spoiler carries (MSC4193,
+/// under the name Cinny sends; crate::serialize::raw_spoiler reads it and
+/// the stable `m.spoiler`); nothing for other files or without the mark.
+pub(crate) fn spoiler_content(mime: &mime::Mime, spoiler: bool) -> Option<serde_json::Map<String, Value>> {
+    if !spoiler || !(mime.type_() == mime::IMAGE || mime.type_() == mime::VIDEO) {
+        return None;
+    }
+    let mut m = serde_json::Map::new();
+    m.insert(crate::serialize::SPOILER_KEY.to_owned(), Value::Bool(true));
+    Some(m)
+}
+
+/// An edit as the SDK takes it: a text's new text; a picture's, video's
+/// or file's caption (an empty one is none: the SDK puts the file's name
+/// back as the body, and the file shows by its name again).
+fn edit_of(target: &EditTarget, body: &str, emotes: Option<&HashMap<String, String>>,
+           mentions: &[crate::protocol::MentionArg], rooms: &[RoomPill]) -> EditedContent {
+    if target.media && body.trim().is_empty() {
+        return EditedContent::MediaCaption { caption: None, formatted_caption: None, mentions: None };
+    }
+    let content = edit_content(body, target.old_html.as_deref(), target.emote, emotes, mentions, rooms);
+    if target.media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) }
+}
+
 /// What one version of a message reads: a text's body; a picture's,
 /// video's or file's caption, or its file name where it has none.
 fn version_text(content: &Value) -> String {
@@ -2646,6 +2671,44 @@ mod tests {
                 assert!(html.contains("<strong>") && html.contains("https://matrix.to/#/@ann:s"), "{html}");
                 assert!(mentions.expect("mentions").user_ids.iter().any(|u| u.as_str() == "@ann:s"));
             }
+            other => panic!("not a caption edit: {other:?}"),
+        }
+    }
+
+    /// The spoiler mark goes on pictures and videos only, under the name
+    /// the reading side knows. Planted-bugs: mark every file (a PDF
+    /// "covered" no client covers); a key the reader does not read.
+    #[test]
+    fn spoiler_mark_on_pictures_and_videos_only() {
+        let jpeg: mime::Mime = "image/jpeg".parse().unwrap();
+        let mp4: mime::Mime = "video/mp4".parse().unwrap();
+        let pdf: mime::Mime = "application/pdf".parse().unwrap();
+        let c = spoiler_content(&jpeg, true).expect("a picture is marked");
+        assert_eq!(c.get(crate::serialize::SPOILER_KEY), Some(&Value::Bool(true)));
+        assert!(spoiler_content(&mp4, true).is_some());
+        assert!(spoiler_content(&pdf, true).is_none());
+        assert!(spoiler_content(&jpeg, false).is_none());
+    }
+
+    /// An empty caption removes the caption (MediaCaption with none, which
+    /// the SDK turns back into the file's name); a text is never that.
+    /// Planted-bugs: send an empty caption (Some("")): other clients show
+    /// an empty line under the picture and lose its name; take the media
+    /// check out (an emptied text becomes a caption edit the SDK refuses).
+    #[test]
+    fn an_empty_caption_removes_it() {
+        let media = EditTarget { old_html: None, media: true, emote: false };
+        match edit_of(&media, "  ", None, &[], &[]) {
+            EditedContent::MediaCaption { caption, formatted_caption, .. } => {
+                assert_eq!(caption, None);
+                assert!(formatted_caption.is_none());
+            }
+            other => panic!("not a caption edit: {other:?}"),
+        }
+        let text = EditTarget { old_html: None, media: false, emote: false };
+        assert!(matches!(edit_of(&text, "", None, &[], &[]), EditedContent::RoomMessage(_)));
+        match edit_of(&media, "new", None, &[], &[]) {
+            EditedContent::MediaCaption { caption, .. } => assert_eq!(caption.as_deref(), Some("new")),
             other => panic!("not a caption edit: {other:?}"),
         }
     }

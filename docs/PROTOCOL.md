@@ -68,7 +68,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
 | `close_thread` | | |
 | `retry_send` | `room_id`, `txn_id` (a message the server did not take) | `timeline` |
-| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?` | `timeline` |
+| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?`, `spoiler?` (a picture or video covered until tapped: `page.codeberg.everypizza.msc4193.spoiler: true` in the content, as Cinny sends it; ignored for other files) | `timeline` |
 | `react` | `room_id`, `event_id`, `key` (toggles; on a state row of the open room too: sent to the room, or our own reaction there redacted) | `timeline` |
 | `redact` | `room_id`, `event_id?` or `txn_id?` (discards a local echo), `reason?` | `timeline` |
 | `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode; a sent picture, video, audio or file gets the body as its new caption, its file staying as it is) | `timeline` |
@@ -76,6 +76,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `poll_vote` | `room_id`, `event_id`, `answers` (answer ids) | `timeline` |
 | `poll_start` | `room_id`, `question`, `answers` (texts; trimmed, empty ones left out, 2 to 20), `multiple` (each voter may pick up to all answers, else one), `disclosed` (votes shown while open, else once ended) | `timeline` (through the send queue, a local echo first); `error` for fewer than two answers or more than 20, or no question |
 | `poll_end` | `room_id`, `event_id` (one of our own open polls in the loaded timeline) | `timeline`; others' polls, ended ones and other messages are refused (`error`) |
+| `poll_edit` | `room_id`, `event_id` (one of our own polls in the loaded timeline, open and without votes), `question`, `answers`, `multiple`, `disclosed` (as `poll_start`) | `timeline` (an edit, m.replace, with the new question and answers; answer ids from "1" again); others' polls, ones with votes or ended, and other messages are refused (`error`) |
 | `report` | `room_id`, `event_id`, `reason?` | |
 | `mark_read` | `room_id`, `private?` (a private receipt), `marker?` (default true; false leaves the fully-read marker), `event_id?` (read up to this message, never backwards; without it the whole room); clears `marked_unread` | `rooms` |
 | `mark_unread` | `room_id` (m.marked_unread, until a receipt or `mark_read` clears it) | `rooms` (`marked_unread`) |
@@ -113,6 +114,9 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `open_media` | `room_id` | `room_media` (live until `close_media`); the first page of older ones is asked at once. One room at a time |
 | `media_more` | `room_id` (the open one) | `room_media` with `loading`, then the list; back pagination until 30 more came, the room's start or 6 batches of 50 events, none past 1000 in the lists. It pages the room's shared event cache: the open room's `timeline` grows with it |
 | `close_media` | | |
+| `open_polls` | `room_id` | `room_polls` (live until `close_polls`); the first page of older ones is asked at once. One room at a time |
+| `polls_more` | `room_id` (the open one) | `room_polls` with `loading`, then the list; back pagination until 10 more polls came, the room's start or 10 batches of 50 events, none past 500. It pages the room's shared event cache, as `media_more` |
+| `close_polls` | | |
 
 ### Rooms
 | cmd | fields | answered by |
@@ -185,6 +189,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `change_password` | `password` (the current one), `new_password` (the server logs the other devices out) | `password_changed`; a server without a password stage is said in `error` |
 | `deactivate_account` | `password` (closes the account on the server for good; this phone's store and media go as with `logout`) | `logged_out` with `reason` `deactivated` |
 | `user_info` | `user_id`, `room_id?` | `user_info` |
+| `avatar_full` | `user_id`, `room_id?` (their picture as the room shows it, else their profile's) | `avatar_full`; `error` where they have none or it is no picture Rustrx shows |
 | `member_names` | `room_id`, `user_ids` (at most 500 are looked up) | `member_names` |
 | `kick` / `ban` / `unban` | `room_id`, `user_id`, `reason?` | `user_info` |
 
@@ -194,7 +199,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 |---|---|---|
 | `room_settings` | `room_id` | `room_settings` (also unasked for the open room, after a power levels event there) |
 | `set_user_level` | `room_id`, `user_id`, `level` (0 member, 50 moderator, 100 admin) | `user_info`, `room_settings` |
-| `set_level` | `room_id`, `permission` (`users_default`, `events_default`, `state_default`, `invite`, `kick`, `ban`, `redact`, `notify_room`, or an event type like `m.room.name`), `level` | `room_settings` |
+| `set_level` | `room_id`, `permission` (`users_default`, `events_default`, `state_default`, `invite`, `kick`, `ban`, `redact`, `notify_room`, `calls` (both call membership kinds at once), or an event type like `m.room.name`), `level` | `room_settings` |
 | `set_history_visibility` | `room_id`, `value` (`world_readable`, `shared`, `invited`, `joined`) | `room_settings` |
 | `set_guest_access` | `room_id`, `allowed` | `room_settings` |
 | `enable_encryption` | `room_id` (one way) | `room_settings` |
@@ -225,7 +230,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### Calls (docs/CALLS.md)
 | cmd | fields | answered by |
 |---|---|---|
-| `call_start` | `room_id`, `voice?`, `skip_lobby?` (tests) | `call_url`, then `call_message` |
+| `call_start` | `room_id`, `voice?`, `skip_lobby?` (tests), `allow_calls?` (the answer to `calls_closed`: true opens calls to everyone, false calls as it is) | `call_url`, then `call_message`; where members may not take part and we may change that, without `allow_calls` only `calls_closed` (nothing starts, a running call stays); with false where we may not take part ourselves, `error` |
 | `call_message` | `data` (a widget API postMessage from the page) | `call_message` |
 | `call_end` | | `call_ended` |
 | `call_decline` | `room_id`, `event_id` (the ring) | |
@@ -279,13 +284,14 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `media` | `room_id`, `event_id`, `thumb`, `exported`, `voice` (a voice message), `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned, and is staged for `place_saved`) |
 | `emote` | `mxc`, `path` |
 | `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
+| `room_polls` | `room_id`, `polls` (the room's polls, newest first, as timeline items with their answers and votes; local echoes left out), `loading`, `more` (as `room_media`) |
 | `room_media` | `room_id`, `pictures` (images and videos), `files` (files and audio files; voice messages are in neither), each oldest first as timeline items; `loading` (a page is on its way), `more` (older ones can be asked for) |
 | `image_packs` | `room_id`, `packs` (`id`, `name`, `source` user/global/room, `avatar_mxc`, `images`: `shortcode`, `mxc`, `body`, `info`, `emoticon`, `sticker`) |
 | `emote_added` | `shortcode` (as stored, a number added when taken), `mxc`, `room_id` (only for a room's pack) |
 | `pack_list` | `user` (the own pack or null), `rooms` (room packs: of the joined rooms whose state the store has, the ones the picker kept, and every enabled one, those the server no longer has included with `exists` false), `can_create_in` (room ids where the user may add a pack). A pack: `type` (`im.ponies.user_emotes`, `im.ponies.room_emotes` or `m.room.image_pack`), `room_id`, `state_key`, `room_name`, `name` (its `display_name`, may be empty), `avatar_mxc`, `exists`, `can_edit`, `enabled` (room packs), `images` (`shortcode`, `mxc`, `body`, `emoticon`, `sticker`, the usage resolved as for `image_packs`) |
 | `pack_changed` | `pack` (as in `pack_list`, without `enabled`; `exists` false after `pack_remove`) |
 | `pack_enabled` | `room_id`, `state_key`, `type`, `enabled` |
-| `members` | `room_id`, `members`: `{user_id, name, power, role, membership}` (joined, invited, knocking and banned) |
+| `members` | `room_id`, `members`: `{user_id, name, power, role, membership, has_avatar}` (joined, invited, knocking and banned; `has_avatar`: a picture in the room, for `avatar_full`) |
 | `room_settings` | `room_id`, `own_level`, `role` (`creator`, `admin`, `moderator`, `member`), `version`, `version_default`, `versions` (stable ones, for those who may upgrade), `may` (`name`, `topic`, `avatar`, `join_rules`, `history`, `guest`, `encryption`, `server_acl`, `upgrade`, `aliases`, `pin`, `power_levels`, `space_child`, `invite`, `kick`, `ban`, `redact_other`, `notify_room`), `levels` (the fields of `set_level`, `events`: by type), `history_visibility`, `guests`, `encrypted`, `directory_public`, `canonical_alias`, `alt_aliases`, `server_acl` (`allow`, `deny`, `allow_ip_literals`, or null), `own_server`, `pinned`, `creators` |
 | `room_upgraded` | `room_id`, `replacement` |
 | `reported` | `room_id` or `user_id` |
@@ -325,7 +331,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |
-| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust}`, trust `verified` by us, `signed` by its owner only, `unsigned`) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default` |
+| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust}`, trust `verified` by us, `signed` by its owner only, `unsigned`) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default`; `avatar_path` (their picture, small, as the room shows it, else their profile's; null without one) |
 | `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
 | `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`); from the send queue, not answering a command: `send_too_large` (a send refused as too large, dropped), `send_encryption` with `room_id` (a send's key requests got no answer; once per room until a send there goes out) |
@@ -352,6 +358,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `rtc` | the native call: `room_id`, `state` (`calling`: it rings the other member of a direct chat; `connecting`: joining, or the other side answered and their voice is still on its way; `connected`: their voice reached us and decrypts, the call's time starts; `ended`), `peer` (the other member of a direct chat, else empty), `peer_name` (theirs, or the room's name), `direct` (a direct chat: a one-to-one call that can ring), `muted`, `reconnecting` (the media connection is being re-established after a dropout), `since_ms` (with `connected`: when their voice was first heard, epoch ms), `reason` (with `ended`: `declined`, `unanswered`, `others_left`, `left`, `hangup`, `failed`, or another name matrix-rust-rtc gives) |
 | `rtc_pick` | `room_id`, `native` (a native call; false: a classic one), `join` (a MatrixRTC call runs there: joined, ringing nobody), `why` (`running`: a MatrixRTC call of someone else's runs there, `member`: the other member has been in a MatrixRTC call there, `classic`: no MatrixRTC membership of theirs and a classic call of theirs there in the last 30 days, `default`: anything else, so native; docs/CALLS.md "Which call") |
 | `calls_allowed` | `room_id` |
+| `calls_closed` | `room_id`, `own_blocked` (we may not take part either until they open): a `call_start` without `allow_calls` where calls are for moderators and we may change the room's levels |
 | `voip` | `room_id`, `room_name`, `type` (an m.call.* type), `sender`, `sender_name`, `own` (sent by this account, from any of its devices, this one too), `content` (the event's content as received, decrypted), `event_id`, `age_ms`, `is_dm` (the room is a direct chat), `ring` (an invite in a room whose "Ring me in this room" is on; false makes it quiet, and false on every other type) |
 | `voip_sent` | `room_id`, `type`, `call_id` (from the content, "" without), `event_id` |
 | `turn_server` | `username`, `password`, `uris` (empty when the server has no TURN or the request failed), `ttl` (seconds) |
@@ -422,7 +429,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`; a `text` of a msgtype outside the spec's also `msgtype`: Element's six chat effects, e.g. `nic.custom.confetti`, the only custom msgtypes the timeline keeps as rows (`row_filter`), which the UI plays: qml/effects.js), `image`, `video`, `audio`, `file`
-(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters; an `audio`
+(`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters; `image` and `video` also `spoiler` (true where the content or an edit's new content marks it, MSC4193 under Cinny's name or `m.spoiler`); an `audio`
 recorded as a voice message `voice`: true),
 `sticker`, `location` (`geo_uri`; a live location share (MSC3489) also `live_until`, its end in ms since the epoch, `live`, false once stopped or its time was up when the row was made, and with its newest position `geo_uri` and `located_at`, that position's time; no `geo_uri` before the first), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,

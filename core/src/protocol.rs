@@ -136,6 +136,12 @@ pub(crate) enum Command {
     /// The next page of older ones (bounded); a new "room_media" follows.
     MediaMore { room_id: String },
     CloseMedia,
+    /// The room's polls (the page "Polls"), live; answered by "room_polls",
+    /// the first page of older ones asked at once.
+    OpenPolls { room_id: String },
+    /// The next page of older polls (bounded); a new "room_polls" follows.
+    PollsMore { room_id: String },
+    ClosePolls,
     /// The homeserver pushes this endpoint through this gateway (UnifiedPush);
     /// `old`, a previous endpoint, is removed. Answered by "pusher_set".
     PushSet { endpoint: String, gateway: String, old: Option<String>, lang: Option<String> },
@@ -166,6 +172,9 @@ pub(crate) enum Command {
         voice: Option<bool>,
         duration_ms: Option<u64>,
         thread_root: Option<String>,
+        /// a picture or video covered until tapped (MSC4193, as Cinny
+        /// sends it); ignored for other files
+        spoiler: Option<bool>,
     },
     React { room_id: String, event_id: String, key: String },
     /// A sent event (event_id) is redacted, a local echo (txn_id) discarded.
@@ -193,6 +202,9 @@ pub(crate) enum Command {
     PollStart { room_id: String, question: String, answers: Vec<String>, multiple: bool, disclosed: bool },
     /// Ends one of our own open polls.
     PollEnd { room_id: String, event_id: String },
+    /// One of our own polls written anew (as poll_start), while it is open
+    /// and nobody voted; shows in its place as an edit.
+    PollEdit { room_id: String, event_id: String, question: String, answers: Vec<String>, multiple: bool, disclosed: bool },
     Report { room_id: String, event_id: String, reason: Option<String> },
     /// The event's JSON as received (and its latest edit): "event_source".
     EventSource { room_id: String, event_id: String },
@@ -413,6 +425,8 @@ pub(crate) enum Command {
     IgnoredUsers,
     /// One person for their page (in a room: power, what we may do): "user_info".
     UserInfo { user_id: String, room_id: Option<String> },
+    /// A person's picture large (as user_info takes it): "avatar_full".
+    AvatarFull { user_id: String, room_id: Option<String> },
     /// The names of some of a room's members, as the room shows them
     /// (who reacted): "member_names".
     MemberNames { room_id: String, user_ids: Vec<String> },
@@ -521,7 +535,10 @@ pub(crate) enum Command {
     // --- calls (Element Call in a WebView) ---
     /// Answered by "call_url"; then "call_message" events for the page.
     /// `skip_lobby` joins at once, without Element Call's lobby (tests).
-    CallStart { room_id: String, voice: Option<bool>, skip_lobby: Option<bool> },
+    /// Where calls are closed to members and we may open them, nothing
+    /// starts: "calls_closed" asks first, and `allow_calls` is the answer
+    /// (true: open them to everyone; false: call as it is).
+    CallStart { room_id: String, voice: Option<bool>, skip_lobby: Option<bool>, allow_calls: Option<bool> },
     /// A widget API postMessage from the page, passed to the driver as is.
     CallMessage { data: String },
     CallEnd,
@@ -634,9 +651,9 @@ mod tests {
         "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
-        "open_media", "media_more", "close_media",
+        "open_media", "media_more", "close_media", "open_polls", "polls_more", "close_polls",
         "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
-        "poll_vote", "poll_start", "poll_end", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_presence", "get_media",
+        "poll_vote", "poll_start", "poll_end", "poll_edit", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_presence", "get_media",
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
@@ -646,7 +663,7 @@ mod tests {
         "join_room", "leave_room", "left_rooms", "forget_room", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "user_info", "avatar_full", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -665,7 +682,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 259;
+    const REQUIRED_FIELDS: usize = 268;
 
 
     /// The names serde knows, from its own error for an unknown tag

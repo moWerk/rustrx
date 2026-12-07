@@ -36,8 +36,16 @@ QtObject {
             //% "Reply in thread"
             return qsTrId("rustrx-me-reply-thread")
         case "edit":
+            if (info && info.captioned === false && info.editText === "" && !info.poll)
+                //: a message's menu, on one's own picture, video or file without a caption
+                //% "Add caption"
+                return qsTrId("rustrx-me-add-caption")
             //% "Edit"
             return qsTrId("rustrx-me-edit")
+        case "uncaption":
+            //: a message's menu, on one's own picture, video or file with a caption: takes the caption away
+            //% "Remove caption"
+            return qsTrId("rustrx-me-remove-caption")
         case "history":
             //: a message's menu, on an edited message: opens the list of its earlier versions
             //% "Edit history"
@@ -81,6 +89,10 @@ QtObject {
             //: a picture's menu: makes a custom emoji of it (cropped square, named)
             //% "Create emoji from image"
             return qsTrId("rustrx-me-make-emoji")
+        case "copypicture":
+            //: a picture's menu: the picture onto the clipboard, to paste into another app
+            //% "Copy picture"
+            return qsTrId("rustrx-me-copy-picture")
         case "source":
             //% "View source"
             return qsTrId("rustrx-me-view-source")
@@ -156,6 +168,15 @@ QtObject {
             break
         // the picture's square as a custom emoji of one's own: the crop,
         // then its name (app.makeEmoji); back to the chat after
+        case "copypicture":
+            if (core.copyPicture(info.picturePath))
+                //% "Picture copied"
+                Notices.show(qsTrId("rustrx-no-picture-copied"), Notice.Short)
+            else
+                //% "This picture cannot be copied"
+                Notices.show(qsTrId("rustrx-no-picture-not-copied"), Notice.Short)
+            done(from)
+            break
         case "makeemoji":
             app.makeEmoji(info.picturePath, from ? pageStack.previousPage(from) : pageStack.currentPage, from)
             break
@@ -166,6 +187,21 @@ QtObject {
         case "source":
             core.command({ cmd: "event_source", room_id: info.roomId, event_id: info.eventId })
             open(Qt.resolvedUrl("../pages/SourcePage.qml"), { eventId: info.eventId }, from)
+            break
+        // one's own poll before anyone voted: its page, filled in, to save
+        // as an edit (the rows' Edit of a text or caption is the chat's)
+        case "edit":
+            if (!info.poll) break
+            open(Qt.resolvedUrl("../pages/PollPage.qml"), {
+                roomId: info.roomId, roomName: info.roomName || "", editId: info.eventId,
+                question: info.poll.question, answerTexts: info.poll.answers,
+                multiple: info.poll.multiple, disclosed: info.poll.disclosed
+            }, from)
+            break
+        // the caption taken away (an empty caption edit)
+        case "uncaption":
+            core.command({ cmd: "edit", room_id: info.roomId, event_id: info.eventId, body: "" })
+            done(from)
             break
         // one's own poll: no more votes, an undisclosed one shows its votes
         case "endpoll":

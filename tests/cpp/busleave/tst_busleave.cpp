@@ -41,6 +41,23 @@ public slots:
     }
 };
 
+// A new connection's own name arrives as a NameAcquired signal, which
+// Qt 5's bus thread files into the connection's service names without
+// the lock its sending side reads them under (QDBusConnectionPrivate::
+// serviceNames, read by every call to a service other than the bus
+// itself). A call made from another thread right after connectToBus
+// raced that write: SIGSEGV in QStringList_contains under asyncCall (the
+// GitHub runner, 12-06; here about one run in 60 under load). One
+// blocking call to the bus daemon first: its reply comes after that
+// signal and is dispatched after it, and a call to the bus itself does
+// not read the list.
+static void settle(QDBusConnection &bus)
+{
+    const QDBusMessage id = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
+            QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"), QStringLiteral("GetId"));
+    bus.call(id, QDBus::Block, 60000);
+}
+
 // lipstick: calls one after another without waiting for the answers.
 // At most kInFlight unanswered at a time: unbounded, a loaded machine
 // (the owner's thread starved) piled up tens of thousands of calls, and
@@ -59,6 +76,7 @@ protected:
     void run() override
     {
         QDBusConnection bus = QDBusConnection::connectToBus(address, connection);
+        settle(bus);
         const QDBusMessage m = QDBusMessage::createMethodCall(QString::fromLatin1(kName), QStringLiteral("/o"),
                 QStringLiteral("net.mowerk.test"), QStringLiteral("openUrl")) << QStringList();
         int oldest = 0;
@@ -139,6 +157,7 @@ private slots:
     void queuedCallsAreAnsweredBeforeTheNameGoes()
     {
         QDBusConnection bus = QDBusConnection::connectToBus(m_address, QStringLiteral("owner1"));
+        settle(bus);
         Owner *owner = new Owner;
         owner->bus = bus;
         QVERIFY(bus.registerObject(QStringLiteral("/o"), owner, QDBusConnection::ExportScriptableSlots));
@@ -165,6 +184,7 @@ private slots:
     void everyQueuedCallSeesTheNameStillHeld()
     {
         QDBusConnection bus = QDBusConnection::connectToBus(m_address, QStringLiteral("owner2"));
+        settle(bus);
         Owner *owner = new Owner;
         owner->bus = bus;
         QVERIFY(bus.registerObject(QStringLiteral("/o"), owner, QDBusConnection::ExportScriptableSlots));
@@ -191,6 +211,7 @@ private slots:
         for (int round = 0; round < 30; ++round) {
             const QString o = QStringLiteral("owner3-%1").arg(round), c = QStringLiteral("caller3-%1").arg(round);
             QDBusConnection bus = QDBusConnection::connectToBus(m_address, o);
+            settle(bus);
             Owner *owner = new Owner;
             owner->bus = bus;
             QVERIFY(bus.registerObject(QStringLiteral("/o"), owner, QDBusConnection::ExportScriptableSlots));

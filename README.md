@@ -91,9 +91,12 @@ the tabs searches every setting and takes you to it.
   own page with its own text field. The room's threads are on its page.
 - **Polls:** "Create a poll" on the room's page, with two to twenty
   answers, one or several choices, and votes shown live or only at the end.
+  Your own poll can be edited until someone votes. "Polls" on the room's
+  page lists the room's polls, open and ended, with their votes.
 - **Pinned messages:** a pill under the header steps through them.
 - **Failed messages** show in red; a tap sends them again.
-- **Edit and remove** your own messages, captions included. "Edit history"
+- **Edit and remove** your own messages, captions included (add a caption
+  to a picture or file that has none, or remove it). "Edit history"
   shows every version of an edited message.
 - **Long-press menu:** reply, quote, copy, save, select text, select
   several messages, forward, copy a link, view the source, pin, report,
@@ -170,12 +173,13 @@ the tabs searches every setting and takes you to it.
   block".
 - **The room's page:** picture, name, topic, address, encryption, members,
   invite, favourite, low priority, its own notification level, "Search in this room", "Jump to a
-  date", "Media and files", "Export chat", "Create a poll" and Tags.
+  date", "Media and files", "Export chat", "Polls", "Create a poll" and Tags.
 - **My name in this room** and **My picture in this room**, for that room
   only.
 - **Moderation** as the room's power levels allow: roles, muting, removing,
   banning (from a whole space too), revoking invitations, removing
-  someone's recent messages, who may do what, history visibility,
+  someone's recent messages, who may do what (taking part in calls too),
+  history visibility,
   guests, the directory, server access lists and room upgrades.
 - **Join notices** for moderators: Settings > App > Notifications >
   "Notify on joins to your rooms".
@@ -258,12 +262,12 @@ the tabs searches every setting and takes you to it.
 
 - **The push-up menu** in a chat: "Send media or file", "Take a photo or
   video" and "Record a voice message".
-- **Send media or file:** pictures, videos, a file, your location or live
+- **Send media or file:** pictures, videos, files (several at once), your location or live
   location, from one page.
 - **The camera** takes photos and records video in the largest 16:9 size
   the phone offers, up to 10 minutes, with a preview before sending.
 - **Voice messages** in Ogg/Opus. Recording starts at once, with Pause,
-  Discard and Send. Playback at 1x, 1.5x or 2x.
+  Discard and Send. Playback at 1x, 1.25x, 1.5x or 2x, remembered.
 - **Live location** for 15 minutes, 1 hour or 8 hours. A banner in the room
   stops it, and it ends by itself.
 - **Pictures go out upright and scaled down**, with the message text as

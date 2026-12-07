@@ -1276,7 +1276,9 @@ def test_voice_messages_get_their_speed_toggle():
     deleg = read("qml/components/MessageDelegate.qml")
     assert "model.voice === true" in deleg
     assert re.search(r"playbackRate:\s*msg\.voice \? app\.voiceRate : 1", deleg)
-    assert re.search(r"property real voiceRate: 1", read("qml/harbour-rustrx.qml"))
+    # kept in dconf, read back as the nearest step (voice.js, tests/test_voice.py)
+    assert re.search(r"property real voiceRate: 1", read("qml/components/Settings.qml"))
+    assert "readonly property real voiceRate: Voice.nearestRate(cfg.voiceRate)" in read("qml/harbour-rustrx.qml")
 
 
 def test_held_media_load_only_at_a_tap():
@@ -1346,7 +1348,11 @@ def test_room_pulley_has_three_entries_and_files_in_the_picker():
     assert 'qsTrId("rustrx-la-media-files")' in choice and "page.pickFile()" in choice
     pick = s[s.index("function pickFile()"):]
     pick = pick[:pick.index("\n    }\n")]
-    assert "pageStack.replace(filePicker)" in pick and "rustrx.sendFile(" in pick
+    assert "pageStack.replace(filePicker," in pick and "rustrx.sendFile(" in pick
+    # several files at once (0.9.1): one Accept goes back to the chat and
+    # sends once (the picker's default went up a folder and sent again)
+    assert "MultiFilePickerDialog { }" in s
+    assert "_maskedAcceptDestination: page" in pick and "if (sent) return" in pick
     cam = code(ROOT / "qml/pages/CameraPage.qml")
     assert 'page.mode === "send"' in cam
     assert "page.shotIsVideo = true" in cam and "page.shotPath = path" in cam

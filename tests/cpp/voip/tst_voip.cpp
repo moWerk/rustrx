@@ -964,6 +964,24 @@ private slots:
     // Planted-bug: the credentials go in unescaped (an "@" in the password
     // breaks the address).
     // Relay only: what goes out names no address of the phone's own.
+    // The STUN server: the TURN host's; the public fallback only where the
+    // server has no relay and the user allowed it; none with relay only.
+    // Planted-bugs: the fallback whenever allowed (it learns the address
+    // although the server's own would do); the fallback under relay only.
+    void stunServerFallsBackOnlyWhenAllowed()
+    {
+        const QStringList turn{ QStringLiteral("turns:t.example.org:443?transport=tcp"),
+                                QStringLiteral("turn:t.example.org:3478?transport=udp") };
+        const QString fallback = QString::fromLatin1(Keys::kVoipFallbackStunUrl);
+        QCOMPARE(Voip::stunServer(turn, false, true), QStringLiteral("stun://t.example.org:3478"));
+        QCOMPARE(Voip::stunServer(turn, false, false), QStringLiteral("stun://t.example.org:3478"));
+        QCOMPARE(Voip::stunServer({}, false, true), fallback);
+        QCOMPARE(Voip::stunServer({}, false, false), QString());
+        QCOMPARE(Voip::stunServer({}, true, true), QString());
+        QCOMPARE(Voip::stunServer(turn, true, true), QString());
+        QVERIFY(!Keys::kVoipFallbackStunDefault);
+    }
+
     // Planted-bug: relayOnlySdp keeps every candidate line.
     void relayOnlyKeepsOnlyRelays()
     {

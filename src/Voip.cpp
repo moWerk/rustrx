@@ -534,6 +534,16 @@ void Voip::logCandidates(const char *when) const
     qInfo().noquote() << "voip: ICE" << when << "- local" << typeCounts(m_localTypes) << "- remote" << typeCounts(m_remoteTypes);
 }
 
+QString Voip::stunServer(const QStringList &turnUris, bool relayOnly, bool fallback)
+{
+    if (relayOnly)
+        return QString();
+    for (const QString &uri : turnUris)
+        if (uri.startsWith(QLatin1String("turn:")))
+            return QStringLiteral("stun://") + uri.mid(5).section(QLatin1Char('?'), 0, 0);
+    return fallback ? QString::fromLatin1(Keys::kVoipFallbackStunUrl) : QString();
+}
+
 QString Voip::relayOnlySdp(const QString &sdp)
 {
     QStringList kept;
@@ -966,22 +976,21 @@ bool Voip::startPipeline()
         gst_object_unref(capture);
     }
 
-    // TURN from the homeserver; its host doubles as the STUN server, except
-    // with relay only, where STUN would only find the address to hide
+    // TURN from the homeserver; its host doubles as the STUN server (stunServer)
     if (m_relayOnly)
         gst_util_set_object_arg(G_OBJECT(m_webrtc), "ice-transport-policy", "relay");
-    bool stun = m_relayOnly;
     for (const QString &uri : m_turnUris) {
         const QString url = turnUrl(uri, m_turnUser, m_turnPass);
         if (url.isEmpty())
             continue;
         gboolean ok = FALSE;
         g_signal_emit_by_name(m_webrtc, "add-turn-server", url.toUtf8().constData(), &ok);
-        if (!stun && uri.startsWith(QLatin1String("turn:"))) {
-            QString host = uri.mid(5).section(QLatin1Char('?'), 0, 0);
-            g_object_set(m_webrtc, "stun-server", (QStringLiteral("stun://") + host).toUtf8().constData(), nullptr);
-            stun = true;
-        }
+    }
+    const QString stun = stunServer(m_turnUris, m_relayOnly, m_fallbackStun);
+    if (!stun.isEmpty()) {
+        g_object_set(m_webrtc, "stun-server", stun.toUtf8().constData(), nullptr);
+        if (stun == QLatin1String(Keys::kVoipFallbackStunUrl))
+            qInfo() << "voip: no relay from the server, the fallback STUN server";
     }
 
     // a video call: our camera's sender, or only a receiver (an answer

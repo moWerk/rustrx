@@ -126,6 +126,9 @@ Page {
                     { key: "users_default", text: qsTrId("rustrx-la-perm-default"), field: true },
                     //% "Send messages"
                     { key: "events_default", text: qsTrId("rustrx-la-perm-send"), field: true },
+                    //: roles and permissions: from which role on one may start or join a call (a call membership)
+                    //% "Take part in calls"
+                    { key: "calls", text: qsTrId("rustrx-la-perm-calls"), field: true },
                     //% "Invite people"
                     { key: "invite", text: qsTrId("rustrx-la-perm-invite"), field: true },
                     //% "Remove people"

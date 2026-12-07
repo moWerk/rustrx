@@ -931,6 +931,21 @@
         <source>Edit</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-me-add-caption">
+        <source>Add caption</source>
+        <extracomment>a message's menu, on one's own picture, video or file without a caption</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-remove-caption">
+        <source>Remove caption</source>
+        <extracomment>a message's menu, on one's own picture, video or file with a caption: takes the caption away</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-show-picture">
+        <source>Show picture</source>
+        <extracomment>a member's long-press menu: their picture full screen</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-me-copy-link">
         <source>Copy link</source>
         <translation type="unfinished"></translation>
@@ -1863,6 +1878,25 @@
     </message>
     <message id="rustrx-la-call-addon-step3">
         <source>3. Start the call again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-calls-closed-accept">
+        <source>Allow and call</source>
+        <extracomment>accepting lets everyone in the room take part in calls, then starts the call</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-calls-closed-anyway">
+        <source>Call anyway</source>
+        <extracomment>the dialog's back side: starts the call without changing the room's permissions</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-calls-closed">
+        <source>Calls are for moderators here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-calls-closed-why">
+        <source>Everyone who joins a call posts a note to the room that they are in it, and this room lets only moderators do that. The others could not join your call. Allow calls for everyone? This changes the room's permissions (Roles and permissions, Take part in calls).</source>
+        <extracomment>the dialog before a call in a room whose permissions keep members out of calls</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-typing-to">
@@ -2891,6 +2925,11 @@
         <source>Send messages</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-perm-calls">
+        <source>Take part in calls</source>
+        <extracomment>roles and permissions: from which role on one may start or join a call (a call membership)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-perm-settings">
         <source>Change other settings</source>
         <translation type="unfinished"></translation>
@@ -3304,6 +3343,15 @@
     </message>
     <message id="rustrx-la-relay-only-hint">
         <source>The other side sees your server's relay instead of your phone's internet address. Needs a relay on your server (most have one); without it calls do not connect. The sound may lag a little more.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fallback-stun">
+        <source>Fallback call assist (turn.matrix.org)</source>
+        <extracomment>Settings &gt; Privacy &gt; Calls; turn.matrix.org is a name, not translated</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fallback-stun-hint">
+        <source>When your server has no relay, direct calls ask turn.matrix.org for your phone's internet address, so they can connect. That server learns the address. Has no effect while Calls only through a relay is on.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-voip-no-relay">
@@ -4261,6 +4309,11 @@
         <extracomment>header of the page that makes a new poll</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-he-edit-poll">
+        <source>Edit poll</source>
+        <extracomment>header of the page that changes one's own poll (before anyone voted)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-poll-question">
         <source>Question</source>
         <extracomment>new poll: the field for the poll&apos;s question</extracomment>
@@ -4299,6 +4352,26 @@
     <message id="rustrx-me-end-poll">
         <source>End poll</source>
         <extracomment>a message&apos;s menu: ends one&apos;s own poll, no more votes count</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-polls">
+        <source>Polls</source>
+        <extracomment>header of a room's poll history, and the room info line that opens it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-polls-open">
+        <source>Open</source>
+        <extracomment>poll history: the section of polls still open for votes</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-polls-ended">
+        <source>Ended</source>
+        <extracomment>poll history: the section of polls that have ended</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-polls-none">
+        <source>No polls</source>
+        <extracomment>poll history: no poll found in the room</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-re-notify-room">
@@ -4735,6 +4808,19 @@
     <message id="rustrx-me-make-emoji">
         <source>Create emoji from image</source>
         <extracomment>a picture&apos;s menu: makes a custom emoji of it (cropped square, named)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-copy-picture">
+        <source>Copy picture</source>
+        <extracomment>a picture's menu: the picture onto the clipboard, to paste into another app</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-picture-copied">
+        <source>Picture copied</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-picture-not-copied">
+        <source>This picture cannot be copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-emoji-picture">
@@ -5461,6 +5547,16 @@
     <message id="rustrx-la-media-live-location">
         <source>Live location</source>
         <extracomment>the attachment choice: share where you are for a while (live location)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-media-spoiler">
+        <source>Send as spoiler</source>
+        <extracomment>the attachment page: the pictures or videos chosen next are covered until tapped</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-spoiler-hint">
+        <source>Pictures and videos only. Others see them once they tap.</source>
+        <extracomment>under Send as spoiler</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-live-location">

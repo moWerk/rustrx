@@ -927,7 +927,10 @@ to be seen; the fallback is a notification category file of our own.
 The jp26 started a call in the plain test room, the Prawn rang and
 joined; both heard each other (on speakers in one room: feedback).
 On the way: the room asked moderator level for call memberships
-(fixed: an admin's call opens it to the members, new rooms allow it),
+(fixed: an admin's call opens it to the members, new rooms allow it;
+since 0.9.2 the admin is asked first, "calls_closed": Allow opens them,
+Back calls as it is; and
+"Roles and permissions" has the row "Take part in calls"),
 phantom "Call in progress" from memberships never emptied (fixed: the
 core empties this device's on every end and start). Open: the Prawn's
 camera stays off in the call (the mainline Pro1-X camera in the

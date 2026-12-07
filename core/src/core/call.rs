@@ -11,6 +11,7 @@
 
 use super::*;
 use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, StateEventType, TimelineEventType};
+use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels;
 use matrix_sdk::ruma::Int;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::serde::Raw;
@@ -228,6 +229,73 @@ const RING_TYPES: [&str; 3] = ["org.matrix.msc4075.rtc.notification", "m.rtc.not
 /// The state events a call participant announces itself with (Element
 /// Call's MatrixRTC membership, the unstable name and the stable one).
 pub(crate) const CALL_MEMBER_TYPES: [&str; 2] = ["org.matrix.msc3401.call.member", "m.call.member"];
+
+/// How a room's power levels stand for a call we start or join.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub(crate) enum CallAccess {
+    /// everyone may take part
+    Open,
+    /// we may, members may not, and we cannot change that: the call goes
+    /// ahead, they will be told
+    OthersBlocked,
+    /// we may not, and cannot change that
+    OwnBlocked,
+    /// members (and perhaps we) may not, and we may change the levels: the
+    /// user is asked before calls are opened to everyone
+    Closed { own_blocked: bool },
+}
+
+/// What a call start does about the room's call permissions, given how
+/// they stand and the user's answer (`allow`: None not asked yet, Some(true)
+/// open calls to everyone, Some(false) call as it is; the author, 12-07).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CallOpening {
+    /// nothing to change, or nothing we may change: the call goes ahead
+    Keep,
+    /// closed to members and ours to change: ask first ("calls_closed")
+    Ask,
+    /// the yes: open calls to everyone, then the call
+    Open,
+    /// we cannot take part, so no call
+    Refuse(&'static str),
+}
+
+pub(crate) fn call_opening(access: CallAccess, allow: Option<bool>) -> CallOpening {
+    match (access, allow) {
+        (CallAccess::Open | CallAccess::OthersBlocked, _) => CallOpening::Keep,
+        (CallAccess::OwnBlocked, _) => {
+            CallOpening::Refuse("only moderators can take part in calls in this room; a room admin can allow calls for everyone")
+        }
+        (CallAccess::Closed { .. }, None) => CallOpening::Ask,
+        (CallAccess::Closed { .. }, Some(true)) => CallOpening::Open,
+        // as it is: the others will not be able to join, we can
+        (CallAccess::Closed { own_blocked: false }, Some(false)) => CallOpening::Keep,
+        (CallAccess::Closed { own_blocked: true }, Some(false)) => {
+            CallOpening::Refuse("only moderators can take part in calls in this room")
+        }
+    }
+}
+
+/// The others have to be able to join too, not only the one who starts
+/// the call (an admin starting it is never blocked).
+pub(crate) fn call_access(levels: &RoomPowerLevels, own: &UserId) -> CallAccess {
+    let members_blocked = CALL_MEMBER_TYPES.iter().any(|t| {
+        let needed = levels.events.get(&TimelineEventType::from(*t)).copied().unwrap_or(levels.state_default);
+        needed > levels.users_default
+    });
+    let own_blocked = CALL_MEMBER_TYPES.iter().any(|t| !levels.user_can_send_state(own, StateEventType::from(*t)));
+    if !members_blocked && !own_blocked {
+        return CallAccess::Open;
+    }
+    if levels.user_can_send_state(own, StateEventType::RoomPowerLevels) {
+        return CallAccess::Closed { own_blocked };
+    }
+    if own_blocked {
+        CallAccess::OwnBlocked
+    } else {
+        CallAccess::OthersBlocked
+    }
+}
 /// MSC4310, answering a ring with no.
 const DECLINE_TYPE: &str = "org.matrix.msc4310.rtc.decline";
 
@@ -713,30 +781,20 @@ impl Core {
     /// room made without calls in mind asks moderator level for that, and
     /// Element Call then fails with "Connection lost". Someone who may
     /// change the room's permissions opens calls to everyone (as Element X
-    /// sets up new rooms); anyone else gets told why.
-    async fn ensure_call_permission(&'static self, room: &Room) -> Result<()> {
+    /// sets up new rooms) once they said yes (`allow`, the UI's question
+    /// after "calls_closed", call_opening); anyone else gets told why.
+    async fn ensure_call_permission(&'static self, room: &Room, allow: Option<bool>) -> Result<()> {
         let own = room.own_user_id().to_owned();
         // through the room's write lock, on top of a change still on its
         // way (moderation.rs): sent on the stale state, it reverted that
         let opened = self.write_levels(room, |levels| {
-            // the others have to be able to join too, not only the one who
-            // starts the call (an admin starting it is never blocked)
-            let members_blocked = CALL_MEMBER_TYPES.iter().any(|t| {
-                let needed = levels.events.get(&TimelineEventType::from(*t)).copied().unwrap_or(levels.state_default);
-                needed > levels.users_default
-            });
-            let own_blocked = CALL_MEMBER_TYPES
-                .iter()
-                .any(|t| !levels.user_can_send_state(&own, StateEventType::from(*t)));
-            if !members_blocked && !own_blocked {
-                return Ok(false);
-            }
-            if !levels.user_can_send_state(&own, StateEventType::RoomPowerLevels) {
-                if own_blocked {
-                    bail!("only moderators can take part in calls in this room; a room admin can allow calls for everyone");
-                }
-                // we may, others may not: the call goes ahead, they will be told
-                return Ok(false);
+            // not asked (closed meanwhile, after the check in call_start):
+            // nothing is changed without the yes, the call goes as it is
+            let allow = allow.or(Some(false));
+            match call_opening(call_access(levels, &own), allow) {
+                CallOpening::Keep | CallOpening::Ask => return Ok(false),
+                CallOpening::Refuse(why) => bail!(why),
+                CallOpening::Open => {}
             }
             for t in CALL_MEMBER_TYPES {
                 levels.events.insert(TimelineEventType::from(t), Int::from(0u8));
@@ -752,8 +810,20 @@ impl Core {
         Ok(())
     }
 
-    pub(crate) async fn call_start(&'static self, room_id: &str, voice: bool, skip_lobby: bool) -> Result<()> {
+    /// `allow`: the user's answer where calls are closed to members and
+    /// ours to open (call_opening); not asked yet (None), such a room
+    /// answers "calls_closed" and nothing starts, a running call stays.
+    pub(crate) async fn call_start(&'static self, room_id: &str, voice: bool, skip_lobby: bool, allow: Option<bool>) -> Result<()> {
         let room = self.room(room_id).await?;
+        if let Ok(levels) = self.effective_levels(&room).await {
+            let access = call_access(&levels, room.own_user_id());
+            if call_opening(access, allow) == CallOpening::Ask {
+                let own_blocked = matches!(access, CallAccess::Closed { own_blocked: true });
+                tracing::info!("call: calls are closed in the room, asking");
+                self.emit(json!({"ev": "calls_closed", "room_id": room.room_id().as_str(), "own_blocked": own_blocked}));
+                return Ok(());
+            }
+        }
         self.call_end().await;
         let seq = {
             let mut st = self.state.lock().await;
@@ -763,7 +833,7 @@ impl Core {
         // a membership of this device left over from a call that did not
         // end cleanly (a crash, a killed app) goes first
         Self::leave_own_memberships(&room).await;
-        self.ensure_call_permission(&room).await?;
+        self.ensure_call_permission(&room, allow).await?;
 
         let dm = room.is_direct().await.unwrap_or(false);
         let ongoing = room.has_active_room_call();
@@ -921,6 +991,66 @@ pub(crate) fn dev_call(call_id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The answer decides: not asked, ask; yes, open; "as it is" (the
+    /// dialog's Back), the call without a change, unless we could not
+    /// take part ourselves. Planted-bugs: treat Some(false) as None (Back
+    /// asks again, forever); open on Some(false) (Back changes the room);
+    /// Keep for own_blocked with Some(false) (a call Element Call drops).
+    #[test]
+    fn the_answer_decides_the_opening() {
+        let closed = CallAccess::Closed { own_blocked: false };
+        let closed_own = CallAccess::Closed { own_blocked: true };
+        assert_eq!(call_opening(closed, None), CallOpening::Ask);
+        assert_eq!(call_opening(closed, Some(true)), CallOpening::Open);
+        assert_eq!(call_opening(closed, Some(false)), CallOpening::Keep);
+        assert_eq!(call_opening(closed_own, None), CallOpening::Ask);
+        assert_eq!(call_opening(closed_own, Some(true)), CallOpening::Open);
+        assert!(matches!(call_opening(closed_own, Some(false)), CallOpening::Refuse(_)));
+        for a in [None, Some(true), Some(false)] {
+            assert_eq!(call_opening(CallAccess::Open, a), CallOpening::Keep);
+            assert_eq!(call_opening(CallAccess::OthersBlocked, a), CallOpening::Keep);
+            assert!(matches!(call_opening(CallAccess::OwnBlocked, a), CallOpening::Refuse(_)));
+        }
+    }
+
+    /// Who may take part in a call, and who is asked: a room admin is asked
+    /// before calls open to everyone, whether or not the levels keep the
+    /// admin out too; a member who cannot change it is told or joins.
+    /// Planted-bugs: `Closed` only when we are blocked ourselves (an admin
+    /// opened calls without asking, the old way); `OwnBlocked` for a
+    /// member whom the members' level lets in (no call where one could).
+    #[test]
+    fn call_access_asks_the_one_who_may_open() {
+        use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsSource;
+        use matrix_sdk::ruma::room_version_rules::AuthorizationRules;
+        let admin = matrix_sdk::ruma::user_id!("@admin:x");
+        let member = matrix_sdk::ruma::user_id!("@member:x");
+        let mod_ = matrix_sdk::ruma::user_id!("@mod:x");
+        let mut levels = RoomPowerLevels::new(RoomPowerLevelsSource::None, &AuthorizationRules::V1, Vec::<OwnedUserId>::new());
+        levels.users.insert(admin.to_owned(), Int::from(100u8));
+        levels.users.insert(mod_.to_owned(), Int::from(50u8));
+        // a room as Synapse makes it: state needs 50, the levels 100,
+        // calls not opened
+        levels.state_default = Int::from(50u8);
+        levels.events.insert(TimelineEventType::RoomPowerLevels, Int::from(100u8));
+        assert_eq!(call_access(&levels, admin), CallAccess::Closed { own_blocked: false });
+        assert_eq!(call_access(&levels, mod_), CallAccess::OthersBlocked);
+        assert_eq!(call_access(&levels, member), CallAccess::OwnBlocked);
+        // calls for admins only: the admin is asked, a moderator is out
+        for t in CALL_MEMBER_TYPES {
+            levels.events.insert(TimelineEventType::from(t), Int::from(100u8));
+        }
+        assert_eq!(call_access(&levels, mod_), CallAccess::OwnBlocked);
+        assert_eq!(call_access(&levels, admin), CallAccess::Closed { own_blocked: false });
+        // opened (as the permissions page's row or the yes does it)
+        for t in CALL_MEMBER_TYPES {
+            levels.events.insert(TimelineEventType::from(t), Int::from(0u8));
+        }
+        for u in [admin, mod_, member] {
+            assert_eq!(call_access(&levels, u), CallAccess::Open, "{u}");
+        }
+    }
 
     /// The Calls switch is the server's .m.rule.call; a server without it
     /// rings. Planted-bug: `is_some_and` (no rule, no ring), or the rule

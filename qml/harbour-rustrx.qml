@@ -23,6 +23,7 @@ import "call-gate.js" as CallGate
 import "app-lock.js" as AppLockRules
 import "components"
 import "sender-colours.js" as SenderColours
+import "voice.js" as Voice
 
 ApplicationWindow {
     id: app
@@ -439,9 +440,13 @@ ApplicationWindow {
     // an edit not yet saved when its room or thread was left: it comes back
     // on the next visit (this run only), by account, room and thread
     property var editDrafts: ({})
-    // voice messages play at this speed (1, 1.5 or 2), the toggle on their
-    // player; for this run, all of them
-    property real voiceRate: 1
+    // voice messages play at this speed (Voice.rates), the toggle on their
+    // player; all of them, kept across starts (a stored value off the
+    // steps is taken as the nearest)
+    readonly property real voiceRate: Voice.nearestRate(cfg.voiceRate)
+    // pictures and videos sent as spoilers that were tapped open, by event
+    // id: they stay open when their rows come back (this run only)
+    property var spoilerMediaOpen: ({})
     function editDraftKey(roomId, rootId) { return rustrx.accountKey + " " + roomId + " " + (rootId || "") }
 
     function route() {
@@ -1013,6 +1018,9 @@ ApplicationWindow {
         //: a call was started where only moderators could take part; the starter could change that
         //% "Everyone in this room can now take part in calls"
         onCallsAllowed: Notices.show(qsTrId("rustrx-no-calls-allowed"), Notice.Long)
+        // a call start where members may not take part and we may change
+        // that: asked first, nothing changed or started yet
+        onCallsClosed: pageStack.push(Qt.resolvedUrl("pages/CallsClosedDialog.qml"), { roomId: roomId, ownBlocked: ownBlocked })
         // the requests' notification tapped
         onKnocksRequested: if (rustrx.takePendingKnocks()) { app.activate(); app.showKnocks() }
         onMatrixUriRequested: if (rustrx.takePendingUri().length) { app.activate(); app.openMatrixUri(uri, true) }
@@ -1637,7 +1645,10 @@ ApplicationWindow {
     // Every Element Call start from the UI goes through here (call-gate.js):
     // back to this room's open call, the add-on's page for an encrypted
     // room on Gecko 115, else the start
-    function startElementCall(roomId) {
+    // allowCalls: the answer about the room's call permissions
+    // (CallsClosedDialog, after "calls_closed"): true opens calls to
+    // everyone, false calls as it is; not given, the core may ask
+    function startElementCall(roomId, allowCalls) {
         var open = elementCallPage ? elementCallPage.roomId : ""
         var step = CallGate.elementCallStep(rustrx.roomInfo(roomId), callEngineNext153(), open, roomId)
         console.log("calls: start", step)
@@ -1647,7 +1658,11 @@ ApplicationWindow {
             else pageStack.pop(elementCallPage)
         }
         else if (step === "addon") pageStack.push(Qt.resolvedUrl("pages/CallAddonDialog.qml"))
-        else rustrx.command({ cmd: "call_start", room_id: roomId })
+        else {
+            var c = { cmd: "call_start", room_id: roomId }
+            if (allowCalls === true || allowCalls === false) c.allow_calls = allowCalls
+            rustrx.command(c)
+        }
     }
     function callPage() {
         if (!_callPage) {

@@ -70,8 +70,9 @@ public:
     void clearEmotes();
 
     // account: another account's room (a share, Rustrx::shareTo); -1 the shown one's
+    // spoiler: a picture or video covered until tapped (MSC4193)
     void sendFile(const QString &roomId, const QString &path, const QString &caption,
-                  const QString &threadRoot, int account = -1);
+                  const QString &threadRoot, int account = -1, bool spoiler = false);
     void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                    const QString &caption);
     void setRoomAvatar(const QString &roomId, const QString &path);

@@ -136,14 +136,20 @@ impl Core {
                 self.close_media().await;
                 Ok(())
             }
+            OpenPolls { room_id } => self.open_polls(&room_id).await,
+            PollsMore { room_id } => self.polls_more(&room_id).await,
+            ClosePolls => {
+                self.close_polls().await;
+                Ok(())
+            }
             PushSet { endpoint, gateway, old, lang } => self.push_set(&endpoint, &gateway, given(&old), given(&lang)).await,
             PushRemove { endpoint } => self.push_remove(&endpoint).await,
             PushCheck { endpoint } => self.push_check(&endpoint).await,
             PushHandle { room_id, event_id } => self.push_handle(&room_id, &event_id).await,
-            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root } => {
+            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root, spoiler } => {
                 let voice = voice.unwrap_or(false);
                 let blurhash = blurhash.filter(|b| crate::serialize::blurhash_ok(b));
-                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root))
+                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root), spoiler.unwrap_or(false))
                     .await
             }
             React { room_id, event_id, key } => self.react(&room_id, &event_id, &key).await,
@@ -158,6 +164,9 @@ impl Core {
                 self.poll_start(&room_id, &question, &answers, multiple, disclosed).await
             }
             PollEnd { room_id, event_id } => self.poll_end(&room_id, &event_id).await,
+            PollEdit { room_id, event_id, question, answers, multiple, disclosed } => {
+                self.poll_edit(&room_id, &event_id, &question, &answers, multiple, disclosed).await
+            }
             Report { room_id, event_id, reason } => self.report(&room_id, &event_id, given(&reason)).await,
             EventSource { room_id, event_id } => self.event_source(&room_id, &event_id).await,
             EditHistory { room_id, event_id } => self.edit_history(&room_id, &event_id).await,
@@ -335,6 +344,7 @@ impl Core {
             UnignoreUser { user_id } => self.unignore_user(&user_id).await,
             IgnoredUsers => self.ignored_users().await,
             UserInfo { user_id, room_id } => self.user_info(&user_id, given(&room_id)).await,
+            AvatarFull { user_id, room_id } => self.avatar_full(&user_id, given(&room_id)).await,
             MemberNames { room_id, user_ids } => self.member_names(&room_id, &user_ids).await,
             Kick { room_id, user_id, reason } => self.moderate("kick", &room_id, &user_id, given(&reason)).await,
             Ban { room_id, user_id, reason } => self.moderate("ban", &room_id, &user_id, given(&reason)).await,
@@ -365,8 +375,9 @@ impl Core {
             DeactivateAccount { password } => self.deactivate_account(&password).await,
 
             // --- calls (call.rs) and requests to join (knock.rs) ---
-            CallStart { room_id, voice, skip_lobby } => {
-                self.call_start(&room_id, voice.unwrap_or(false), skip_lobby.unwrap_or(false)).await
+            CallStart { room_id, voice, skip_lobby, allow_calls } => {
+                self.call_start(&room_id, voice.unwrap_or(false), skip_lobby.unwrap_or(false), allow_calls)
+                    .await
             }
             CallMessage { data } => self.call_message(&data).await,
             CallEnd => {
