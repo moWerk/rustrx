@@ -592,7 +592,19 @@ Page {
             layer.enabled: app.avatarRadius > 0
             layer.effect: RoundMask { radius: app.avatarRadius }
         }
-        MouseArea { anchors.fill: parent; onClicked: pageStack.navigateForward() }
+        // a tap on the header: in a direct chat the person's page (the
+        // author, 12-08: the picture under the back indicator cannot take
+        // the tap), else the room's info, attached to the right
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                var dm = page.roomInfo && page.roomInfo.is_dm === true ? (page.roomInfo.dm_user || "") : ""
+                if (dm.length > 0)
+                    pageStack.push(Qt.resolvedUrl("UserPage.qml"), { userId: dm, roomId: page.roomId, name: page.roomName })
+                else
+                    pageStack.navigateForward()
+            }
+        }
         Icon {
             id: trustMark
             visible: page.trust.length > 0 && page.roomInfo && page.roomInfo.encrypted === true
