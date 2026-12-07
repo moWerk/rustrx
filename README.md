@@ -577,6 +577,11 @@ projectmoon, Sharks and Tealk. Some of them did more:
   pull request #5, the first outside code contribution, brought more slash
   commands, "Read by" without the sender and the typing indicator above
   the message field.
+- **Paludan**'s pull request #6 brought native MatrixRTC calls, so Rustrx
+  calls and answers Element X users, and #7 made calls follow USB-C,
+  wired and Bluetooth headsets. His train-call find also halved the delay
+  of every call on the Jolla Phone 2026, and he asked for clear names for
+  the two kinds of call.
 
 The same list is on Settings > About.
 
