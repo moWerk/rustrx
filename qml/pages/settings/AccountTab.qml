@@ -265,6 +265,34 @@ SilicaFlickable {
         // below the tab bar, as on every tab (SettingsPage.tabTop)
         Item { width: 1; height: settings.tabTop(tab) }
 
+        // the security glance on top of the page (the author, 12-08): the
+        // verdict and the ring; the safeguards themselves stay in Security
+        // status below
+        // the ring with twice the column's room above and below
+        Item { width: 1; height: 0 }
+        HaloRing {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(Theme.itemSizeHuge * 1.6, tab.width * 0.5, tab.height * 0.5)
+            height: width
+            slices: tab.safeguards
+            complete: tab.complete
+            touched: tab.touched
+        }
+        Item { width: 1; height: 0 }
+        Note {
+            kind: "intro"
+            horizontalAlignment: Text.AlignHCenter
+            color: tab.complete ? Tunables.securityComplete : Theme.highlightColor
+            text: tab.complete
+                  //% "Everything that protects your messages is active."
+                  ? qsTrId("rustrx-la-security-ok")
+                  : tab.checking
+                  //% "Checking…"
+                  ? qsTrId("rustrx-la-security-checking")
+                  //% "Not everything that protects your messages is active."
+                  : qsTrId("rustrx-la-security-gaps")
+        }
+
         // the way into the settings search (the author's spec, 12-01)
 
         // one's own picture; a tap takes a selfie or picks one (0.8)
@@ -566,33 +594,6 @@ SilicaFlickable {
         // the ring, its safeguards and the notes: how safe the messages are
         //% "Security status"
         SectionHeader { text: qsTrId("rustrx-se-security-status") }
-
-        // the verdict first: what follows details it
-        Note {
-            kind: "intro"
-            horizontalAlignment: Text.AlignHCenter
-            color: tab.complete ? Tunables.securityComplete : Theme.highlightColor
-            text: tab.complete
-                  //% "Everything that protects your messages is active."
-                  ? qsTrId("rustrx-la-security-ok")
-                  : tab.checking
-                  //% "Checking…"
-                  ? qsTrId("rustrx-la-security-checking")
-                  //% "Not everything that protects your messages is active."
-                  : qsTrId("rustrx-la-security-gaps")
-        }
-
-        // the ring with twice the column's room above and below
-        Item { width: 1; height: 0 }
-        HaloRing {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(Theme.itemSizeHuge * 1.6, tab.width * 0.5, tab.height * 0.5)
-            height: width
-            slices: tab.safeguards
-            complete: tab.complete
-            touched: tab.touched
-        }
-        Item { width: 1; height: 0 }
 
         // the safeguards, one line each, led by a small copy of the ring
         // with its own arc; a missing one is the link to its fix. As wide
