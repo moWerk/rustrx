@@ -85,6 +85,11 @@ public:
     bool lookedUp() const { return m_lookedUp; }
     bool enabled() const { return m_state.value("enabled", true).toBool(); }
     void setEnabled(bool on);
+    // "Notifications on this phone" off for this account (SilentAccounts):
+    // its registration taken off as with push off, made again when it is
+    // on; the push switch itself stays as it is
+    void setSilenced(bool on);
+    bool silenced() const { return m_silenced; }
     bool active() const;
     QString distributor() const { return m_distributor; }
     QString gatewayHost() const;
@@ -203,6 +208,11 @@ private:
     QString m_distributor;
     QString m_status;
     bool m_loggedIn = false;
+    bool m_silenced = false;
+    // push on and the account not silenced: a registration is wanted
+    bool wanted() const { return enabled() && !m_silenced; }
+    // the homeserver's pusher and the distributor's registration off
+    void unregisterAll();
     bool m_lookedUp = false;
     // a login waits for the lookup it started, then registers
     bool m_registerWanted = false;

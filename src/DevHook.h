@@ -30,7 +30,9 @@
 //    the filter by tag's page, with "term" the filter set to it ("" ends it) and the filter menu open;
 //    live_location: TEST ONLY, the room "room_id" and its live
 //    location page, with "minutes" the share started as Share does; live_stop: TEST ONLY, Stop, with
-//    "room_id" the stop of the share there, also one an earlier run left on)}
+//    "room_id" the stop of the share there, also one an earlier run left on; crypto_page: TEST ONLY
+//    (0.9.1), "page" one of user, devices, own_qr, scan, search, members (with "props" for it),
+//    remove_others (the Devices page's pulley entry), jump (a settings item by "file" and "key"))}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
 // the text in the dev-commands file, at least kMinToken characters. An
@@ -62,8 +64,9 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "rooms", {}, {} },
         { "memory", {}, { "trim" } },
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account", "message_search",
-                  "room_search", "show_event", "join_page", "room_info", "room_tags", "tag_filter", "live_location", "live_stop" },
-          { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes" } },
+                  "room_search", "show_event", "join_page", "room_info", "room_tags", "tag_filter", "live_location", "live_stop",
+                  "crypto_page" },
+          { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes", "page", "file", "key", "props" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "status" },
           { "room_id", "invitee", "tone", "aec", "speaker", "video", "camera", "on", "pattern", "wave", "play_ms", "queue_ms", "fast" } },

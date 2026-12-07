@@ -520,9 +520,19 @@ pub(crate) enum Command {
     IdentityWithdraw { user_id: String, room_id: Option<String> },
     /// How the members' devices stand in a room: "room_trust".
     RoomTrust { room_id: String },
+    /// One of another person's devices verified on its own (to-device
+    /// request): "verification", then as for a person.
+    VerifyDevice { user_id: String, device_id: String },
+    /// One of another person's devices blocked (no room keys from us) or
+    /// let back: "user_info" again, with the room's details for `room_id`.
+    SetDeviceBlocked { user_id: String, device_id: String, blocked: bool, room_id: Option<String> },
+    /// The room's current key dropped: the next message goes with a new
+    /// one ("room_key_discarded").
+    DiscardRoomKey { room_id: String },
     RecoveryRecover { recovery_key: String },
-    RecoveryEnable,
-    RecoveryReset,
+    /// `passphrase`: it opens the backup too, beside the recovery key.
+    RecoveryEnable { passphrase: Option<String> },
+    RecoveryReset { passphrase: Option<String> },
     /// No other device and no recovery key: new cross-signing keys, a new
     /// backup and recovery key; the old backup is deleted. An account service
     /// asks for approval in the browser ("identity_reset_approval").
@@ -557,6 +567,15 @@ pub(crate) enum Command {
     /// password; this phone's data goes as with a logout ("logged_out",
     /// reason "deactivated").
     DeactivateAccount { password: String },
+    /// Logs every device of the account but this one out, as DeleteDevice
+    /// does one ("device_deleted" with an empty `device_id`; the browser
+    /// page's "device_confirm_page" likewise).
+    DeleteOtherDevices { password: String, session: Option<String> },
+    /// One's own Matrix ID as a matrix.to link and its QR code: "own_qr".
+    OwnQr,
+    /// One's own time zone in the profile (MSC4175), an IANA name, or
+    /// none to take it out: "profile" again.
+    SetTimeZone { tz: Option<String> },
     // --- calls (Element Call in a WebView) ---
     /// Answered by "call_url"; then "call_message" events for the page.
     /// `skip_lobby` joins at once, without Element Call's lobby (tests).
@@ -696,10 +715,12 @@ mod tests {
         "verification_request_self", "verify_user", "verification_accept", "verification_start_sas",
         "verification_confirm", "verification_mismatch", "verification_cancel",
         "verification_show_qr", "verification_scan_qr", "verification_qr_confirm", "identity_pin", "identity_withdraw", "room_trust",
+        "verify_device", "set_device_blocked", "discard_room_key",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
         "export_keys", "import_keys", "export_chat",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
         "unignore_user", "storage_info", "clear_media", "account_options", "change_password", "deactivate_account",
+        "delete_other_devices", "own_qr", "set_time_zone",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
         "rtc_call", "rtc_pick", "rtc_hangup", "rtc_mute",
         "voip_send", "turn_server", "dev_ring",
@@ -707,7 +728,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 273;
+    const REQUIRED_FIELDS: usize = 280;
 
 
     /// The names serde knows, from its own error for an unknown tag

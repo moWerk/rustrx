@@ -2,4 +2,4 @@
 include(../common.pri)
 TARGET = tst_presence
 SOURCES += tst_presence.cpp
-HEADERS += $$ROOT/src/Presence.h
+HEADERS += $$ROOT/src/Presence.h $$ROOT/src/ClockFormat.h $$ROOT/src/SilentAccounts.h

@@ -76,6 +76,14 @@ pub(crate) const VERIFY_NAME_TIMEOUT: Duration = Duration::from_secs(5);
 /// rooms up to this many members: every member's devices are read from
 /// the crypto store, and a larger room says nothing.
 pub(crate) const ROOM_TRUST_MAX_MEMBERS: usize = 200;
+/// How room keys are shared, the one place to change it (session.rs): a
+/// send fails rather than reach a person we verified whose identity
+/// changed, or a device of theirs they did not verify themselves; everyone
+/// else's devices get the keys (the author, 12-07: the default, no switch).
+/// The SDK's default would be AllDevices.
+pub(crate) fn room_key_strategy() -> matrix_sdk_base::crypto::CollectStrategy {
+    matrix_sdk_base::crypto::CollectStrategy::ErrorOnVerifiedUserProblem
+}
 /// A logout waits this long for the server; after it, the phone's side is
 /// done anyway (the SDK alone would retry for up to 15 minutes).
 pub(crate) const LOGOUT_SERVER_TIMEOUT: Duration = Duration::from_secs(15);

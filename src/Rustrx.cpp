@@ -15,6 +15,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "Rustrx.h"
+#include "ClockFormat.h"
+#include "SilentAccounts.h"
 #include "InstallCheck.h"
 #include "NameProof.h"
 #include "DebugLog.h"
@@ -50,6 +52,8 @@
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDateTime>
+#include <QLocale>
+#include <QTimeZone>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -333,6 +337,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_callState = new CallState(this);
     m_otherPlayers = new OtherPlayers(QDBusConnection::sessionBus(), this);
     m_presence = new Presence(this);
+    m_timeFormat = new MDConfItem(QString::fromLatin1(ClockFormat::kKey), this);
+    connect(m_timeFormat, &MDConfItem::valueChanged, this, &Rustrx::hours24Changed);
     // the CPU stays up from ringing or calling to the end, the window-less ring too
     m_voip->setKeepAlive(m_callState);
     connect(m_voip, &Voip::changed, m_callState, [this]() {
@@ -387,6 +393,9 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
         connect(store, &PrivateStore::changed, this, [this, store](const QString &key) {
             if (key == QLatin1String("linkPreviews"))
                 forgetPreviews();
+            // "Notifications on this phone": push registrations follow
+            if (key == QLatin1String("silentAccounts"))
+                applySilence();
             // "Save received media" counts from the moment it goes on
             if (key == QLatin1String("autoSave") && store->value(key).toBool())
                 store->setValue(QStringLiteral("autoSaveSince"), QDateTime::currentMSecsSinceEpoch());
@@ -1568,6 +1577,35 @@ bool Rustrx::readQr(QObject *grab, const QString &verificationFlow)
     return true;
 }
 
+QString Rustrx::readQrText(QObject *grab)
+{
+    auto *result = qobject_cast<QQuickItemGrabResult *>(grab);
+    if (!result)
+        return QString();
+    const QImage image = result->image().convertToFormat(QImage::Format_Grayscale8);
+    if (image.isNull())
+        return QString();
+    QByteArray data(4096, Qt::Uninitialized);
+    const int len = rustrx_decode_qr(image.constBits(), image.width(), image.height(), image.bytesPerLine(),
+                                     reinterpret_cast<uchar *>(data.data()), data.size());
+    if (len <= 0)
+        return QString();
+    data.truncate(len);
+    // a verification's or a login's code is bytes, not text: none of it
+    const QString text = QString::fromUtf8(data).trimmed();
+    if (text.toUtf8() != data.trimmed() || text.contains(QChar::ReplacementCharacter))
+        return QString();
+    return text;
+}
+
+void Rustrx::askPresence(const QString &userId)
+{
+    if (!m_cur->loggedIn || m_cur->classicSync || windowless())
+        return;
+    if (m_presence->claim(userId))
+        commandTo(m_cur->key, { { "cmd", "get_presence" }, { "user_id", userId } });
+}
+
 void Rustrx::probeServer(const QString &user, const QString &homeserver)
 {
     command({{"cmd", "probe_server"}, {"user", user}, {"homeserver", homeserver}});
@@ -1966,7 +2004,33 @@ void Rustrx::exportMedia(const QString &roomId, const QString &eventId)
 
 QString Rustrx::formatTime(const QVariant &ms) const
 {
-    return QDateTime::fromMSecsSinceEpoch(ms.toLongLong()).toString(QStringLiteral("HH:mm"));
+    const QTime t = QDateTime::fromMSecsSinceEpoch(ms.toLongLong()).time();
+    return QLocale::system().toString(t, ClockFormat::pattern(hours24()));
+}
+
+bool Rustrx::verifiedIn(int account, const QString &userId) const
+{
+    const Account *a = account < 0 ? m_cur : this->account(account);
+    return a && a->verifiedUsers.contains(userId);
+}
+
+QString Rustrx::systemTimeZone() const
+{
+    return QString::fromUtf8(QTimeZone::systemTimeZoneId());
+}
+
+QString Rustrx::timeIn(const QString &timeZone) const
+{
+    const QTimeZone zone(timeZone.toUtf8());
+    if (!zone.isValid())
+        return QString();
+    const QTime t = QDateTime::currentDateTimeUtc().toTimeZone(zone).time();
+    return QLocale::system().toString(t, ClockFormat::pattern(hours24()));
+}
+
+bool Rustrx::hours24() const
+{
+    return ClockFormat::is24(m_timeFormat->value());
 }
 
 QString Rustrx::formatDate(const QVariant &ms) const
@@ -2196,6 +2260,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit identityWarnings(ev.value("room_id").toString(), ev.value("warnings").toList());
     } else if (type == QLatin1String("room_trust")) {
         emit roomTrust(ev.value("room_id").toString(), ev.value("state").toString(), ev.value("unsigned_members").toInt());
+    } else if (type == QLatin1String("room_key_discarded")) {
+        emit roomKeyDiscarded(ev.value("room_id").toString());
+    } else if (type == QLatin1String("own_qr")) {
+        emit ownQr(ev);
     } else if (type == QLatin1String("recovery_key")) {
         emit recoveryKey(ev.value("recovery_key").toString());
     } else if (type == QLatin1String("recovery_done")) {
@@ -2372,6 +2440,9 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         a->loggingIn = false;
         a->userId = ev.value("user_id").toString();
         a->homeserver = ev.value("homeserver").toString();
+        // silenced before its push registers at this login
+        if (a->push)
+            a->push->setSilenced(accountSilent(a));
         a->storeState = ev.value("store").toString();
         // no key because another app holds Rustrx's place in Secrets: said
         // as such, not as a phone without Secrets (SEC2)
@@ -2591,12 +2662,33 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             a->drafts.remove(key);
         else
             a->drafts.insert(key, text);
+    } else if (type == QLatin1String("verified_users")) {
+        QSet<QString> users;
+        for (const QVariant &u : ev.value("users").toList())
+            users.insert(u.toString());
+        if (users != a->verifiedUsers) {
+            a->verifiedUsers = users;
+            ++m_verifiedVersion;
+            emit verifiedUsersChanged();
+        }
     } else if (type == QLatin1String("profile")) {
+        // a time zone shared in the profile follows the phone's (travel);
+        // never set here by itself: the switch in Settings is the opt-in
+        const QString tz = ev.value("time_zone").toString();
+        if (!tz.isEmpty() && !systemTimeZone().isEmpty() && tz != systemTimeZone()) {
+            qInfo() << "profile: the phone's time zone changed, the shared one follows";
+            commandTo(a->key, { { "cmd", "set_time_zone" }, { "tz", systemTimeZone() } });
+        }
         a->displayName = ev.value("display_name").toString();
         a->avatarPath = ev.value("avatar_path").toString();
         a->avatarVersion = ev.value("avatar_v").toLongLong();
         emit accountsChanged();
     } else if (type == QLatin1String("call_ring")) {
+        // "Notifications on this phone" off: its calls do not ring either
+        if (accountSilent(a)) {
+            qInfo() << "call: ring for account" << a->key << "not shown, its notifications are off on this phone";
+            return;
+        }
         emit callRing(ev.value("room_id").toString(), ev.value("room_name").toString(),
                       ev.value("sender_name").toString(), ev.value("ring").toBool(),
                       ev.value("event_id").toString(), ev.value("expires_ms").toInt(), a->key);
@@ -2631,6 +2723,11 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             }
             m_voipKey = a->key;
             m_voip->setOwnUserId(a->userId);
+        }
+        if (type == QLatin1String("voip") && accountSilent(a)
+                && ev.value("type").toString() == QLatin1String("m.call.invite")) {
+            qInfo() << "voip: invite for account" << a->key << "not taken, its notifications are off on this phone";
+            return;
         }
         if (type == QLatin1String("voip"))
             m_voip->handleEvent(ev);
@@ -2775,6 +2872,20 @@ void Rustrx::placeCall(const QString &roomId, const QString &invitee, const QStr
         m_voip->setOwnUserId(m_cur->userId);
     }
     m_voip->place(roomId, invitee, name, video);
+}
+
+bool Rustrx::accountSilent(const Account *a) const
+{
+    PrivateStore *store = PrivateStore::instance();
+    const QString list = store ? store->value(QStringLiteral("silentAccounts")).toString() : QString();
+    return a && SilentAccounts::isSilent(list, a->userId);
+}
+
+void Rustrx::applySilence()
+{
+    for (Account *a : m_accounts)
+        if (a->push && a->loggedIn)
+            a->push->setSilenced(accountSilent(a));
 }
 
 void Rustrx::setPushEnabled(bool on)

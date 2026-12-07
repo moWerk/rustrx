@@ -100,6 +100,9 @@ Page {
         }
         onRoomSettings: if (settings.room_id === page.roomId) page.settings = settings
         onRoomTrust: if (roomId === page.roomId) { page.trust = trust; page.unsignedMembers = unsignedMembers }
+        //: after Room info's "New room key": the room's key was dropped
+        //% "Your next message here goes with a new key"
+        onRoomKeyDiscarded: if (roomId === page.roomId) Notices.show(qsTrId("rustrx-no-room-key-discarded"), Notice.Short)
         // someone's identity changed or was accepted: their devices may too
         onIdentityWarnings: if (roomId === page.roomId && page.asked) rustrx.command({ cmd: "room_trust", room_id: page.roomId })
         // a page below (a space's) asked for its own link: only on top
@@ -619,6 +622,18 @@ Page {
                           //% "You verified everyone here."
                           : qsTrId("rustrx-la-room-trust-verified")
                 }
+            }
+            // the room's key dropped (nheko's /discardsession): the next
+            // message shares a new one with the devices as they are then
+            PageButton {
+                objectName: "new-room-key"
+                visible: !page.isSpace && info.encrypted === true
+                //: Room info, encrypted room: replaces the key the room's messages are encrypted with
+                //% "New room key"
+                text: qsTrId("rustrx-bt-discard-room-key")
+                //% "Your next message goes with a new key, shared with the members' devices as they are now. Use it after removing a device or a member you no longer trust. Older messages keep their key."
+                hint: qsTrId("rustrx-la-discard-room-key-hint")
+                onClicked: rustrx.command({ cmd: "discard_room_key", room_id: roomId })
             }
             // one way: a room cannot be unencrypted again
             PageButton {

@@ -19,32 +19,14 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../../components"
 
-// Settings, App: notifications, how Rustrx looks, and the rest of how it
+// Settings, App: notifications (the app-wide ones; the account's are on
+// Account), how Rustrx looks, and the rest of how it
 // behaves on this phone, its storage with it.
 SilicaFlickable {
     id: tab
 
     property Item settings
-    // the shown account's notification rules (account_notifications)
-    readonly property var rules: rustrx.accountNotifications
-    readonly property var defaultChoices: [
-        //% "All messages"
-        { value: "all", text: qsTrId("rustrx-me-notify-all") },
-        //% "Mentions only"
-        { value: "mentions", text: qsTrId("rustrx-me-notify-mentions") }
-    ]
-
     contentHeight: column.height
-
-    // a default the server refused goes back and says why (ChoiceBox.revert)
-    Connections {
-        target: rustrx
-        onErrorOccurred: if (cmd === "set_default_notification_mode") {
-            var why = app.friendlyError(cmd, message)
-            dmDefault.revert(why)
-            groupDefault.revert("")
-        }
-    }
 
     // asked from Account's note on kept pictures: down to the storage, once
     // the tab has laid out
@@ -215,79 +197,6 @@ SilicaFlickable {
             checked: service.showBackgroundLine
             automaticCheck: false
             onClicked: service.showBackgroundLine = !service.showBackgroundLine
-        }
-
-        // the shown account's rules on its server, which its other apps
-        // follow too: the defaults, three of the server's own rules and the
-        // keywords (Element X and Fractal have the same set)
-        Note {
-            //: %1 the shown account's Matrix ID
-            //% "Kept on your server for %1, so every app of this account follows them:"
-            text: qsTrId("rustrx-la-rules-intro").arg(rustrx.userId)
-        }
-        ChoiceBox {
-            id: dmDefault
-            objectName: "default-dm"
-            //% "Direct chats"
-            label: qsTrId("rustrx-la-default-dm")
-            enabled: tab.rules.dm !== undefined
-            value: tab.rules.dm
-            choices: tab.defaultChoices
-            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "dm", mode: value })
-        }
-        ChoiceBox {
-            id: groupDefault
-            objectName: "default-group"
-            //% "Groups"
-            label: qsTrId("rustrx-la-default-group")
-            enabled: tab.rules.group !== undefined
-            value: tab.rules.group
-            choices: tab.defaultChoices
-            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "group", mode: value })
-        }
-        TextSwitch {
-            objectName: "rule-room-mention"
-            // null: the server has no such rule
-            enabled: typeof tab.rules.room_mention === "boolean"
-            //% "@room mentions"
-            text: qsTrId("rustrx-la-rule-room-mention")
-            //% "A message to everyone in a room notifies, also where only mentions do."
-            description: qsTrId("rustrx-la-rule-room-mention-hint")
-            checked: tab.rules.room_mention === true
-            automaticCheck: false
-            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "room_mention", enabled: !checked })
-        }
-        TextSwitch {
-            objectName: "rule-invites"
-            enabled: typeof tab.rules.invites === "boolean"
-            //% "Invitations"
-            text: qsTrId("rustrx-la-rule-invites")
-            //% "A notification when someone invites you to a room or a chat."
-            description: qsTrId("rustrx-la-rule-invites-hint")
-            checked: tab.rules.invites === true
-            automaticCheck: false
-            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "invites", enabled: !checked })
-        }
-        TextSwitch {
-            objectName: "rule-calls"
-            enabled: typeof tab.rules.calls === "boolean"
-            //% "Calls"
-            text: qsTrId("rustrx-la-rule-calls")
-            //% "When off, a call comes as a quiet notification without ringing, and your server tells your other apps nothing of it."
-            description: qsTrId("rustrx-la-rule-calls-hint")
-            checked: tab.rules.calls === true
-            automaticCheck: false
-            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "calls", enabled: !checked })
-        }
-        LinkRow {
-            objectName: "keywords"
-            enabled: tab.rules.keywords !== undefined
-            //% "Keywords"
-            text: qsTrId("rustrx-la-keywords")
-            description: (tab.rules.keywords || []).length ? tab.rules.keywords.join(", ")
-                         //% "Words that notify you like a mention."
-                         : qsTrId("rustrx-la-keywords-hint")
-            onClicked: pageStack.push(Qt.resolvedUrl("KeywordsPage.qml"))
         }
 
         //% "Appearance"

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Presence.h: the dots on direct chats' pictures and a person's page.
 #include "Presence.h"
+#include "ClockFormat.h"
+#include "SilentAccounts.h"
 
 #include <QSignalSpy>
 #include <QtTest>
@@ -136,6 +138,39 @@ private slots:
         QCOMPARE(Presence::recentDmUsers(rows, 2), QStringList({ "@new:x", "@mid:x" }));
         QCOMPARE(Presence::recentDmUsers(rows, 5), QStringList({ "@new:x", "@mid:x", "@old:x" }));
         QVERIFY(Presence::recentDmUsers({}, 5).isEmpty());
+    }
+
+    // The message times follow the phone's clock (ClockFormat, beside
+    // presence as the other "when" of a person's page): "12" is the only
+    // value with AM/PM, anything else or nothing keeps 24 hours.
+    // Planted-bug: is24 as `== "24"` (an unset key gives 12 hours), or
+    // the patterns swapped.
+    void clockFollowsThePhone()
+    {
+        QVERIFY(ClockFormat::is24(QVariant(QStringLiteral("24"))));
+        QVERIFY(!ClockFormat::is24(QVariant(QStringLiteral("12"))));
+        QVERIFY(ClockFormat::is24(QVariant()));
+        const QTime evening(22, 5);
+        const QLocale c(QLocale::C);
+        QCOMPARE(c.toString(evening, ClockFormat::pattern(true)), QStringLiteral("22:05"));
+        QCOMPARE(c.toString(evening, ClockFormat::pattern(false)), QStringLiteral("10:05 PM"));
+        QCOMPARE(c.toString(QTime(0, 30), ClockFormat::pattern(false)), QStringLiteral("12:30 AM"));
+    }
+
+    // "Notifications on this phone" off: an account is silent only by its
+    // exact user ID in the list; a broken or empty list silences nobody.
+    // Planted-bug: a substring match ("@a:x" in "@a:x.org"), or an empty
+    // user ID counted as silent.
+    void silentAccountsByExactId()
+    {
+        const QString list = QStringLiteral("[\"@a:x\",\"@b:y\"]");
+        QVERIFY(SilentAccounts::isSilent(list, QStringLiteral("@a:x")));
+        QVERIFY(SilentAccounts::isSilent(list, QStringLiteral("@b:y")));
+        QVERIFY(!SilentAccounts::isSilent(list, QStringLiteral("@a:x.org")));
+        QVERIFY(!SilentAccounts::isSilent(QStringLiteral("[\"@a:x.org\"]"), QStringLiteral("@a:x")));
+        QVERIFY(!SilentAccounts::isSilent(list, QString()));
+        QVERIFY(!SilentAccounts::isSilent(QStringLiteral("[]"), QStringLiteral("@a:x")));
+        QVERIFY(!SilentAccounts::isSilent(QStringLiteral("not json"), QStringLiteral("@a:x")));
     }
 };
 

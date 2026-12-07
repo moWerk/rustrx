@@ -323,6 +323,13 @@ ListItem {
     readonly property bool tooLarge: failed && model.send_error === "too_large"
     // the key requests before it got no answer (keys/claim, the key share)
     readonly property bool encryptionFailed: failed && model.send_error === "encryption"
+    // refused by the room-key strategy (the core's session.rs, the author's
+    // 12-07): a person we verified has a new identity, or a device they did
+    // not verify; the menu opens their page (model.send_error_users)
+    readonly property bool identityChanged: failed && model.send_error === "identity"
+    readonly property bool unsignedDevice: failed && model.send_error === "unsigned_device"
+    readonly property string refusedFor: (identityChanged || unsignedDevice) && model.send_error_users && model.send_error_users.length
+                                         ? model.send_error_users[0] : ""
     // a picture or file on its way: the share of it the server has (0..1)
     readonly property bool uploading: model.send_state === "sending" && model.upload_total > 0
     readonly property real uploadFraction: uploading ? Math.min(1, model.upload_done / model.upload_total) : 0
@@ -1642,6 +1649,14 @@ ListItem {
                                           //: a message not sent: the server gave no answer to the key requests that encrypt it for the people in the room
                                           //% "Could not set up encryption with the other side, the server did not answer"
                                           ? qsTrId("rustrx-la-not-sent-encryption")
+                                          : msg.identityChanged
+                                          //: a message not sent: someone the user verified has new encryption keys; the message's menu opens their page (verify again or withdraw the verification)
+                                          //% "Not sent: someone you verified has a new identity. Open their page from this message's menu, verify them again or withdraw the verification, then send again."
+                                          ? qsTrId("rustrx-la-not-sent-identity")
+                                          : msg.unsignedDevice
+                                          //: a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it
+                                          //% "Not sent: someone you verified has a device they did not verify. Messages here go out again once they verify or remove it."
+                                          ? qsTrId("rustrx-la-not-sent-unsigned-device")
                                           //% "Not sent. Tap to send again."
                                           : qsTrId("rustrx-la-not-sent-tap")
                                 }
@@ -1844,6 +1859,15 @@ ListItem {
                         : app.avatarRadius > 0
                           ? "image://rxavatar/" + file + "?v=0&r=" + Math.round(app.avatarRadius * 1000)
                           : rustrx.picture(file)
+            }
+            // a tap opens the person's page (last active, devices; the
+            // author, 12-07); a long press the row's menu, as anywhere
+            MouseArea {
+                anchors.fill: parent
+                enabled: !msg.selecting && !!model.sender
+                onClicked: pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"),
+                                          { userId: model.sender, roomId: msg.roomId, name: model.sender_name || "" })
+                onPressAndHold: if (msg.menu) msg.openMenu()
             }
         }
     }
@@ -2144,7 +2168,7 @@ ListItem {
                                           function (k) { return rows[k] || 0 },
                                           // the reactions' line, Cancel upload, Send again, Discard
                                           msg.menuRoom((reactionRow.shown ? 1 : 0) + (cancellable ? 1 : 0)
-                                                       + (failed ? (tooLarge ? 1 : 2) : 0)))
+                                                       + (failed ? (tooLarge ? 1 : 2) : 0) + (refusedFor.length ? 1 : 0)))
             }
             // the reactions first: the five most used at a tap, the menu
             // closes after one; "more" opens the emoji picker for this message
@@ -2214,6 +2238,15 @@ ListItem {
                 //% "Send again"
                 text: qsTrId("rustrx-me-send-again")
                 onClicked: msg.resend(model.txn_id || "")
+            }
+            // refused for someone's identity or device: their page, with
+            // Verify and Withdraw verification
+            MenuItem {
+                visible: msg.refusedFor.length > 0
+                //: a message not sent because of someone's identity or device: opens that person's page
+                //% "Open their page"
+                text: qsTrId("rustrx-me-open-their-page")
+                onClicked: pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: msg.refusedFor, roomId: roomId })
             }
             MenuItem {
                 visible: failed

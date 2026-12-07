@@ -74,6 +74,10 @@ static const QList<Entry> &entries()
         // a USB headset's microphone in calls or the phone's, asked once
         // per device (CallRoute::setMic): { "usb:31b2:0113": false }
         { "callMics", QStringLiteral("{}") },
+        // the accounts whose notifications this phone does not show (App >
+        // Notifications, the per-session switch), as a JSON list of user
+        // IDs. Here: another app must not silence an account
+        { "silentAccounts", QStringLiteral("[]") },
     };
     return list;
 }

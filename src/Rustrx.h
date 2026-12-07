@@ -25,6 +25,7 @@
 #include "Presence.h"
 #include "RoomLists.h"
 
+#include <MDConfItem>
 #include <QDBusContext>
 #include <QElapsedTimer>
 #include <QHash>
@@ -96,6 +97,8 @@ struct Account {
     QString displayName;
     QString avatarPath;
     qint64 avatarVersion = 0;
+    // the people of its direct chats we verified (verified_users)
+    QSet<QString> verifiedUsers;
     // unsent text per room, as the store has it
     QHash<QString, QString> drafts;
 };
@@ -132,6 +135,9 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool deviceLogin READ deviceLogin NOTIFY stateChanged)
     Q_PROPERTY(bool qrRendezvous READ qrRendezvous NOTIFY stateChanged)
     Q_PROPERTY(bool notificationsOff READ notificationsOff NOTIFY stateChanged)
+    // the phone's clock in 24 hours (else 12, with AM/PM): formatTime follows it
+    Q_PROPERTY(bool hours24 READ hours24 NOTIFY hours24Changed)
+    Q_PROPERTY(int verifiedVersion READ verifiedVersion NOTIFY verifiedUsersChanged)
     // the shown account's rules on its server (Settings > App >
     // Notifications): account_notifications without "ev"; {} until known
     Q_PROPERTY(QVariantMap accountNotifications READ accountNotifications NOTIFY stateChanged)
@@ -535,6 +541,20 @@ public:
     // verification's flow id it is that verification's code instead
     // (verification_scan_qr)
     Q_INVOKABLE bool readQr(QObject *grab, const QString &verificationFlow = QString());
+    // a QR code in the picture as text (a matrix.to link, a Matrix ID),
+    // "" for none or for one that is not text: what QML opens with it
+    Q_INVOKABLE QString readQrText(QObject *grab);
+    // the room list's badge: whether account (its key; -1 the shown one)
+    // verified userId; verifiedVersion changes with every new list
+    Q_INVOKABLE bool verifiedIn(int account, const QString &userId) const;
+    int verifiedVersion() const { return m_verifiedVersion; }
+    // the phone's time zone (IANA), and the time now in one, as message
+    // times are (formatTime); "" for a zone the phone does not know
+    Q_INVOKABLE QString systemTimeZone() const;
+    Q_INVOKABLE QString timeIn(const QString &timeZone) const;
+    // a person's presence asked for where the sync brings none (a members
+    // list's rows), at most once a minute each (Presence::claim)
+    Q_INVOKABLE void askPresence(const QString &userId);
     Q_INVOKABLE void probeServer(const QString &user, const QString &homeserver);
     // hideChanges: joins, leaves and room changes stay out of its timeline
     // (Settings > App > Behaviour; the core's hidden_change)
@@ -643,7 +663,9 @@ public:
     // a mention tapped in the inbox leaves it (RoomLists::dismissInbox);
     // account: its key, or -1 for the shown one
     Q_INVOKABLE void dismissInbox(int account, const QString &eventId);
+    // HH:mm, or h:mm AM/PM where the phone's clock has 12 hours
     Q_INVOKABLE QString formatTime(const QVariant &ms) const;
+    bool hours24() const;
     Q_INVOKABLE QString formatDate(const QVariant &ms) const;
     // unsent text per room, kept across pages and restarts
     // a thread's draft with its root (rootId), the room's without
@@ -756,6 +778,12 @@ signals:
     void identityWarnings(const QString &roomId, const QVariantList &warnings);
     // how the room's members' devices stand: state unsigned, verified or ""
     void roomTrust(const QString &roomId, const QString &trust, int unsignedMembers);
+    // the room's outgoing key was dropped (discard_room_key)
+    void roomKeyDiscarded(const QString &roomId);
+    // one's own matrix.to link and its QR code: link, width, modules
+    void ownQr(const QVariantMap &qr);
+    void hours24Changed();
+    void verifiedUsersChanged();
     void recoveryKey(const QString &key);
     void recoveryDone();
     void members(const QString &roomId, const QVariantList &members);
@@ -1074,6 +1102,13 @@ private:
     CallState *m_callState;
     OtherPlayers *m_otherPlayers;
     Presence *m_presence;
+    // "Notifications on this phone" off for the account (SilentAccounts),
+    // and its push registration following that
+    bool accountSilent(const Account *a) const;
+    void applySilence();
+    int m_verifiedVersion = 0;
+    // the phone's 12/24 hour setting (ClockFormat)
+    MDConfItem *m_timeFormat;
     // sending files and pictures, avatars, media downloads, emote pictures
     Media *m_media;
     TimelineModel *m_timeline;

@@ -27,7 +27,10 @@ import "../components"
 // takes over. A code of the wrong kind is said so, and the camera looks on.
 // With verifyFlow, it is the code another device shows to verify with
 // (VerificationPage): read, it goes to that verification and the page
-// goes back to it.
+// goes back to it. With link, it is a person's or a room's code (a
+// matrix.to link, a Matrix ID, as Rustrx's own QR code page shows one):
+// it opens as a tapped link would, from outside (app.openMatrixUri).
+// Back on this page, it looks again.
 Page {
     id: page
     // the viewfinder is laid out for portrait (as on CameraPage)
@@ -36,6 +39,8 @@ Page {
     property bool grant
     // a verification's flow id: its QR code, not a login's
     property string verifyFlow
+    // a Matrix link's code, to start a chat or open a room (SearchPage)
+    property bool link
     // a picture is being read, a code went to the core and waits for its
     // answer, the answer came and the next page has the login
     property bool reading
@@ -49,11 +54,38 @@ Page {
         var w = Math.min(video.width, Tunables.qrScanWidth)
         reading = video.grabToImage(function(result) {
             page.reading = false
+            if (page.link) {
+                if (!page.sent) page.takeLink(rustrx.readQrText(result))
+                return
+            }
             if (!page.sent && rustrx.readQr(result, page.verifyFlow)) {
                 page.sent = true
                 page.refusal = ""
             }
         }, Qt.size(w, Math.round(w * video.height / video.width)))
+    }
+
+    // the code's text as a Matrix link: matrix.to and matrix: as they are, a
+    // bare ID made into one; "" for anything else
+    function matrixLink(text) {
+        if (/^https?:\/\/(www\.)?matrix\.to\/#\//.test(text) || /^matrix:(r|roomid|u)\//.test(text)) return text
+        if (/^[@#!][^:\s\/]+:[^\s\/]+$/.test(text)) return "https://matrix.to/#/" + text
+        return ""
+    }
+    function takeLink(text) {
+        if (!text.length) return          // no code in this picture
+        page.sent = true
+        var uri = matrixLink(text)
+        if (!uri.length) {
+            //: camera page, scanning to start a chat: the code holds something else
+            //% "This is not a Matrix ID or link."
+            page.refusal = qsTrId("rustrx-la-qr-scan-not-matrix")
+            again.restart()
+            return
+        }
+        page.refusal = ""
+        page.handedOver = true
+        app.openMatrixUri(uri, true)
     }
 
     function refusalText(reason) {
@@ -78,12 +110,17 @@ Page {
 
     // backed out while a code was on its way: that login is not wanted
     // (a verification's page cancels its own)
-    Component.onDestruction: if (sent && !handedOver && !verifyFlow.length) rustrx.command({ cmd: "login_cancel" })
+    Component.onDestruction: if (sent && !handedOver && !verifyFlow.length && !link) rustrx.command({ cmd: "login_cancel" })
+    // back from what a link opened: look for the next code
+    onStatusChanged: if (status === PageStatus.Active && link && handedOver) {
+        handedOver = false
+        sent = false
+    }
 
     Connections {
         target: rustrx
         onQrGrant: if (page.grant && page.sent && !page.handedOver) page.answer(progress)
-        onQrLogin: if (!page.grant && page.sent && !page.handedOver) page.answer(progress)
+        onQrLogin: if (!page.grant && !page.link && page.sent && !page.handedOver) page.answer(progress)
         // the verification took the code (or ended meanwhile): back to its page
         onQrVerification: if (page.verifyFlow.length && data.flow_id === page.verifyFlow && !page.handedOver) {
             page.handedOver = true
@@ -110,7 +147,7 @@ Page {
             again.restart()
         }
         onLoginError: {
-            if (page.grant || !page.sent || page.handedOver) return
+            if (page.grant || page.link || !page.sent || page.handedOver) return
             page.handedOver = true
             pageStack.replace(Qt.resolvedUrl("QrLoginPage.qml"), { scanned: true, error: app.loginErrorText(message, detail) })
         }
@@ -195,6 +232,10 @@ Page {
                     ? qsTrId("rustrx-la-qr-scan-reading")
                     : camera.cameraStatus !== Camera.ActiveStatus
                       ? qsTrId("rustrx-la-camera-starting")
+                      : page.link
+                        //: camera page, scanning to start a chat, at the bottom
+                        //% "Point the camera at the QR code of a person or a room."
+                        ? qsTrId("rustrx-la-qr-scan-link")
                       : page.verifyFlow.length
                         //: camera page while verifying, at the bottom
                         //% "Point the camera at the QR code the other device shows."

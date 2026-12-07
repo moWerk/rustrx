@@ -3633,10 +3633,6 @@
         <source>Your server (%1) cannot reach %2, so it cannot look up or join rooms there. Some servers do not connect to other servers at all.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-bt-account-notifications-on">
-        <source>Switch notifications on</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-la-account-notifications-off">
         <source>Notifications are switched off for this account on your server, maybe in another app. No message notifies until they are on again.</source>
         <translation type="unfinished"></translation>
@@ -5879,6 +5875,221 @@
     <message id="rustrx-bt-app-unlock">
         <source>Unlock</source>
         <extracomment>the app lock&apos;s cover: asks for the phone&apos;s security code again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-remove-other-devices">
+        <source>Removing the other devices</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (Devices, Remove all other devices)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-verify-device">
+        <source>Verifying the device</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (a person&apos;s page, a device&apos;s Verify)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-discard-room-key">
+        <source>Making a new room key</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (Room info, New room key)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-own-qr">
+        <source>Making your QR code</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (your own QR code)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-remove-other-devices">
+        <source>Remove all other devices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-remove-other-devices-note" numerus="yes">
+        <source>The server asks for your password before %n devices are logged out. This phone stays logged in.</source>
+        <extracomment>%n the devices that will be logged out</extracomment>
+        <translation>
+            <numerusform>The server asks for your password before %n device is logged out. This phone stays logged in.</numerusform>
+            <numerusform>The server asks for your password before %n devices are logged out. This phone stays logged in.</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-remove-other-devices-browser" numerus="yes">
+        <source>Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %n devices are logged out. This phone stays logged in.</source>
+        <extracomment>%n the devices that will be logged out</extracomment>
+        <translation>
+            <numerusform>Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %n device is logged out. This phone stays logged in.</numerusform>
+            <numerusform>Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %n devices are logged out. This phone stays logged in.</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-not-sent-identity">
+        <source>Not sent: someone you verified has a new identity. Open their page from this message&apos;s menu, verify them again or withdraw the verification, then send again.</source>
+        <extracomment>a message not sent: someone the user verified has new encryption keys; the message&apos;s menu opens their page (verify again or withdraw the verification)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-active-now">
+        <source>Active now</source>
+        <extracomment>person&apos;s page, under their status message: their server says they are active right now</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-last-active">
+        <source>Last active %1</source>
+        <extracomment>person&apos;s page: %1 how long ago, as the phone says it (&quot;5 minutes ago&quot;)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-verify-their-device">
+        <source>Verify this device</source>
+        <extracomment>a menu on one of another person&apos;s devices: verifies that device by comparing emoji with it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-qr-scan-not-matrix">
+        <source>This is not a Matrix ID or link.</source>
+        <extracomment>camera page, scanning to start a chat: the code holds something else</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-qr-scan-link">
+        <source>Point the camera at the QR code of a person or a room.</source>
+        <extracomment>camera page, scanning to start a chat, at the bottom</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-room-key-discarded">
+        <source>Your next message here goes with a new key</source>
+        <extracomment>after Room info&apos;s &quot;New room key&quot;: the room&apos;s key was dropped</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-discard-room-key">
+        <source>New room key</source>
+        <extracomment>Room info, encrypted room: replaces the key the room&apos;s messages are encrypted with</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-discard-room-key-hint">
+        <source>Your next message goes with a new key, shared with the members&apos; devices as they are now. Use it after removing a device or a member you no longer trust. Older messages keep their key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-scan-qr">
+        <source>Scan a QR code</source>
+        <extracomment>Add room or contact: the camera reads someone&apos;s QR code (their Matrix ID) to start a chat</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-own-qr">
+        <source>My QR code</source>
+        <extracomment>Add room or contact: opens one&apos;s own Matrix ID as a QR code</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-own-qr-hint">
+        <source>Someone who scans this can start a chat with you. It shows only your Matrix ID.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-notify-this-phone">
+        <source>Notifications on this phone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-notify-this-phone-hint">
+        <source>For %1. Off: this phone shows no messages, calls, invitations or requests to join of this account, and takes its push registration off. Your other apps notify as before.</source>
+        <extracomment>%1 the shown account&apos;s Matrix ID</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-account-notifications">
+        <source>Notifications for this account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-account-notifications-hint">
+        <source>Off: your server notifies none of your apps of anything, until it is on again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-user-mention">
+        <source>Mentions of you</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-user-mention-hint">
+        <source>A message that mentions you (picked from the list as you type) notifies.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-display-name">
+        <source>Your display name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-display-name-hint">
+        <source>A message with your display name in its text notifies, from apps that do not mark mentions.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-user-name">
+        <source>Your user name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-user-name-hint">
+        <source>A message with “%1” in its text notifies, from apps that do not mark mentions.</source>
+        <extracomment>%1 the user name, the part of the Matrix ID between @ and :</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-bot-notices">
+        <source>Messages from bots</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-bot-notices-hint">
+        <source>Notices, the kind of message bots send. Off by default on most servers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-recovery-passphrase">
+        <source>Passphrase (optional)</source>
+        <extracomment>optional, before turning on the key backup</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-recovery-passphrase-hint">
+        <source>It opens the backup too, like the recovery key. Without one, the key alone does.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-new-key-passphrase-hint">
+        <source>It opens the backup too, like the new key. An old passphrase stops working either way.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-not-sent-unsigned-device">
+        <source>Not sent: someone you verified has a device they did not verify. Messages here go out again once they verify or remove it.</source>
+        <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-open-their-page">
+        <source>Open their page</source>
+        <extracomment>a message not sent because of someone&apos;s identity or device: opens that person&apos;s page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-block-device">
+        <source>Changing the device&apos;s trust</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (a person&apos;s device, Block or Unblock)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-act-time-zone">
+        <source>Sharing your time zone</source>
+        <extracomment>what was tried, in an error&apos;s lead-in (Settings, Share my time zone)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-their-local-time">
+        <source>Local time %1 (%2)</source>
+        <extracomment>person&apos;s page: %1 the time where they are now, %2 their time zone&apos;s name (Europe/Berlin)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-block-device">
+        <source>Blocking the device</source>
+        <extracomment>remorse on a person&apos;s device: it gets no keys to your messages from now on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-unblock-device">
+        <source>Unblock this device</source>
+        <extracomment>a menu on one of another person&apos;s blocked devices: it gets keys again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-block-device">
+        <source>Block this device</source>
+        <extracomment>a menu on one of another person&apos;s devices: it gets no keys to your messages any more</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-device-blocked">
+        <source>Blocked: gets no keys to your messages</source>
+        <extracomment>person&apos;s page, under one of their devices the user blocked</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-share-time-zone">
+        <source>Share my time zone</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-share-time-zone-hint">
+        <source>In your profile, so others see your local time: %1, the phone&apos;s time zone, changing with it.</source>
+        <extracomment>%1 the phone&apos;s time zone (Europe/Berlin)</extracomment>
         <translation type="unfinished"></translation>
     </message>
 </context>

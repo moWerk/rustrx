@@ -13,16 +13,30 @@ impl Core {
         Ok(())
     }
 
-    pub(crate) async fn recovery_enable(&self) -> Result<()> {
+    /// The backup on, with a recovery key, and a passphrase that opens it
+    /// too where one is given (recovery_recover takes either).
+    pub(crate) async fn recovery_enable(&self, passphrase: Option<&str>) -> Result<()> {
         let client = self.client().await?;
-        let key = client.encryption().recovery().enable().wait_for_backups_to_upload().await?;
+        let recovery = client.encryption().recovery();
+        let enable = recovery.enable().wait_for_backups_to_upload();
+        let key = match passphrase {
+            Some(p) => enable.with_passphrase(p).await?,
+            None => enable.await?,
+        };
         self.emit(json!({"ev": "recovery_key", "recovery_key": key}));
         Ok(())
     }
 
-    pub(crate) async fn recovery_reset(&self) -> Result<()> {
+    /// A new recovery key, and with `passphrase` a new passphrase beside it;
+    /// the old key (and an old passphrase) stop working.
+    pub(crate) async fn recovery_reset(&self, passphrase: Option<&str>) -> Result<()> {
         let client = self.client().await?;
-        let key = client.encryption().recovery().reset_key().await?;
+        let recovery = client.encryption().recovery();
+        let reset = recovery.reset_key();
+        let key = match passphrase {
+            Some(p) => reset.with_passphrase(p).await?,
+            None => reset.await?,
+        };
         self.emit(json!({"ev": "recovery_key", "recovery_key": key}));
         Ok(())
     }
@@ -161,34 +175,109 @@ impl Core {
     pub(crate) async fn delete_device(&self, device_id: String, password: String, session: Option<String>) -> Result<()> {
         let client = self.client().await?;
         let id: OwnedDeviceId = device_id.into();
-        let ids = [id];
+        let done = self.delete_device_ids(&client, &[id], password, session).await?;
+        if let Some(gone) = done {
+            self.emit(json!({"ev": "device_deleted", "device_id": gone}));
+        }
+        Ok(())
+    }
+
+    /// Every device of the account but this one logged out in one request,
+    /// confirmed as one device's removal is: "device_deleted" with an empty
+    /// `device_id` (the page's "device_confirm_page" too).
+    pub(crate) async fn delete_other_devices(&self, password: String, session: Option<String>) -> Result<()> {
+        let client = self.client().await?;
+        let own = client.device_id().context("no device id")?.to_owned();
+        let all: Vec<OwnedDeviceId> = client.devices().await?.devices.into_iter().map(|d| d.device_id).collect();
+        let ids = other_devices(all, &own);
+        if ids.is_empty() {
+            bail!("there is no other device to remove");
+        }
+        tracing::info!(devices = ids.len(), "devices: removing every other device");
+        if self.delete_device_ids(&client, &ids, password, session).await?.is_some() {
+            self.emit(json!({"ev": "device_deleted", "device_id": ""}));
+        }
+        Ok(())
+    }
+
+    /// The removal of `ids` with the server's confirmation. Some(the event's
+    /// device_id) when done, None when the sign-in page was asked for.
+    async fn delete_device_ids(&self, client: &Client, ids: &[OwnedDeviceId], password: String, session: Option<String>) -> Result<Option<String>> {
+        // one device names itself in the events; several are "" (all others)
+        let named = if ids.len() == 1 { ids[0].to_string() } else { String::new() };
         if let Some(session) = session {
             // back from the page: a second refusal means it was not finished
-            if let Err(e) = client.delete_devices(&ids, Some(AuthData::fallback_acknowledgement(session))).await {
+            if let Err(e) = client.delete_devices(ids, Some(AuthData::fallback_acknowledgement(session))).await {
                 if e.as_uiaa_response().is_some() {
                     bail!("the sign-in page was not finished; tap Remove again");
                 }
                 return Err(e.into());
             }
-        } else if let Err(e) = client.delete_devices(&ids, None).await {
+        } else if let Err(e) = client.delete_devices(ids, None).await {
             let info = e.as_uiaa_response().context(format!("{e}"))?;
             match removal_stage(&info.flows, !password.is_empty()) {
                 RemovalStage::Password => {
-                    let auth = password_auth(&client, info, &password, "remove a device; remove it from another client or the server's own page")?;
-                    client.delete_devices(&ids, Some(auth)).await?;
+                    let auth = password_auth(client, info, &password, "remove a device; remove it from another client or the server's own page")?;
+                    client.delete_devices(ids, Some(auth)).await?;
                 }
                 RemovalStage::Browser => {
                     let session = info.session.clone().context("the server gave no session for its sign-in page")?;
                     let url = sso_fallback_url(&client.homeserver(), &session);
-                    self.emit(json!({"ev": "device_confirm_page", "device_id": ids[0].as_str(), "url": url, "session": session}));
-                    return Ok(());
+                    self.emit(json!({"ev": "device_confirm_page", "device_id": named, "url": url, "session": session}));
+                    return Ok(None);
                 }
                 RemovalStage::None => {
                     bail!("this server asks for a step Rustrx cannot do to remove a device; remove it from another client or the server's own page")
                 }
             }
         }
-        self.emit(json!({"ev": "device_deleted", "device_id": ids[0].as_str()}));
+        Ok(Some(named))
+    }
+
+    /// One's own time zone in the profile (MSC4175), the phone's IANA name,
+    /// or none to take it out: the stable field, and the unstable one other
+    /// clients read meanwhile. A server without the stable field (no
+    /// extended profiles) gets the unstable one alone. "profile" again.
+    pub(crate) async fn set_time_zone(&self, tz: Option<&str>) -> Result<()> {
+        use matrix_sdk::ruma::profile::{ProfileFieldName, ProfileFieldValue};
+        let client = self.client().await?;
+        let account = client.account();
+        match tz {
+            Some(tz) => {
+                if !super::rooms::time_zone_ok(tz) {
+                    bail!("not a time zone name: {tz}");
+                }
+                let stable = account.set_profile_field(ProfileFieldValue::TimeZone(tz.to_owned())).await;
+                let unstable = account
+                    .set_profile_field(ProfileFieldValue::new(super::rooms::TZ_UNSTABLE, json!(tz))?)
+                    .await;
+                if stable.is_err() && unstable.is_err() {
+                    stable?;
+                }
+            }
+            None => {
+                let stable = account.delete_profile_field(ProfileFieldName::TimeZone).await;
+                let unstable = account.delete_profile_field(super::rooms::TZ_UNSTABLE.into()).await;
+                if stable.is_err() && unstable.is_err() {
+                    stable?;
+                }
+            }
+        }
+        tracing::info!(shared = tz.is_some(), "profile: time zone set");
+        self.profile().await
+    }
+
+    /// One's own Matrix ID as a matrix.to link, and its QR code to draw:
+    /// "own_qr". A scan of it opens a chat with us in any Matrix app.
+    pub(crate) async fn own_qr(&self) -> Result<()> {
+        let client = self.client().await?;
+        let user = client.user_id().context("not logged in")?;
+        let link = user_link(user.as_str());
+        let mut ev = json!({"ev": "own_qr", "link": link});
+        if let (Value::Object(o), Value::Object(m)) = (&mut ev, super::qrlink::code_modules(&qrcode::QrCode::new(link.as_bytes())?)) {
+            o.extend(m);
+        }
+        self.emit(ev);
         Ok(())
     }
 
@@ -299,7 +388,11 @@ impl Core {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as u64);
-        self.emit(json!({"ev": "profile", "display_name": name,
+        // one's own time zone as the profile has it (MSC4175), for the switch
+        let user = client.user_id().context("not logged in")?.to_owned();
+        let time_zone = client.account().fetch_user_profile_of(&user).await.ok()
+            .and_then(|p| super::rooms::time_zone_from(|k| p.get(k).cloned()));
+        self.emit(json!({"ev": "profile", "display_name": name, "time_zone": time_zone,
                          "user_id": client.user_id().map(|u| u.to_string()),
                          "avatar_path": avatar, "avatar_v": version}));
         Ok(())
@@ -503,6 +596,18 @@ fn takes_password(flows: &[matrix_sdk::ruma::api::client::uiaa::AuthFlow]) -> bo
     flows.iter().any(|f| f.stages.contains(&AuthType::Password))
 }
 
+/// The devices to log out for "remove all other devices": every one but
+/// this phone's.
+fn other_devices(all: Vec<OwnedDeviceId>, own: &matrix_sdk::ruma::DeviceId) -> Vec<OwnedDeviceId> {
+    all.into_iter().filter(|d| d.as_str() != own.as_str()).collect()
+}
+
+/// A person's matrix.to link, as other apps make it (the ID unencoded:
+/// "@" and ":" are allowed in the fragment).
+pub(crate) fn user_link(user_id: &str) -> String {
+    format!("https://matrix.to/#/{user_id}")
+}
+
 /// How many names a key export tries in one day (`name`, `name-2`, ...).
 const KEY_EXPORT_NAMES: usize = 99;
 
@@ -609,6 +714,24 @@ mod tests {
         assert!(!confirms_in_browser(&[pw.clone(), sso.clone()]));
         assert!(!confirms_in_browser(&[pw]));
         assert!(!confirms_in_browser(&[]));
+    }
+
+    /// Every device but this phone's goes, this phone never.
+    /// Planted-bug: `!=` turned into `==` (only this phone logged out).
+    #[test]
+    fn remove_all_others_keeps_this_phone() {
+        let ids: Vec<OwnedDeviceId> = vec!["AAA".into(), "OWN".into(), "BBB".into()];
+        let own: OwnedDeviceId = "OWN".into();
+        let others = other_devices(ids, &own);
+        assert_eq!(others, vec![OwnedDeviceId::from("AAA"), OwnedDeviceId::from("BBB")]);
+        assert!(other_devices(vec!["OWN".into()], &own).is_empty());
+    }
+
+    /// The link other apps open as a person. Planted-bug: a room's "!"
+    /// or the old "#/user/" path.
+    #[test]
+    fn own_link_is_the_matrix_to_person_link() {
+        assert_eq!(user_link("@rustrx-dev:tchncs.de"), "https://matrix.to/#/@rustrx-dev:tchncs.de");
     }
 
     /// Planted-bug: send the name untrimmed (a blank name is taken).

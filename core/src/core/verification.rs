@@ -404,6 +404,25 @@ impl Core {
         Ok(())
     }
 
+    /// One of another person's devices, verified with that device alone
+    /// (a request to it, not to the person's direct chat): the flow then
+    /// goes as for a person. Whether its end also verifies the person is
+    /// the SDK's (the identity the device sends in its MAC; not tried on a
+    /// phone yet). The SDK signs only our own
+    /// devices by hand (Device::verify), so it is always the comparison.
+    pub(crate) async fn verify_device(&'static self, user_id: &str, device_id: &str) -> Result<()> {
+        let client = self.client().await?;
+        let user = UserId::parse(user_id.trim())?;
+        if client.user_id() == Some(&*user) {
+            bail!("own devices are verified from the own device list");
+        }
+        let id: OwnedDeviceId = device_id.trim().into();
+        let device = client.encryption().get_device(&user, &id).await?.context("no such device of theirs is known")?;
+        let req = device.request_verification_with_methods(our_methods()).await?;
+        self.spawn_login_task(self.watch_request(req)).await;
+        Ok(())
+    }
+
     pub(crate) async fn verification_accept(&self, flow: &str) -> Result<()> {
         self.request(flow).await?.accept_with_methods(our_methods()).await?;
         Ok(())

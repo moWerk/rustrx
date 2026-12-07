@@ -49,6 +49,8 @@ Item {
     property alias notifyEmoji: cfg.notifyEmoji
     // the stand-in's line in the events view, on unless switched off
     property alias showBackgroundLine: cfg.showBackgroundLine
+    // the accounts this phone shows no notifications of (accountSilent)
+    property alias silentAccounts: cfg.silentAccounts
 
     Connections {
         target: rustrx
@@ -59,6 +61,7 @@ Item {
         // every account's rooms notify (account: whose); not the shown
         // account's room in front of you
         onNewMessages: {
+            if (service.accountSilent(account)) return
             if (!rustrx.standIn && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked && !service.appLocked
                     && account === rustrx.accountKey && roomId === rustrx.openRoomId) return
             service.notify(account, roomId, roomName, count)
@@ -81,7 +84,7 @@ Item {
         }
         onReplySent: service.markRead(roomId, undefined, undefined, account)
         onReplyFailed: service.notifyReplyFailed(account, roomId, kept)
-        onMemberJoined: if (service.notifyJoins) service.notifyJoin(account, roomId, roomName, name)
+        onMemberJoined: if (service.notifyJoins && !service.accountSilent(account)) service.notifyJoin(account, roomId, roomName, name)
         onReactRequested: {
             service.closeNotification(account, roomId)
             service.countEmoji(key)
@@ -103,11 +106,11 @@ Item {
             service.presenceSet = now
         }
         // from someone we share no room with: no banner, if so set
-        onInvited: if (known || cfg.strangerInvites) service.notifyInvite(account, roomId, roomName, inviter, direct)
+        onInvited: if ((known || cfg.strangerInvites) && !service.accountSilent(account)) service.notifyInvite(account, roomId, roomName, inviter, direct)
         onInviteGone: service.closeInvite(account, roomId)
         onCallRing: service.ringCall(account, roomId, roomName, senderName, ring, eventId, expiresMs)
-        onNewKnock: service.notifyKnock(account, roomName, isSpace, name, reason)
-        onPushNotification: service.notifyPush(account, roomId, eventId, roomName, senderName, body, isDm, provisional)
+        onNewKnock: if (!service.accountSilent(account)) service.notifyKnock(account, roomName, isSpace, name, reason)
+        onPushNotification: if (!service.accountSilent(account)) service.notifyPush(account, roomId, eventId, roomName, senderName, body, isDm, provisional)
         onPushRetracted: service.retractPush(account, roomId, eventId)
         // each account's requests have their own line
         onAccountKnocksChanged: if (rustrx.knockCountIn(account) === 0) service.closeKnocks(account)
@@ -289,6 +292,26 @@ Item {
                 actions.push(action("react" + i, "reactFromAccountNotification", [ a, roomId, eventId, emoji[i] ], emoji[i], viaPush))
         }
         return actions
+    }
+
+    // the per-session switch (App > Notifications): this phone shows nothing
+    // of an account in its list (its calls and push registration: Rustrx::
+    // accountSilent); verifications still ask
+    function silentIds() {
+        try { return JSON.parse(cfg.silentAccounts || "[]") } catch (e) { return [] }
+    }
+    function accountSilent(account) {
+        var ids = silentIds()
+        if (!ids.length) return false
+        var all = rustrx.accounts
+        for (var i = 0; i < all.length; i++)
+            if (all[i].key === account) return ids.indexOf(all[i].user_id) >= 0
+        return false
+    }
+    function setAccountSilent(userId, silent) {
+        var ids = silentIds().filter(function (u) { return u !== userId })
+        if (silent) ids.push(userId)
+        cfg.silentAccounts = JSON.stringify(ids)
     }
 
     // With several accounts, which one a row or page is for: its name, or

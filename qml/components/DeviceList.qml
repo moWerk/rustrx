@@ -36,7 +36,21 @@ Column {
     // no account service and a login without password: the server's page confirms
     property bool removeInBrowser
     // a removal waiting for the server's sign-in page: { deviceId, session }
+    // (deviceId "": every other device)
     property var confirming: null
+    // the devices besides this phone, for "Remove all other devices"
+    readonly property int otherCount: deviceModel.count > 0 ? deviceModel.count - currentCount : 0
+    property int currentCount
+
+    // every device but this phone logged out, confirmed as one is (Devices
+    // page's pulley; not with an account service, whose page removes them)
+    function removeOthers() {
+        if (devicesColumn.accountUrl.length || devicesColumn.otherCount < 1) return
+        if (devicesColumn.removeInBrowser)
+            pageStack.push(browserDialog, { others: true })
+        else
+            pageStack.push(passwordDialog, { others: true })
+    }
 
     Component.onCompleted: rustrx.command({ cmd: "devices" })
     Connections {
@@ -51,7 +65,10 @@ Column {
             var c = devicesColumn.confirming
             if (c) {
                 devicesColumn.confirming = null
-                rustrx.command({ cmd: "delete_device", device_id: c.deviceId, password: "", session: c.session })
+                if (c.deviceId.length)
+                    rustrx.command({ cmd: "delete_device", device_id: c.deviceId, password: "", session: c.session })
+                else
+                    rustrx.command({ cmd: "delete_other_devices", password: "", session: c.session })
             }
         }
     }
@@ -83,7 +100,7 @@ Column {
         ListItem {
             id: item
             width: devicesColumn.width
-            // a third line for an unverified device
+            // more lines for an unverified device and the last address
             contentHeight: Math.max(Theme.itemSizeMedium, info.height + 2 * Theme.paddingSmall)
             // this phone can be renamed, not removed here
             menu: deviceMenu
@@ -138,6 +155,17 @@ Column {
                     font.pixelSize: Theme.fontSizeSmall
                     color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
                     text: model.device_id + (model.last_seen_ts ? "  " + app.dayLabel(model.last_seen_ts) + " " + rustrx.formatTime(model.last_seen_ts) : "")
+                }
+                // the address it was last seen from, as Fractal and nheko show
+                // it, on a line of its own (the author, 12-07: the long date
+                // cut it off)
+                Label {
+                    visible: model.last_seen_ip.length > 0
+                    width: parent.width
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                    text: model.last_seen_ip
                 }
                 Label {
                     visible: model.unverified
@@ -216,23 +244,33 @@ Column {
         Dialog {
             property string deviceId
             property string deviceName
+            // every device but this phone (removeOthers)
+            property bool others
             property alias password: field.text
             canAccept: field.text.length > 0
-            onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId, password: password })
+            onAccepted: rustrx.command(others ? { cmd: "delete_other_devices", password: password }
+                                              : { cmd: "delete_device", device_id: deviceId, password: password })
             Column {
                 width: parent.width
                 DialogHeader {
-                    //% "Remove device"
-                    title: qsTrId("rustrx-he-remove-device")
+                    title: others
+                           //% "Remove all other devices"
+                           ? qsTrId("rustrx-me-remove-other-devices")
+                           //% "Remove device"
+                           : qsTrId("rustrx-he-remove-device")
                 }
                 Label {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * x
                     wrapMode: Text.Wrap
                     color: Theme.highlightColor
-                    //: %1 device name
-                    //% "The server asks for your password before %1 is logged out."
-                    text: qsTrId("rustrx-la-remove-device-note").arg(deviceName)
+                    text: others
+                          //: %n the devices that will be logged out
+                          //% "The server asks for your password before %n devices are logged out. This phone stays logged in."
+                          ? qsTrId("rustrx-la-remove-other-devices-note", devicesColumn.otherCount)
+                          //: %1 device name
+                          //% "The server asks for your password before %1 is logged out."
+                          : qsTrId("rustrx-la-remove-device-note").arg(deviceName)
                 }
                 PasswordField {
                     id: field
@@ -253,20 +291,27 @@ Column {
         Dialog {
             property string deviceId
             property string deviceName
-            onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId, password: "" })
+            property bool others
+            onAccepted: rustrx.command(others ? { cmd: "delete_other_devices", password: "" }
+                                              : { cmd: "delete_device", device_id: deviceId, password: "" })
             Column {
                 width: parent.width
                 DialogHeader {
-                    title: qsTrId("rustrx-he-remove-device")
+                    title: others ? qsTrId("rustrx-me-remove-other-devices")
+                                  : qsTrId("rustrx-he-remove-device")
                 }
                 Label {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * x
                     wrapMode: Text.Wrap
                     color: Theme.highlightColor
-                    //: %1 device name
-                    //% "Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %1 is logged out."
-                    text: qsTrId("rustrx-la-remove-device-browser").arg(deviceName)
+                    text: others
+                          //: %n the devices that will be logged out
+                          //% "Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %n devices are logged out. This phone stays logged in."
+                          ? qsTrId("rustrx-la-remove-other-devices-browser", devicesColumn.otherCount)
+                          //: %1 device name
+                          //% "Your server confirms this on its sign-in page, which opens in the browser. Come back to Rustrx when you are done there, and %1 is logged out."
+                          : qsTrId("rustrx-la-remove-device-browser").arg(deviceName)
                 }
             }
         }
@@ -279,14 +324,18 @@ Column {
             devicesColumn.accountUrl = accountUrl
             devicesColumn.removeInBrowser = removeInBrowser
             deviceModel.clear()
+            var current = 0
             for (var i = 0; i < devices.length; i++) {
                 // only a device with encryption keys can be verified
                 var d = devices[i]
                 d.unverified = d.keys === true && d.verified === false
                 // a ListModel role keeps its first type: no nulls
                 d.manage_url = d.manage_url || ""
+                d.last_seen_ip = d.last_seen_ip || ""
+                if (d.current === true) current++
                 deviceModel.append(d)
             }
+            devicesColumn.currentCount = current
         }
         onDeviceDeleted: rustrx.command({ cmd: "devices" })
         onDeviceConfirmPage: if (app.openExternal(url)) devicesColumn.confirming = { deviceId: deviceId, session: session }

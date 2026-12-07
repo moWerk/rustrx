@@ -449,6 +449,16 @@ ListItem {
                 sourceSize.width: Math.round(item.previewIconSize * 0.9)
                 sourceSize.height: Math.round(item.previewIconSize * 0.9)
             }
+            // a direct chat's person we verified (verified_users): the
+            // check of the verified marks elsewhere, in the security colour
+            Image {
+                visible: !invited && model.is_dm === true && !!model.dm_user
+                         && rustrx.verifiedVersion >= 0 && rustrx.verifiedIn(item.account, model.dm_user)
+                anchors.verticalCenter: parent.verticalCenter
+                source: visible ? "image://theme/icon-s-accept?" + Tunables.securityComplete : ""
+                sourceSize.width: item.previewIconSize
+                sourceSize.height: item.previewIconSize
+            }
             Image {
                 visible: model.encrypted && !invited
                 anchors.verticalCenter: parent.verticalCenter

@@ -94,6 +94,8 @@ HEADERS += src/Rustrx.h \
     src/StoreKeyGuard.h \
     src/NameProof.h \
     src/Presence.h \
+    src/ClockFormat.h \
+    src/SilentAccounts.h \
     src/InstallCheck.h \
     src/rustrx_core.h
 

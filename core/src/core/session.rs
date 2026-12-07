@@ -499,6 +499,12 @@ impl Core {
                     auto_enable_backups: true,
                 })
                 .handle_refresh_tokens()
+                // consts.rs: a send to a verified person's changed identity
+                // or unverified device fails (the identity warning can fire);
+                // the send queue keeps it as failed (serialize.rs
+                // `send_problem`), and an invitation that hands over the
+                // room's history to such a person fails the same way
+                .with_room_key_recipient_strategy(room_key_strategy())
                 // the room's earlier keys go with an invitation where its
                 // history is shared (MSC4268), and come with one: the SDK's
                 // default since 0.17, pinned so a change of it is seen
@@ -632,17 +638,18 @@ impl Core {
         // in the app and the stand-in, not in a process woken for one push
         let expiry = self.rt.spawn(self.auto_delete_task(client.clone()));
         let late = self.rt.spawn(self.auto_save_late_task(client.clone()));
+        let verified = self.rt.spawn(self.verified_users_task(client.clone()));
         {
             let mut st = self.state.lock().await;
             if st.generation != generation {
                 // ended already (an expired session's first request)
-                for t in [watch, rooms, sends, rules, expiry, late] {
+                for t in [watch, rooms, sends, rules, expiry, late, verified] {
                     t.abort();
                 }
                 return Ok(());
             }
             st.login_tasks.retain(|t| !t.is_finished());
-            st.login_tasks.extend([watch, rooms, sends, rules, expiry, late]);
+            st.login_tasks.extend([watch, rooms, sends, rules, expiry, late, verified]);
         }
         self.start_sync(client).await
     }

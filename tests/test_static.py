@@ -536,7 +536,9 @@ def test_dev_hook_takes_only_the_test_commands():
     never = {"export_keys", "import_keys", "logout", "delete_device", "login_password",
              "login_sso", "login_oauth", "login_qr", "qr_check_code", "recovery_recover",
              "recovery_enable", "recovery_reset", "identity_reset", "push_set", "push_remove",
-             "send_file", "get_media"}
+             "send_file", "get_media",
+             # 0.9.1: every other device logged out; a room's key dropped
+             "delete_other_devices", "discard_room_key"}
     assert not allowed & never
     dev = read("src/Rustrx.cpp")
     dev = dev[dev.index("QString Rustrx::dev("):]
@@ -1226,7 +1228,9 @@ def test_no_dialog_handler_is_made_in_a_context_menu():
     assert not bad
     devices = code(ROOT / "qml/components/DeviceList.qml")
     assert 'onAccepted: rustrx.command({ cmd: "rename_device", device_id: deviceId' in devices
-    assert 'onAccepted: rustrx.command({ cmd: "delete_device", device_id: deviceId' in devices
+    # the dialogs send it themselves, for one device or (0.9.1) every other
+    assert len(re.findall(r'onAccepted: rustrx\.command\(others \? \{ cmd: "delete_other_devices"[^\n]*\n'
+                          r'\s*: \{ cmd: "delete_device", device_id: deviceId', devices)) == 2
 
 
 def test_no_search_field_in_a_list_header():
@@ -2215,3 +2219,62 @@ def test_a_volume_key_silences_a_ring():
     perm = perm[:perm.index("\n    }\n")]
     assert 'enabled: page.callState === "incoming"' in perm and "Resource.ScaleButton" in perm
     assert "Keys.onVolumeDownPressed: silenceRing()" in v and "Keys.onVolumeUpPressed: silenceRing()" in v
+
+
+def test_silent_accounts_are_private_and_gate_every_line():
+    """The per-session switch's list lives in Rustrx's own file, not in
+    dconf where any app could silence an account, and every kind of line
+    it is about asks it first, calls too (the author, 12-07). Planted-bug:
+    the alias on `look`, onPushNotification without the check, or the
+    ring emitted before the check."""
+    settings = read("qml/components/Settings.qml")
+    assert "property alias silentAccounts: own.silentAccounts" in settings
+    dconf = settings[settings.index("ConfigurationGroup {"):]
+    assert "silentAccounts" not in dconf
+    assert '{ "silentAccounts", QStringLiteral("[]") }' in read("src/PrivateSettings.cpp")
+    service = read("qml/Service.qml")
+    for handler in ("onNewMessages:", "onPushNotification:", "onInvited:", "onNewKnock:", "onMemberJoined:"):
+        line = service[service.index(handler):]
+        line = line[:line.index("\n        on", 1)]
+        assert "accountSilent(account)" in line, handler
+    # calls: dropped in C++ (Rustrx::accountSilent), and the push registration follows
+    cpp = read("src/Rustrx.cpp")
+    ring = cpp[cpp.index('type == QLatin1String("call_ring")'):]
+    assert ring.index("accountSilent(a)") < ring.index("emit callRing(")
+    voip = cpp[cpp.index("if (type == QLatin1String(\"voip\") && accountSilent(a)"):]
+    assert voip.index("m.call.invite") < voip.index("m_voip->handleEvent(ev)")
+    assert 'key == QLatin1String("silentAccounts")' in cpp and "applySilence();" in cpp
+
+
+def test_blocking_a_device_asks_first_and_unblocking_does_not():
+    """Block (the SDK's blacklist: no keys to that device) runs only after
+    the row's remorse (the author's "with a confirm", 12-07); Unblock goes
+    at once. Planted-bug: the command sent before the remorse, or the
+    remorse skipped for Block."""
+    s = code(ROOT / "qml/pages/UserPage.qml")
+    fn = s[s.index("function setBlocked(blocked)"):]
+    fn = fn[:fn.index("\n                    }\n")]
+    first = fn.index("if (!blocked) {")
+    assert fn.index("remorseAction(") > first
+    after = fn[fn.index("remorseAction("):]
+    assert "core.command(c)" in after
+    assert fn[:fn.index("remorseAction(")].count("rustrx.command(c)") == 1  # Unblock's only
+
+
+def test_the_accounts_notifications_are_on_the_account_tab():
+    """The account's notification switches (this phone, the server's
+    master rule, the defaults, the push rules, Keywords) are on Settings >
+    Account, one section; App keeps the app-wide ones (the author, 12-07).
+    Planted-bug: a push-rule switch left on the App tab."""
+    account = code(ROOT / "qml/pages/settings/AccountTab.qml")
+    app_tab = code(ROOT / "qml/pages/settings/AppTab.qml")
+    keys = ["notify-this-phone", "account-notifications", "default-dm", "default-group", "rule-room-mention",
+            "rule-user-mention", "rule-display-name", "rule-user-name", "rule-invites", "rule-calls",
+            "rule-bot-notices", "keywords"]
+    for k in keys:
+        assert f'objectName: "{k}"' in account, k
+        assert f'objectName: "{k}"' not in app_tab, k
+    section = account.index('SectionHeader { text: qsTrId("rustrx-se-notifications") }')
+    assert all(section < account.index(f'objectName: "{k}"') for k in keys)
+    for k in ["closed-mode", "notify-reply", "notify-reactions", "notify-joins"]:
+        assert f'objectName: "{k}"' in app_tab, k

@@ -41,6 +41,18 @@ Page {
     // their status message (rustrx.presence; asked for here, since sliding
     // sync brings no presence)
     readonly property string statusMsg: rustrx.presence.version >= 0 ? rustrx.presence.of(userId).status_msg || "" : ""
+    // when they were last active, as their server says: "" when it does not
+    readonly property string lastActive: {
+        if (rustrx.presence.version < 0) return ""
+        var p = rustrx.presence.of(userId)
+        //: person's page, under their status message: their server says they are active right now
+        //% "Active now"
+        if (p.currently_active === true) return qsTrId("rustrx-la-active-now")
+        if (p.last_active_ms === undefined || p.last_active_ms < 0) return ""
+        //: person's page: %1 how long ago, as the phone says it ("5 minutes ago")
+        //% "Last active %1"
+        return qsTrId("rustrx-la-last-active").arg(Format.formatDate(new Date(Date.now() - p.last_active_ms), Formatter.TimeElapsed))
+    }
     Component.onCompleted: {
         load()
         rustrx.command({ cmd: "get_presence", user_id: userId })
@@ -56,7 +68,7 @@ Page {
         onSharedRooms: if (userId === page.userId) page.sharedRooms = rooms
         onErrorOccurred: {
             if (cmd === "user_info" || cmd === "kick" || cmd === "ban" || cmd === "unban"
-                    || cmd === "verify_user" || cmd === "set_user_level"
+                    || cmd === "verify_user" || cmd === "verify_device" || cmd === "set_device_blocked" || cmd === "set_user_level"
                     || cmd === "identity_pin" || cmd === "identity_withdraw") { page.loaded = true; page.load() }
             // a refused role goes back and says why (decision 3, 0.8 audit)
             if (cmd === "set_user_level" && page.roleBox) page.roleBox.revert(app.friendlyError(cmd, message))
@@ -234,6 +246,24 @@ Page {
                 kind: "status"
                 text: page.statusMsg
             }
+            // and when they were last active (the server's presence)
+            Note {
+                kind: "status"
+                visible: !page.info.is_self && text.length > 0
+                text: page.lastActive
+            }
+            // their local time, where their profile has a time zone (MSC4175)
+            Note {
+                kind: "status"
+                visible: !page.info.is_self && text.length > 0
+                text: {
+                    var unused = app.now, h = rustrx.hours24
+                    var t = page.info.time_zone ? rustrx.timeIn(page.info.time_zone) : ""
+                    //: person's page: %1 the time where they are now, %2 their time zone's name (Europe/Berlin)
+                    //% "Local time %1 (%2)"
+                    return t.length ? qsTrId("rustrx-la-their-local-time").arg(t).arg(page.info.time_zone) : ""
+                }
+            }
 
             // their picture, as large as the room's on room info; a tap
             // shows it full screen (avatar_full fetches it larger)
@@ -343,16 +373,54 @@ Page {
             // their devices, each with its trust: the check for one we
             // trust, the warning for one its owner did not verify (as the
             // own list's), nothing for one only its owner vouches for.
-            // Read only; the device ID always shows, the name is theirs
+            // The device ID always shows, the name is theirs; one we do
+            // not trust yet can be verified on its own (nheko's per-device
+            // verify: a request to that device, then the usual comparison)
             SectionHeader {
                 visible: page.loaded && !page.info.is_self && !!page.info.devices && page.info.devices.length > 0
                 text: qsTrId("rustrx-se-devices")
             }
             Repeater {
                 model: page.loaded && !page.info.is_self && page.info.devices ? page.info.devices : []
-                Item {
+                ListItem {
+                    id: deviceRow
                     width: column.width
-                    height: Math.max(Theme.itemSizeSmall, deviceText.height + 2 * Theme.paddingSmall)
+                    contentHeight: Math.max(Theme.itemSizeSmall, deviceText.height + 2 * Theme.paddingSmall)
+                    menu: deviceMenu
+                    // Block (the SDK's blacklist: no room keys from us) asks
+                    // with the row's remorse first; Unblock goes at once
+                    function setBlocked(blocked) {
+                        var c = { cmd: "set_device_blocked", user_id: page.userId, device_id: modelData.device_id,
+                                  blocked: blocked, room_id: page.roomId }
+                        // sent first: loaded false takes the rows, this one with them
+                        if (!blocked) { rustrx.command(c); page.loaded = false; return }
+                        var core = rustrx, p = page
+                        //: remorse on a person's device: it gets no keys to your messages from now on
+                        //% "Blocking the device"
+                        remorseAction(qsTrId("rustrx-re-block-device"), function () { core.command(c); p.loaded = false })
+                    }
+                    Component {
+                        id: deviceMenu
+                        ContextMenu {
+                            MenuItem {
+                                visible: modelData.trust !== "verified" && modelData.blocked !== true
+                                //: a menu on one of another person's devices: verifies that device by comparing emoji with it
+                                //% "Verify this device"
+                                text: qsTrId("rustrx-me-verify-their-device")
+                                onClicked: rustrx.command({ cmd: "verify_device", user_id: page.userId, device_id: modelData.device_id })
+                            }
+                            MenuItem {
+                                text: modelData.blocked === true
+                                      //: a menu on one of another person's blocked devices: it gets keys again
+                                      //% "Unblock this device"
+                                      ? qsTrId("rustrx-me-unblock-device")
+                                      //: a menu on one of another person's devices: it gets no keys to your messages any more
+                                      //% "Block this device"
+                                      : qsTrId("rustrx-me-block-device")
+                                onClicked: deviceRow.setBlocked(modelData.blocked !== true)
+                            }
+                        }
+                    }
                     StateIcon {
                         anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
                         level: modelData.trust === "verified" ? "good" : ""
@@ -387,7 +455,7 @@ Page {
                             text: modelData.device_id
                         }
                         Label {
-                            visible: modelData.trust === "unsigned"
+                            visible: modelData.trust === "unsigned" && modelData.blocked !== true
                             width: parent.width
                             truncationMode: TruncationMode.Fade
                             font.pixelSize: Theme.fontSizeExtraSmall
@@ -395,6 +463,16 @@ Page {
                             //: person's page, under one of their devices that they did not verify themselves
                             //% "Not verified by its owner"
                             text: qsTrId("rustrx-la-device-not-signed")
+                        }
+                        Label {
+                            visible: modelData.blocked === true
+                            width: parent.width
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.errorColor
+                            //: person's page, under one of their devices the user blocked
+                            //% "Blocked: gets no keys to your messages"
+                            text: qsTrId("rustrx-la-device-blocked")
                         }
                     }
                 }

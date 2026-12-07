@@ -157,12 +157,44 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("UserPage.qml"),
                                           { userId: modelData.user_id, roomId: page.roomId, name: modelData.name || "" })
 
+                // online or away (rustrx.presence), as a direct chat's row
+                // has it: a dot before the role, none when offline or not
+                // known. Small rooms ask for it as their rows appear
+                Component.onCompleted: if (page.joinedCount <= Tunables.presenceAskMembers) rustrx.askPresence(modelData.user_id)
+                // we verified them (members' `verified`): the check, before
+                // the presence dot and the role
+                Image {
+                    id: verifiedMark
+                    visible: modelData.verified === true
+                    anchors {
+                        right: presenceDot.visible ? presenceDot.left : role.visible ? role.left : parent.right
+                        rightMargin: presenceDot.visible || role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    source: visible ? "image://theme/icon-s-accept?" + Tunables.securityComplete : ""
+                    sourceSize.width: Theme.iconSizeSmall
+                    sourceSize.height: Theme.iconSizeSmall
+                }
+                Rectangle {
+                    id: presenceDot
+                    readonly property string presenceState: rustrx.presence.version >= 0 ? rustrx.presence.state(modelData.user_id) : ""
+                    visible: presenceState.length > 0
+                    width: Math.round(Theme.iconSizeMedium / 5)
+                    height: width
+                    radius: width / 2
+                    anchors {
+                        right: role.visible ? role.left : parent.right
+                        rightMargin: role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    color: Theme.presenceColor(presenceState === "online" ? Theme.PresenceAvailable : Theme.PresenceAway)
+                }
                 RowTexts {
                     anchors {
                         left: parent.left
                         leftMargin: Theme.horizontalPageMargin
-                        right: role.visible ? role.left : parent.right
-                        rightMargin: role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
+                        right: verifiedMark.visible ? verifiedMark.left : presenceDot.visible ? presenceDot.left : role.visible ? role.left : parent.right
+                        rightMargin: verifiedMark.visible || presenceDot.visible || role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
                         verticalCenter: parent.verticalCenter
                     }
                     richText: true

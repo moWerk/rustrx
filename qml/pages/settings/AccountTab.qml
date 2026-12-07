@@ -68,6 +68,24 @@ SilicaFlickable {
     // one's own status message as the server has it ("presence")
     readonly property string ownStatus: rustrx.presence.version >= 0 ? rustrx.presence.of(rustrx.userId).status_msg || "" : ""
     onOwnStatusChanged: if (!statusField.activeFocus) statusField.text = ownStatus
+    // the shown account's notification rules (account_notifications)
+    readonly property var rules: rustrx.accountNotifications
+    readonly property var defaultChoices: [
+        //% "All messages"
+        { value: "all", text: qsTrId("rustrx-me-notify-all") },
+        //% "Mentions only"
+        { value: "mentions", text: qsTrId("rustrx-me-notify-mentions") }
+    ]
+    // a default the server refused goes back and says why (ChoiceBox.revert)
+    Connections {
+        target: rustrx
+        onErrorOccurred: if (cmd === "set_default_notification_mode") {
+            var why = app.friendlyError(cmd, message)
+            dmDefault.revert(why)
+            groupDefault.revert("")
+        }
+    }
+
     Connections {
         target: rustrx
         onShownAccountChanged: {
@@ -361,21 +379,189 @@ SilicaFlickable {
             }
         }
 
+        // one's time zone in the profile (MSC4175), opt-in: other apps show
+        // one's local time from it; it follows the phone's zone (Rustrx.cpp)
+        TextSwitch {
+            objectName: "share-time-zone"
+            //% "Share my time zone"
+            text: qsTrId("rustrx-la-share-time-zone")
+            //: %1 the phone's time zone (Europe/Berlin)
+            //% "In your profile, so others see your local time: %1, the phone's time zone, changing with it."
+            description: qsTrId("rustrx-la-share-time-zone-hint").arg(rustrx.systemTimeZone())
+            checked: settings && settings.ownTimeZone.length > 0
+            automaticCheck: false
+            // without tz: taken out of the profile
+            onClicked: {
+                var c = { cmd: "set_time_zone" }
+                if (!checked) c.tz = rustrx.systemTimeZone()
+                rustrx.command(c)
+            }
+        }
+
         // the server notifies of nothing for this account: its rule was
         // switched off, often in another app, and nothing here said so
         // (davodego's log: push worked, no message ever notified)
+        // this account's notifications (the author, 12-07: the account's
+        // behaviour, on Account; App keeps the app-wide ones)
+        SectionHeader { text: qsTrId("rustrx-se-notifications") }
         Note {
             visible: rustrx.notificationsOff
             //% "Notifications are switched off for this account on your server, maybe in another app. No message notifies until they are on again."
             text: qsTrId("rustrx-la-account-notifications-off")
         }
-        PageButton {
-            objectName: "account-notifications-on"
-            visible: rustrx.notificationsOff
-            //% "Switch notifications on"
-            text: qsTrId("rustrx-bt-account-notifications-on")
-            onClicked: rustrx.command({ cmd: "set_account_notifications", enabled: true })
+        // the per-session switch: this phone shows nothing of the shown
+        // account, calls included, and its pusher goes (Service.accountSilent,
+        // Rustrx::applySilence); its server and other apps go on
+        TextSwitch {
+            objectName: "notify-this-phone"
+            // parsed here: an array from the service's engine is no array here
+            readonly property bool silent: {
+                try { return JSON.parse(service.silentAccounts || "[]").indexOf(rustrx.userId) >= 0 } catch (e) { return false }
+            }
+            //% "Notifications on this phone"
+            text: qsTrId("rustrx-la-notify-this-phone")
+            //: %1 the shown account's Matrix ID
+            //% "For %1. Off: this phone shows no messages, calls, invitations or requests to join of this account, and takes its push registration off. Your other apps notify as before."
+            description: qsTrId("rustrx-la-notify-this-phone-hint").arg(rustrx.userId)
+            checked: !silent
+            automaticCheck: false
+            onClicked: service.setAccountSilent(rustrx.userId, !silent)
         }
+
+        // the shown account's rules on its server, which its other apps
+        // follow too: the master rule, the defaults, the server's own rules
+        // and the keywords (Element X and Fractal have the same set)
+        Note {
+            //: %1 the shown account's Matrix ID
+            //% "Kept on your server for %1, so every app of this account follows them:"
+            text: qsTrId("rustrx-la-rules-intro").arg(rustrx.userId)
+        }
+        // the master rule, both ways
+        TextSwitch {
+            objectName: "account-notifications"
+            enabled: typeof tab.rules.enabled === "boolean"
+            //% "Notifications for this account"
+            text: qsTrId("rustrx-la-account-notifications")
+            //% "Off: your server notifies none of your apps of anything, until it is on again."
+            description: qsTrId("rustrx-la-account-notifications-hint")
+            checked: tab.rules.enabled === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_account_notifications", enabled: !checked })
+        }
+        ChoiceBox {
+            id: dmDefault
+            objectName: "default-dm"
+            //% "Direct chats"
+            label: qsTrId("rustrx-la-default-dm")
+            enabled: tab.rules.dm !== undefined
+            value: tab.rules.dm
+            choices: tab.defaultChoices
+            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "dm", mode: value })
+        }
+        ChoiceBox {
+            id: groupDefault
+            objectName: "default-group"
+            //% "Groups"
+            label: qsTrId("rustrx-la-default-group")
+            enabled: tab.rules.group !== undefined
+            value: tab.rules.group
+            choices: tab.defaultChoices
+            onChosen: rustrx.command({ cmd: "set_default_notification_mode", kind: "group", mode: value })
+        }
+        TextSwitch {
+            objectName: "rule-room-mention"
+            // null: the server has no such rule
+            enabled: typeof tab.rules.room_mention === "boolean"
+            //% "@room mentions"
+            text: qsTrId("rustrx-la-rule-room-mention")
+            //% "A message to everyone in a room notifies, also where only mentions do."
+            description: qsTrId("rustrx-la-rule-room-mention-hint")
+            checked: tab.rules.room_mention === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "room_mention", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-user-mention"
+            enabled: typeof tab.rules.user_mention === "boolean"
+            //% "Mentions of you"
+            text: qsTrId("rustrx-la-rule-user-mention")
+            //% "A message that mentions you (picked from the list as you type) notifies."
+            description: qsTrId("rustrx-la-rule-user-mention-hint")
+            checked: tab.rules.user_mention === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "user_mention", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-display-name"
+            // the older rule: matrix.org and tchncs.de have it no more, so
+            // without it the switch is not there at all (not a dead one)
+            visible: typeof tab.rules.display_name === "boolean"
+            //% "Your display name"
+            text: qsTrId("rustrx-la-rule-display-name")
+            //% "A message with your display name in its text notifies, from apps that do not mark mentions."
+            description: qsTrId("rustrx-la-rule-display-name-hint")
+            checked: tab.rules.display_name === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "display_name", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-user-name"
+            // the older rule: matrix.org and tchncs.de have it no more, so
+            // without it the switch is not there at all (not a dead one)
+            visible: typeof tab.rules.user_name === "boolean"
+            //% "Your user name"
+            text: qsTrId("rustrx-la-rule-user-name")
+            //: %1 the user name, the part of the Matrix ID between @ and :
+            //% "A message with “%1” in its text notifies, from apps that do not mark mentions."
+            description: qsTrId("rustrx-la-rule-user-name-hint").arg(rustrx.userId.replace(/^@/, "").split(":")[0])
+            checked: tab.rules.user_name === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "user_name", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-invites"
+            enabled: typeof tab.rules.invites === "boolean"
+            //% "Invitations"
+            text: qsTrId("rustrx-la-rule-invites")
+            //% "A notification when someone invites you to a room or a chat."
+            description: qsTrId("rustrx-la-rule-invites-hint")
+            checked: tab.rules.invites === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "invites", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-calls"
+            enabled: typeof tab.rules.calls === "boolean"
+            //% "Calls"
+            text: qsTrId("rustrx-la-rule-calls")
+            //% "When off, a call comes as a quiet notification without ringing, and your server tells your other apps nothing of it."
+            description: qsTrId("rustrx-la-rule-calls-hint")
+            checked: tab.rules.calls === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "calls", enabled: !checked })
+        }
+        TextSwitch {
+            objectName: "rule-bot-notices"
+            enabled: typeof tab.rules.bot_notices === "boolean"
+            //% "Messages from bots"
+            text: qsTrId("rustrx-la-rule-bot-notices")
+            //% "Notices, the kind of message bots send. Off by default on most servers."
+            description: qsTrId("rustrx-la-rule-bot-notices-hint")
+            checked: tab.rules.bot_notices === true
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "set_push_rule", rule: "bot_notices", enabled: !checked })
+        }
+        LinkRow {
+            objectName: "keywords"
+            enabled: tab.rules.keywords !== undefined
+            //% "Keywords"
+            text: qsTrId("rustrx-la-keywords")
+            description: (tab.rules.keywords || []).length ? tab.rules.keywords.join(", ")
+                         //% "Words that notify you like a mention."
+                         : qsTrId("rustrx-la-keywords-hint")
+            onClicked: pageStack.push(Qt.resolvedUrl("KeywordsPage.qml"))
+        }
+
 
         // the ring, its safeguards and the notes: how safe the messages are
         //% "Security status"

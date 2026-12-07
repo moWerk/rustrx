@@ -330,9 +330,14 @@ impl Core {
             IdentityPin { user_id, room_id } => self.identity_pin(&user_id, given(&room_id)).await,
             IdentityWithdraw { user_id, room_id } => self.identity_withdraw(&user_id, given(&room_id)).await,
             RoomTrust { room_id } => self.room_trust(&room_id).await,
+            VerifyDevice { user_id, device_id } => self.verify_device(&user_id, &device_id).await,
+            SetDeviceBlocked { user_id, device_id, blocked, room_id } => {
+                self.set_device_blocked(&user_id, &device_id, blocked, given(&room_id)).await
+            }
+            DiscardRoomKey { room_id } => self.discard_room_key(&room_id).await,
             RecoveryRecover { recovery_key } => self.recovery_recover(&recovery_key).await,
-            RecoveryEnable => self.recovery_enable().await,
-            RecoveryReset => self.recovery_reset().await,
+            RecoveryEnable { passphrase } => self.recovery_enable(given(&passphrase)).await,
+            RecoveryReset { passphrase } => self.recovery_reset(given(&passphrase)).await,
             IdentityReset => self.identity_reset().await,
             ExportKeys { path, passphrase } => self.export_keys(path, &passphrase).await,
             ImportKeys { path, passphrase } => self.import_keys(path, &passphrase).await,
@@ -380,6 +385,9 @@ impl Core {
             AccountOptions => self.account_options().await,
             ChangePassword { password, new_password } => self.change_password(&password, &new_password).await,
             DeactivateAccount { password } => self.deactivate_account(&password).await,
+            DeleteOtherDevices { password, session } => self.delete_other_devices(password, session).await,
+            OwnQr => self.own_qr().await,
+            SetTimeZone { tz } => self.set_time_zone(given(&tz)).await,
 
             // --- calls (call.rs) and requests to join (knock.rs) ---
             CallStart { room_id, voice, skip_lobby, allow_calls } => {

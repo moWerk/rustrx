@@ -29,6 +29,8 @@ Page {
     objectName: "settings"
 
     property string displayName
+    // the time zone the own profile shares (MSC4175), "" for none
+    property string ownTimeZone
     property string ownAvatar
     property real ownAvatarVersion
     property var storage: ({})
@@ -253,6 +255,7 @@ Page {
         target: rustrx
         // another account shown from the Account tab's pulley: its settings
         onShownAccountChanged: {
+            ownTimeZone = ""
             displayName = ""
             ownAvatar = ""
             recoveryResult = ""
@@ -264,6 +267,7 @@ Page {
         }
         onStorageInfo: page.storage = info
         onProfile: {
+            ownTimeZone = profile.time_zone || ""
             displayName = profile.display_name || ""
             ownAvatar = profile.avatar_path || ""
             ownAvatarVersion = profile.avatar_v || 0

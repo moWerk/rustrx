@@ -126,7 +126,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, other: the account's default) | `notification_mode` |
 | `set_account_notifications` | `enabled` (false: the server's master rule on, nothing notifies) | `account_notifications` |
 | `set_default_notification_mode` | `kind` (`dm`, `group`), `mode` (`all`, `mentions`; encrypted and unencrypted rooms alike) | `account_notifications` |
-| `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call), `enabled` | `account_notifications` |
+| `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call, `user_mention`: .m.rule.is_user_mention, `display_name`: .m.rule.contains_display_name, `user_name`: .m.rule.contains_user_name (a content rule), `bot_notices`: .m.rule.suppress_notices turned round, `enabled` true turns that rule off), `enabled` | `account_notifications` |
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
 | `set_is_direct` | `room_id`, `value?` (true; the account's m.direct; marking only in a joined room with one other member, unmarking any time) | `rooms` once the sync brings it |
@@ -171,8 +171,11 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `identity_pin` | `user_id`, `room_id?` (their changed identity accepted: the room's warning goes) | `user_info`, `identity_warnings` |
 | `identity_withdraw` | `user_id`, `room_id?` (our verification of them taken back after their identity changed) | `user_info`, `identity_warnings` |
 | `room_trust` | `room_id` | `room_trust` |
+| `verify_device` | `user_id` (someone else), `device_id` (one of their devices: a to-device request to it alone) | `verification` |
+| `set_device_blocked` | `user_id` (someone else), `device_id`, `blocked` (true: the SDK's blacklist, it gets no room keys from us; false: its trust from cross-signing again), `room_id?` | `user_info` |
+| `discard_room_key` | `room_id` (encrypted; the next message goes with a new key) | `room_key_discarded` |
 | `recovery_recover` | `recovery_key` | `recovery_done` |
-| `recovery_enable`, `recovery_reset` | | `recovery_key` |
+| `recovery_enable`, `recovery_reset` | `passphrase?` (opens the backup too, beside the recovery key; `recovery_recover` takes it as its `recovery_key`) | `recovery_key` |
 | `identity_reset` | | `identity_reset_approval` and `open_url` (where the server asks for approval in the browser), then `recovery_key` |
 | `export_keys` / `import_keys` | `path`, `passphrase` | `keys_exported` / `keys_imported` |
 | `export_chat` | `folder` (Documents), `room_name`, `day` (YYYY-MM-DD), `text` (the UI's transcript of the loaded messages) | `chat_exported`; a new file `rustrx-chat-<room>-<day>.txt` (the name cleaned as a saved file's, cut to 60 characters; `-2`, `-3`, ... when a file has it), mode 0600, never through a link |
@@ -182,7 +185,10 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 |---|---|---|
 | `devices` | | `devices` |
 | `delete_device` | `device_id`, `password` (`""` where the server confirms in the browser), `session?` (back from that page: the same removal again, finished there) | `device_deleted`; or `device_confirm_page` where the server confirms with single sign-on only: its own fallback page is opened, then `delete_device` again with that `session` (a second refusal: the page was not finished, in `error`); other stages are said in `error` (an account service's devices are removed on its page, `devices`' `manage_url`) |
+| `delete_other_devices` | `password`, `session?` (as `delete_device`, for every device of the account but this one, in one request) | `device_deleted` with `device_id` `""`; or `device_confirm_page` with `device_id` `""`, then `delete_other_devices` again with its `session`; no other device is an `error` |
 | `rename_device` | `device_id`, `name` (trimmed; blank is an `error`) | `devices` |
+| `own_qr` | | `own_qr` |
+| `set_time_zone` | `tz?` (an IANA name, the phone's; none takes it out): the profile's `m.tz` and `us.cloke.msc4175.tz` (MSC4175) | `profile` |
 | `profile` | | `profile` |
 | `set_display_name` | `name` | |
 | `set_own_avatar` | `path` (a prepared picture) | `profile` |
@@ -297,7 +303,8 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `pack_list` | `user` (the own pack or null), `rooms` (room packs: of the joined rooms whose state the store has, the ones the picker kept, and every enabled one, those the server no longer has included with `exists` false), `can_create_in` (room ids where the user may add a pack). A pack: `type` (`im.ponies.user_emotes`, `im.ponies.room_emotes` or `m.room.image_pack`), `room_id`, `state_key`, `room_name`, `name` (its `display_name`, may be empty), `avatar_mxc`, `exists`, `can_edit`, `enabled` (room packs), `images` (`shortcode`, `mxc`, `body`, `emoticon`, `sticker`, the usage resolved as for `image_packs`) |
 | `pack_changed` | `pack` (as in `pack_list`, without `enabled`; `exists` false after `pack_remove`) |
 | `pack_enabled` | `room_id`, `state_key`, `type`, `enabled` |
-| `members` | `room_id`, `members`: `{user_id, name, power, role, membership, has_avatar}` (joined, invited, knocking and banned; `has_avatar`: a picture in the room, for `avatar_full`) |
+| `members` | `room_id`, `members`: `{user_id, name, power, role, membership, has_avatar, verified}` (joined, invited, knocking and banned; `has_avatar`: a picture in the room, for `avatar_full`; `verified`: we verified them, only looked up in rooms up to 200 members, else false) |
+| `verified_users` | `users`: the people of this account's direct chats whom we verified; at login and whenever an identity changes |
 | `room_settings` | `room_id`, `own_level`, `role` (`creator`, `admin`, `moderator`, `member`), `version`, `version_default`, `versions` (stable ones, for those who may upgrade), `may` (`name`, `topic`, `avatar`, `join_rules`, `history`, `guest`, `encryption`, `server_acl`, `upgrade`, `aliases`, `pin`, `power_levels`, `space_child`, `invite`, `kick`, `ban`, `redact_other`, `notify_room`), `levels` (the fields of `set_level`, `events`: by type), `history_visibility`, `guests`, `encrypted`, `directory_public`, `canonical_alias`, `alt_aliases`, `server_acl` (`allow`, `deny`, `allow_ip_literals`, or null), `own_server`, `pinned`, `creators`, `staff` (`{user id: role}` for those with a level of their own at moderator or above and a v12 room's creators: the chat's role badges), `default_role` (everyone else's) |
 | `room_upgraded` | `room_id`, `replacement` |
 | `reported` | `room_id` or `user_id` |
@@ -313,7 +320,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `own_room_profile` | `room_id`, `name` and `avatar_path` (a cached file) as the room shows them, `global_name` (the profile's), `own_name`, `own_avatar` (each differs from the profile's) |
 | `account_options` | `manage_url` (the account service's account page, or null without one), `deactivate_url` (its page for closing the account, where it has one), `change_password` (a server without an account service that takes a new password from Rustrx) |
 | `password_changed` | |
-| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls` (whether those rules are on; null where the server has none), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
+| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls`, `user_mention`, `display_name`, `user_name`, `bot_notices` (whether those switches are on: the rule's state, turned round for `bot_notices`; null where the server has no such rule), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
 | `joined` | `room_id` |
 | `log_posted` | `room_id`, `event_id` (`post_log`'s file, sent) |
 | `dm_ready` | `room_id`, `user_id` |
@@ -329,17 +336,19 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `verification_state` | `state` (`verified`, `unverified`, `unknown`) |
 | `recovery_state` | `state` (`enabled`, `disabled`, `incomplete`, `unknown`) |
 | `recovery_key` | `recovery_key` (shown once) |
+| `room_key_discarded` | `room_id` |
+| `own_qr` | `link` (https://matrix.to/#/ and the own user ID), `width`, `modules` (its QR code, as `qr_verification`'s) |
 | `recovery_done` | |
 | `keys_exported` / `keys_imported` | `path` (where the file went: the name asked for, or `-2`, `-3`, ... before the extension when a file has it) / `imported`, `total` |
 | `devices` | `devices`: `{device_id, name, last_seen_ts, last_seen_ip, current, keys, verified, manage_url}` (`keys`: it has encryption keys; `verified`: cross-signed by us; `manage_url`: the account service's page that removes it, null without one), `account_url` (the account service's device list, or null): with an account service the server takes no password to remove a device; `remove_in_browser` (no account service, and the login takes no password but single sign-on: a removal is confirmed on the server's page, `device_confirm_page`) |
-| `device_deleted` | `device_id` |
+| `device_deleted` | `device_id` (`""`: every other device, `delete_other_devices`) |
 | `device_confirm_page` | `device_id`, `url` (the homeserver's single sign-on fallback page for this removal, built by the core), `session` (the interactive-auth session, for `delete_device` once back) |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
 | `invite_rules` | `supported` (the server names `org.matrix.msc4380.stable`), `block` (its rule turns every invitation away) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |
-| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust}`, trust `verified` by us, `signed` by its owner only, `unsigned`) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default`; `avatar_path` (their picture, small, as the room shows it, else their profile's; null without one) |
-| `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v` |
+| `user_info` | `user_id`, `name`, `has_identity`, `verified`, `ignored`, `is_self`; for someone else `devices` (`{device_id, name, trust, blocked}`, trust `verified` by us, `signed` by its owner only, `unsigned`; `blocked`: set_device_blocked) and `identity_state` (`verified`, `pinned`, `pin_violation`: known only with the `room_id` of the open room, `verification_violation`, `""` without an identity); with a room: `room_id`, `membership`, `power`, `role`, `can_kick`, `can_ban`, `can_set_level`, `can_mute`, `own_level`, `events_default`; `avatar_path` (their picture, small, as the room shows it, else their profile's; null without one); `time_zone` where their profile has one (MSC4175, an IANA name) |
+| `profile` | `display_name`, `user_id`, `avatar_path` (a cached file), `avatar_v`, `time_zone` (the own profile's, MSC4175, or null) |
 | `storage` | `store`, `media_files` (bytes), `crypto?`, `state?`, `event_cache?`, `media_cache?` |
 | `error` | `cmd`, `message`, `reason?` and its fields (as `login_error`); from the send queue, not answering a command: `send_too_large` (a send refused as too large, dropped), `send_encryption` with `room_id` (a send's key requests got no answer; once per room until a send there goes out) |
 | `thread_timeline` | `room_id`, `thread_root`, `stream`, `seq`, `full`, `order`, `items` (as `timeline`; a thread root carries `thread`: `count`, `latest_sender_name`, `latest_sender` (its user ID), `latest_body`, `latest_id`, `latest_ts`, `latest_own`, `unread` (no read receipt of ours, threaded or not, reaches the latest reply)) |
@@ -433,7 +442,7 @@ Date dividers carry `ts`. Events carry `event_id` (absent for a local echo),
 `txn_id`, `sender`, `sender_name`, `sender_ambiguous` (only when true: another member
 has this display name, so the UI adds the user ID), `sender_avatar` (the sender's picture as an mxc address, where they have one: the picture beside a group's run of messages), `is_own`, `ts`, `read_by` (the names of those whose read receipt sits here, neither ours nor the sender's), `read_by_ids` (their user IDs, in the same order: each name in its person's colour), `read_markers` (`{user_id, name, avatar?}`, `avatar` the picture's mxc address: every receipt here but ours, the sender's too, the newest first; the pictures beside the bubble), `own_read` (true on the
 message our own read receipt is on: the unread count runs from it), `editable`,
-`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `local_echo` (only when true: still our local echo; with `sent` the server took it (it has its `event_id`) but its copy has not come back through the sync, which makes it a remote item, in the room), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue),
+`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `local_echo` (only when true: still our local echo; with `sent` the server took it (it has its `event_id`) but its copy has not come back through the sync, which makes it a remote item, in the room), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue; `identity`, a person we verified has a new identity, `unsigned_device`, a person we verified has a device they did not verify themselves (both refused by the room-key strategy, ErrorOnVerifiedUserProblem, and kept as failed until sent again), with `send_error_users`, their user IDs),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),
 `shared_by` and `shared_by_name` (only on a message whose key came in an MSC4268 key bundle, the room's earlier history handed over at an invitation: the user ID and the name of the member who shared it; the UI says "shared by" in place of "not verifiable"),
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body}`),

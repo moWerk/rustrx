@@ -61,7 +61,8 @@ impl Core {
         let mut rules = serde_json::Map::new();
         for name in PUSH_RULE_SWITCHES {
             let (kind, id) = push_rule_of(name).expect("a known switch");
-            rules.insert((*name).to_owned(), settings.is_push_rule_enabled(kind, id).await.ok().into());
+            let on = settings.is_push_rule_enabled(kind, id).await.ok().map(|enabled| switch_on(name, enabled));
+            rules.insert((*name).to_owned(), on.into());
         }
         let keywords: Vec<String> = settings.enabled_keywords().await.into_iter().collect();
         tracing::info!(enabled = !muted, dm, group, ?rules, keywords = keywords.len(), "push rules of the account");
@@ -110,7 +111,7 @@ impl Core {
         let (kind, id) = push_rule_of(rule).with_context(|| format!("no such rule: {rule}"))?;
         let client = self.client().await?;
         let settings = client.notification_settings().await;
-        settings.set_push_rule_enabled(kind, id, enabled).await?;
+        settings.set_push_rule_enabled(kind, id, switch_on(rule, enabled)).await?;
         tracing::info!(rule, enabled, "push rule set");
         self.report_account_notifications(&settings).await;
         Ok(())
@@ -601,9 +602,19 @@ impl Core {
     pub(crate) async fn room_members(&self, room_id: &str) -> Result<()> {
         let t = std::time::Instant::now();
         let room = self.room(room_id).await?;
-        let members: Vec<Value> = room
-            .members(RoomMemberships::ACTIVE | RoomMemberships::BAN)
-            .await?
+        let all = room.members(RoomMemberships::ACTIVE | RoomMemberships::BAN).await?;
+        // whom we verified, for the list's badge: crypto store reads, one a
+        // member, so only up to the room trust's own limit
+        let mut verified = std::collections::HashSet::new();
+        if all.len() <= ROOM_TRUST_MAX_MEMBERS {
+            let client = self.client().await?;
+            for m in &all {
+                if client.encryption().get_user_identity(m.user_id()).await.ok().flatten().is_some_and(|i| i.is_verified()) {
+                    verified.insert(m.user_id().to_owned());
+                }
+            }
+        }
+        let members: Vec<Value> = all
             .iter()
             .map(|m| {
                 let power = match m.power_level() {
@@ -616,7 +627,8 @@ impl Core {
                        "role": super::moderation::role_of(m.power_level()),
                        "membership": m.membership().to_string(),
                        // the members list's "Show picture" (avatar_full)
-                       "has_avatar": m.avatar_url().is_some()})
+                       "has_avatar": m.avatar_url().is_some(),
+                       "verified": verified.contains(m.user_id())})
             })
             .collect();
         tracing::debug!(target: "rustrx::perf", members = members.len(), ms = t.elapsed().as_millis() as u64, "room_members");
@@ -903,11 +915,17 @@ impl Core {
                 }
             }
         }
+        // their profile: the name where no room gave it, and their time zone
+        // (MSC4175, the stable name or the unstable one), for their local
+        // time on their page
+        let profile = client.account().fetch_user_profile_of(&user).await.ok();
         if info.get("name").is_none() {
-            let profile = client.account().fetch_user_profile_of(&user).await.ok();
             let field = |f: &str| profile.as_ref().and_then(|p| p.get(f).and_then(Value::as_str).map(str::to_owned));
             info["name"] = json!(field("displayname"));
             avatar = field("avatar_url");
+        }
+        if let Some(tz) = profile.as_ref().and_then(|p| time_zone_from(|k| p.get(k).cloned())) {
+            info["time_zone"] = json!(tz);
         }
         // their picture as the room shows it (else their profile's), small;
         // avatar_full brings it large
@@ -1111,18 +1129,63 @@ mod directory_tests {
 }
 
 /// The switches of Settings > App > Notifications, by their wire names.
-pub(crate) const PUSH_RULE_SWITCHES: &[&str] = &["room_mention", "invites", "calls"];
+pub(crate) const PUSH_RULE_SWITCHES: &[&str] =
+    &["room_mention", "invites", "calls", "user_mention", "display_name", "user_name", "bot_notices"];
 
 /// A switch's rule: @room (the SDK reads and sets the old
-/// .m.rule.roomnotif with it), an invitation to us, a classic call's invite.
+/// .m.rule.roomnotif with it), an invitation to us, a classic call's
+/// invite; a mention of us (the newer kind, with the message's m.mentions),
+/// our display name or our user name in a message's text (the older
+/// kinds, which some servers no longer have: null then), and a bot's
+/// notice (m.notice), whose rule silences them (`switch_on`).
 pub(crate) fn push_rule_of(name: &str) -> Option<(matrix_sdk::ruma::push::RuleKind, &'static str)> {
     use matrix_sdk::ruma::push::{PredefinedOverrideRuleId as O, PredefinedUnderrideRuleId as U, RuleKind};
     match name {
         "room_mention" => Some((RuleKind::Override, O::IsRoomMention.as_str())),
         "invites" => Some((RuleKind::Override, O::InviteForMe.as_str())),
         "calls" => Some((RuleKind::Underride, U::Call.as_str())),
+        "user_mention" => Some((RuleKind::Override, O::IsUserMention.as_str())),
+        // the older rules by their IDs: ruma marks them deprecated
+        "display_name" => Some((RuleKind::Override, ".m.rule.contains_display_name")),
+        "user_name" => Some((RuleKind::Content, ".m.rule.contains_user_name")),
+        "bot_notices" => Some((RuleKind::Override, O::SuppressNotices.as_str())),
         _ => None,
     }
+}
+
+/// A switch's state from its rule's, and the rule's from the switch: the
+/// same, except for bot notices, whose rule is on while they are silent.
+pub(crate) fn switch_on(name: &str, enabled: bool) -> bool {
+    if name == "bot_notices" { !enabled } else { enabled }
+}
+
+/// A profile's time zone (MSC4175): "m.tz", else the unstable
+/// "us.cloke.msc4175.tz" older clients write; an IANA name, checked for
+/// its shape only (the UI shows nothing for one the phone does not know).
+#[cfg(test)]
+pub(crate) fn time_zone_of(profile: &Value) -> Option<String> {
+    time_zone_from(|k| profile.get(k).cloned())
+}
+
+/// The same from a profile response's fields (`get_profile`'s `get`).
+pub(crate) fn time_zone_from(get: impl Fn(&str) -> Option<Value>) -> Option<String> {
+    ["m.tz", TZ_UNSTABLE]
+        .iter()
+        .filter_map(|k| get(k))
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|t| t.trim().to_owned())
+        .find(|t| time_zone_ok(t))
+}
+
+/// The unstable profile field of MSC4175, written beside the stable one.
+pub(crate) const TZ_UNSTABLE: &str = "us.cloke.msc4175.tz";
+
+/// "Europe/Berlin", "UTC", "America/Argentina/Buenos_Aires": letters,
+/// digits, "/", "_", "-", "+", at most 64.
+pub(crate) fn time_zone_ok(tz: &str) -> bool {
+    !tz.is_empty() && tz.len() <= 64 && tz.chars().all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c))
 }
 
 /// A keyword as typed, without the spaces around it; none when empty.
@@ -1268,8 +1331,42 @@ mod tests {
         assert_eq!(push_rule_of("room_mention"), Some((RuleKind::Override, ".m.rule.is_room_mention")));
         assert_eq!(push_rule_of("invites"), Some((RuleKind::Override, ".m.rule.invite_for_me")));
         assert_eq!(push_rule_of("calls"), Some((RuleKind::Underride, ".m.rule.call")));
+        assert_eq!(push_rule_of("user_mention"), Some((RuleKind::Override, ".m.rule.is_user_mention")));
+        assert_eq!(push_rule_of("display_name"), Some((RuleKind::Override, ".m.rule.contains_display_name")));
+        assert_eq!(push_rule_of("user_name"), Some((RuleKind::Content, ".m.rule.contains_user_name")));
+        assert_eq!(push_rule_of("bot_notices"), Some((RuleKind::Override, ".m.rule.suppress_notices")));
         assert_eq!(push_rule_of("master"), None);
         assert!(PUSH_RULE_SWITCHES.iter().all(|s| push_rule_of(s).is_some()));
+    }
+
+    /// The bot notices' rule silences them: its switch is the rule turned
+    /// round, both ways; every other switch is its rule.
+    /// Planted-bug: no inversion (the switch "on" silences the bots), or
+    /// inverting every rule.
+    #[test]
+    fn the_bot_switch_is_its_rule_turned_round() {
+        assert!(!switch_on("bot_notices", true));
+        assert!(switch_on("bot_notices", false));
+        for name in PUSH_RULE_SWITCHES.iter().filter(|n| **n != "bot_notices") {
+            assert!(switch_on(name, true), "{name}");
+            assert!(!switch_on(name, false), "{name}");
+        }
+    }
+
+    /// The stable field first, the unstable one where it is missing, and
+    /// nothing that is no zone name.
+    /// Planted-bug: the unstable field preferred, or no shape check (a
+    /// profile could put any text on the page).
+    #[test]
+    fn time_zone_from_either_field() {
+        assert_eq!(time_zone_of(&json!({"m.tz": "Europe/Berlin", TZ_UNSTABLE: "Asia/Tokyo"})), Some("Europe/Berlin".to_owned()));
+        assert_eq!(time_zone_of(&json!({TZ_UNSTABLE: "Asia/Tokyo"})), Some("Asia/Tokyo".to_owned()));
+        assert_eq!(time_zone_of(&json!({"m.tz": "<b>x</b>", TZ_UNSTABLE: "UTC"})), Some("UTC".to_owned()));
+        assert_eq!(time_zone_of(&json!({"m.tz": 5})), None);
+        assert_eq!(time_zone_of(&json!({})), None);
+        assert!(time_zone_ok("America/Argentina/Buenos_Aires"));
+        assert!(!time_zone_ok(""));
+        assert!(!time_zone_ok("a b"));
     }
 
     /// Planted-bug: a keyword of spaces becomes a rule matching nothing

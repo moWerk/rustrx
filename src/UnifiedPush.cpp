@@ -225,7 +225,7 @@ void UnifiedPush::setStatus(const QString &s)
 
 bool UnifiedPush::active() const
 {
-    return enabled() && !blocked() && m_state.value("pusherSet").toBool() && !m_state.value("endpoint").toString().isEmpty();
+    return wanted() && !blocked() && m_state.value("pusherSet").toBool() && !m_state.value("endpoint").toString().isEmpty();
 }
 
 QString UnifiedPush::gatewayHost() const
@@ -362,7 +362,7 @@ void UnifiedPush::declineDistributor()
 
 void UnifiedPush::registerIfFree()
 {
-    if (!m_loggedIn || !enabled() || m_distributor.isEmpty())
+    if (!m_loggedIn || !wanted() || m_distributor.isEmpty())
         return;
     if (s_connector == ConnectorChecking) {
         m_waitingForConnector = true;
@@ -427,7 +427,7 @@ void UnifiedPush::watchDistributor()
         m_watcher->setConnection(QDBusConnection::sessionBus());
         m_watcher->setWatchMode(QDBusServiceWatcher::WatchForRegistration);
         connect(m_watcher, &QDBusServiceWatcher::serviceRegistered, this, [this]() {
-            if (!m_state.value("dropped").toBool() || !enabled())
+            if (!m_state.value("dropped").toBool() || !wanted())
                 return;
             qInfo() << "push: the distributor is back, asking it again";
             m_retryArmed = true;
@@ -554,28 +554,51 @@ void UnifiedPush::setEnabled(bool on)
         if (m_loggedIn)
             loggedIn();
     } else {
-        // off: the homeserver stops pushing, the distributor forgets us
-        const QString endpoint = m_state.value("endpoint").toString();
-        if (!endpoint.isEmpty() && m_loggedIn)
-            emit command({ { "cmd", "push_remove" }, { "endpoint", endpoint } });
-        if (!m_distributor.isEmpty() && !m_state.value("token").toString().isEmpty()) {
-            QDBusMessage call = QDBusMessage::createMethodCall(m_distributor, QString::fromLatin1(Keys::kDistributorPath),
-                    QString::fromLatin1(Keys::kDistributorInterface), QStringLiteral("Unregister"));
-            call << QVariantMap{ { "token", m_state.value("token") } };
-            QDBusConnection::sessionBus().asyncCall(call);
-        }
-        unregisterToken(m_state.take("staleToken").toString());
-        m_state.remove("endpoint");
-        m_state.remove("pusherSet");
-        // push off: nothing waits for a new registration
-        const bool wasDropped = m_state.take("dropped").toBool();
-        m_state.remove("droppedAnswered");
-        m_refused = false;
-        save();
-        if (wasDropped)
-            emitAllChanged();
+        unregisterAll();
         setStatus(QStringLiteral("off"));
     }
+}
+
+void UnifiedPush::unregisterAll()
+{
+    // off: the homeserver stops pushing, the distributor forgets us
+    const QString endpoint = m_state.value("endpoint").toString();
+    if (!endpoint.isEmpty() && m_loggedIn)
+        emit command({ { "cmd", "push_remove" }, { "endpoint", endpoint } });
+    if (!m_distributor.isEmpty() && !m_state.value("token").toString().isEmpty()) {
+        QDBusMessage call = QDBusMessage::createMethodCall(m_distributor, QString::fromLatin1(Keys::kDistributorPath),
+                QString::fromLatin1(Keys::kDistributorInterface), QStringLiteral("Unregister"));
+        call << QVariantMap{ { "token", m_state.value("token") } };
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
+    unregisterToken(m_state.take("staleToken").toString());
+    m_state.remove("endpoint");
+    m_state.remove("pusherSet");
+    // nothing waits for a new registration
+    const bool wasDropped = m_state.take("dropped").toBool();
+    m_state.remove("droppedAnswered");
+    m_refused = false;
+    save();
+    if (wasDropped)
+        emitAllChanged();
+}
+
+void UnifiedPush::setSilenced(bool on)
+{
+    if (on == m_silenced)
+        return;
+    m_silenced = on;
+    if (!enabled())
+        return;
+    if (on) {
+        qInfo() << "push: notifications on this phone off for this account, registration taken off";
+        unregisterAll();
+        setStatus(QStringLiteral("off for this account on this phone"));
+    } else if (m_loggedIn) {
+        qInfo() << "push: notifications on this phone on again, registering";
+        loggedIn();
+    }
+    emit changed();
 }
 
 void UnifiedPush::loggedIn()
@@ -591,7 +614,7 @@ void UnifiedPush::loggedIn()
             removePusher(e);
     }
     // the common gateway taken without an answer from the push server
-    if (enabled() && m_state.value("gatewayGuess").toBool() && m_state.value("pusherSet").toBool())
+    if (wanted() && m_state.value("gatewayGuess").toBool() && m_state.value("pusherSet").toBool())
         discoverGateway(true);
     // looked up again (one installed since the start counts); registered
     // with the answer
@@ -684,7 +707,7 @@ void UnifiedPush::setPusherIfNeeded()
     const QString endpoint = m_state.value("endpoint").toString();
     const QString gateway = m_state.value("gateway").toString();
     // a dead endpoint waits for its replacement (renewPending), not set again
-    if (!m_loggedIn || !enabled() || blocked() || endpoint.isEmpty() || m_state.value("pusherSet").toBool() || m_renewPending)
+    if (!m_loggedIn || !wanted() || blocked() || endpoint.isEmpty() || m_state.value("pusherSet").toBool() || m_renewPending)
         return;
     if (gateway.isEmpty()) {
         discoverGateway();
@@ -698,7 +721,7 @@ void UnifiedPush::setPusherIfNeeded()
 // change, an admin, an expiry); "active" would claim pushes that never come
 void UnifiedPush::checkPusher()
 {
-    if (m_loggedIn && enabled() && m_state.value("pusherSet").toBool())
+    if (m_loggedIn && wanted() && m_state.value("pusherSet").toBool())
         emit command({ { "cmd", "push_check" }, { "endpoint", m_state.value("endpoint") } });
 }
 
@@ -762,7 +785,7 @@ bool UnifiedPush::renew(const char *why)
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     // a dropped registration has its own way back (unregistered); a woken
     // process never registers at its start; another app's name: no push
-    if (m_renewTried || s_woken || !m_loggedIn || !enabled() || m_distributor.isEmpty()
+    if (m_renewTried || s_woken || !m_loggedIn || !wanted() || m_distributor.isEmpty()
             || s_connector == ConnectorBlocked || s_connector == ConnectorChecking
             || m_state.value("dropped").toBool() || m_state.value("token").toString().isEmpty())
         return false;

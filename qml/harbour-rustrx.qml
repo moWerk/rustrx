@@ -1136,6 +1136,24 @@ ApplicationWindow {
         case "rename_device": return qsTrId("rustrx-la-act-rename-device")
         //% "Removing the device"
         case "delete_device": return qsTrId("rustrx-la-act-remove-device")
+        //: what was tried, in an error's lead-in (Devices, Remove all other devices)
+        //% "Removing the other devices"
+        case "delete_other_devices": return qsTrId("rustrx-la-act-remove-other-devices")
+        //: what was tried, in an error's lead-in (a person's page, a device's Verify)
+        //% "Verifying the device"
+        case "verify_device": return qsTrId("rustrx-la-act-verify-device")
+        //: what was tried, in an error's lead-in (Room info, New room key)
+        //% "Making a new room key"
+        case "discard_room_key": return qsTrId("rustrx-la-act-discard-room-key")
+        //: what was tried, in an error's lead-in (a person's device, Block or Unblock)
+        //% "Changing the device's trust"
+        case "set_device_blocked": return qsTrId("rustrx-la-act-block-device")
+        //: what was tried, in an error's lead-in (Settings, Share my time zone)
+        //% "Sharing your time zone"
+        case "set_time_zone": return qsTrId("rustrx-la-act-time-zone")
+        //: what was tried, in an error's lead-in (your own QR code)
+        //% "Making your QR code"
+        case "own_qr": return qsTrId("rustrx-la-act-own-qr")
         //% "Marking as unread"
         case "mark_unread": return qsTrId("rustrx-la-act-mark-unread")
         //% "Checking the server"
@@ -1509,6 +1527,23 @@ ApplicationWindow {
             } else if (request.ui === "room_info") {
                 app.activate()
                 pageStack.push(Qt.resolvedUrl("pages/RoomInfoPage.qml"), { roomId: request.room_id })
+            } else if (request.ui === "crypto_page") {
+                // TEST ONLY (0.9.1): one of the pages of the encryption,
+                // account and notification items, for a look on the phone;
+                // "jump": a settings item by file and key, as the search does
+                app.activate()
+                var cp = { user: "pages/UserPage.qml", devices: "pages/settings/DevicesPage.qml",
+                           own_qr: "pages/OwnQrPage.qml", scan: "pages/QrScanPage.qml",
+                           search: "pages/SearchPage.qml", members: "pages/MembersPage.qml" }
+                if (request.page === "jump") {
+                    var sp = pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"))
+                    if (sp) sp.jumpTo(request.file, request.key)
+                } else if (request.page === "remove_others") {
+                    // the Devices page's pulley entry, as if pressed
+                    if (pageStack.currentPage && pageStack.currentPage.removeOthers) pageStack.currentPage.removeOthers()
+                } else if (cp[request.page]) {
+                    pageStack.push(Qt.resolvedUrl(cp[request.page]), request.props || {})
+                }
             } else if (request.ui === "room_tags") {
                 // TEST ONLY: a room's Tags page; with "term" that tag put on,
                 // or taken off with "on": false

@@ -299,6 +299,9 @@ QtObject {
     readonly property int offlineMarkDelayMs: 3000
     // addresses and names kept on Add room or contact, per account
     readonly property int searchHistoryMax: 10
+    // a members list asks for its rows' presence (sliding sync brings none)
+    // only in rooms up to this many members; above, only what is known shows
+    readonly property int presenceAskMembers: 50
     // other servers' directories kept on the join page, per account
     readonly property int directoryServersMax: 5
     // a thread's spinner gives up after this long without its messages

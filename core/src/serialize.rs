@@ -1017,6 +1017,10 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                     put(&mut o, "send_error", "too_large");
                 } else if send_error_encryption(error) {
                     put(&mut o, "send_error", "encryption");
+                } else if let Some((kind, users)) = send_problem(error) {
+                    // refused by the room-key strategy (session.rs): who it is about
+                    put(&mut o, "send_error", kind);
+                    put(&mut o, "send_error_users", users);
                 }
             }
             let (state, local) = send_state(e.send_state());
@@ -1868,6 +1872,22 @@ pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
     }
 }
 
+/// A send the room-key strategy refused (ErrorOnVerifiedUserProblem,
+/// session.rs), with the people it is about: "identity", a person we
+/// verified has a new identity (Element X's "verified user changed
+/// identity"); "unsigned_device", a person we verified has a device they
+/// did not verify themselves. The error as the send queue keeps it, or as
+/// the encryption step raised it.
+pub(crate) fn send_problem(error: &matrix_sdk::Error) -> Option<(&'static str, Vec<String>)> {
+    match matrix_sdk::QueueWedgeError::from(error) {
+        matrix_sdk::QueueWedgeError::IdentityViolations { users } => Some(("identity", users.iter().map(|u| u.to_string()).collect())),
+        matrix_sdk::QueueWedgeError::InsecureDevices { user_device_map } => {
+            Some(("unsigned_device", user_device_map.keys().map(|u| u.to_string()).collect()))
+        }
+        _ => None,
+    }
+}
+
 /// keys/claim and keys/query (the other side's devices and one-time keys,
 /// asked over federation) and sendToDevice (the room key share).
 fn encryption_path(path: &str) -> bool {
@@ -1876,7 +1896,31 @@ fn encryption_path(path: &str) -> bool {
 
 #[cfg(test)]
 mod send_error_tests {
-    use super::{encryption_path, send_error_encryption, send_error_too_large};
+    use super::{encryption_path, send_error_encryption, send_error_too_large, send_problem};
+
+    /// A send the strategy refused says why and names who, as the queue
+    /// keeps it and as the encryption step raised it; any other error is
+    /// none of it.
+    /// Planted-bug: the two kinds swapped, or only the queue's form.
+    #[test]
+    fn a_refused_send_says_why_and_who() {
+        use matrix_sdk::ruma::{OwnedDeviceId, OwnedUserId};
+        use matrix_sdk_base::crypto::{OlmError, SessionRecipientCollectionError};
+        use std::collections::BTreeMap;
+        let bob = OwnedUserId::try_from("@bob:x").unwrap();
+        let kept = matrix_sdk::Error::SendQueueWedgeError(Box::new(matrix_sdk::QueueWedgeError::IdentityViolations { users: vec![bob.clone()] }));
+        assert_eq!(send_problem(&kept), Some(("identity", vec!["@bob:x".to_owned()])));
+        let raised = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(
+            SessionRecipientCollectionError::VerifiedUserChangedIdentity(vec![bob.clone()]),
+        )));
+        assert_eq!(send_problem(&raised), Some(("identity", vec!["@bob:x".to_owned()])));
+        let devices = BTreeMap::from([(bob.clone(), vec![OwnedDeviceId::from("DEV")])]);
+        let insecure = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(
+            SessionRecipientCollectionError::VerifiedUserHasUnsignedDevice(devices),
+        )));
+        assert_eq!(send_problem(&insecure), Some(("unsigned_device", vec!["@bob:x".to_owned()])));
+        assert_eq!(send_problem(&matrix_sdk::Error::NoOlmMachine), None);
+    }
 
     #[test]
     fn a_413_is_too_large_and_a_timeout_is_not() {

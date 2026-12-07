@@ -22,14 +22,28 @@ import "../../components"
 // core for them when it is made, so only when this page opens), and the
 // account service's page for them where the server has one.
 Page {
+    id: page
+
+    // the pulley's Remove all other devices (the dev hook presses it too)
+    function removeOthers() { deviceList.removeOthers() }
+
     SilicaFlickable {
         anchors.fill: parent
         contentHeight: column.height
 
         // the account service's own device list, where it keeps them (0.8 audit)
         PullDownMenu {
-            visible: deviceList.accountUrl.length > 0
+            visible: deviceList.accountUrl.length > 0 || deviceList.otherCount > 0
+            // every other device at once (FluffyChat); an account service
+            // removes them on its own page instead
             MenuItem {
+                visible: deviceList.accountUrl.length === 0 && deviceList.otherCount > 0
+                //% "Remove all other devices"
+                text: qsTrId("rustrx-me-remove-other-devices")
+                onClicked: page.removeOthers()
+            }
+            MenuItem {
+                visible: deviceList.accountUrl.length > 0
                 //% "Open the account page"
                 text: qsTrId("rustrx-me-devices-account-page")
                 onClicked: deviceList.awayToRemove = app.openExternal(deviceList.accountUrl)

@@ -308,9 +308,9 @@ the tabs searches every setting and takes you to it.
 - **While Rustrx is open,** every room but the one in front still
   notifies.
 - **The account's rules** on the server, which every app of the account
-  follows: Settings > App > Notifications (direct chats, groups, @room
+  follows: Settings > Account > Notifications (direct chats, groups, @room
   mentions, invitations, calls).
-- **Keywords:** Settings > App > Notifications > Keywords. Words that
+- **Keywords:** Settings > Account > Notifications > Keywords. Words that
   notify you like a mention.
 - **With Rustrx closed:** Settings > App > Notifications > "When Rustrx is closed".
   - **Push notifications** through UnifiedPush, with

@@ -78,6 +78,8 @@ Page {
         rustrx.openRoom(roomId, app.settings.hideChanges)
         if (readOnly) return
         rustrx.command({ cmd: "image_packs", room_id: roomId })
+        // the header's trust mark, as Room info's (the core skips big rooms)
+        if (roomInfo && roomInfo.encrypted) rustrx.command({ cmd: "room_trust", room_id: roomId })
         // what one may do here (a moderator's Remove, Pin) and the pins
         rustrx.command({ cmd: "room_settings", room_id: roomId })
     }
@@ -478,7 +480,12 @@ Page {
             page.typingIds = userIds
             page.typingNames = names
         }
-        onIdentityWarnings: if (roomId === page.roomId) page.identityWarnings = warnings
+        onIdentityWarnings: if (roomId === page.roomId) {
+            page.identityWarnings = warnings
+            // someone's identity changed or was accepted: the mark again
+            if (page.roomInfo && page.roomInfo.encrypted && !page.readOnly) rustrx.command({ cmd: "room_trust", room_id: page.roomId })
+        }
+        onRoomTrust: if (roomId === page.roomId) page.trust = trust
         onImagePacks: if (roomId === page.roomId) page.packs = packs
         // (its notice is the app's, harbour-rustrx.qml: one may come from Settings)
         onEmoteAdded: rustrx.command({ cmd: "image_packs", room_id: page.roomId })
@@ -491,6 +498,8 @@ Page {
     // the room's picture beside its name in the header, kept current with
     // the room list (a new picture comes with the sync)
     property var roomInfo: rustrx.roomInfo(roomId)
+    // how the members' devices stand (room_trust): "unsigned", "verified", ""
+    property string trust
     Connections { target: rustrx.rooms; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
     Connections { target: rustrx.people; onDataChanged: page.roomInfo = rustrx.roomInfo(page.roomId) }
     readonly property bool hasPicture: !!(roomInfo && roomInfo.avatar_path)
@@ -539,7 +548,14 @@ Page {
                      //% "Making the video smaller…"
                      : Markup.escaped(qsTrId("rustrx-la-video-shrinking"))
 
+        // the room's trust mark at the header's right (Room info's: the
+        // warning for a member's unverified device, the check when we
+        // verified everyone); the name stops before it
+        readonly property real markRoom: trustMark.visible ? trustMark.width + Theme.paddingMedium : 0
         Component.onCompleted: {
+            _titleItem.width = Qt.binding(function () {
+                return Math.min(_titleItem.implicitWidth, header.width - header.textStart - Theme.horizontalPageMargin - header.markRoom)
+            })
             _titleItem.anchors.right = undefined
             _titleItem.anchors.left = header.left
             _titleItem.anchors.leftMargin = Qt.binding(function () { return header.textStart })
@@ -577,6 +593,21 @@ Page {
             layer.effect: RoundMask { radius: app.avatarRadius }
         }
         MouseArea { anchors.fill: parent; onClicked: pageStack.navigateForward() }
+        Icon {
+            id: trustMark
+            visible: page.trust.length > 0 && page.roomInfo && page.roomInfo.encrypted === true
+            anchors {
+                right: parent.right
+                rightMargin: Theme.horizontalPageMargin
+                verticalCenter: header._titleItem.verticalCenter
+            }
+            width: Theme.iconSizeSmall
+            height: width
+            sourceSize.width: width
+            sourceSize.height: height
+            source: page.trust === "unsigned" ? "image://theme/icon-s-high-importance" : "image://theme/icon-m-acknowledge"
+            color: page.trust === "unsigned" ? Theme.errorColor : Tunables.securityComplete
+        }
     }
 
     // The first time the room fills it opens at the unread line. The first

@@ -121,6 +121,9 @@ QtObject {
     property alias appLock: own.appLock
     // and again after 30 s out of front (the sub-switch)
     property alias appLockIdle: own.appLockIdle
+    // the accounts whose notifications this phone does not show (a JSON
+    // list of user IDs; App > Notifications, service.accountSilent)
+    property alias silentAccounts: own.silentAccounts
     // a link's preview card, fetched by the server: "off", "unencrypted"
     // (rooms without encryption only), "everywhere"; Privacy,
     // app.linkPreviewsIn (the core checks it again)

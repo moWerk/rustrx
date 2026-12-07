@@ -51,6 +51,8 @@ private slots:
                  "{\"ui\":\"tag_filter\",\"term\":\"work\"}",
                  "{\"ui\":\"live_location\",\"room_id\":\"!r:example.org\",\"minutes\":15}",
                  "{\"ui\":\"live_stop\"}",
+                 "{\"ui\":\"crypto_page\",\"page\":\"jump\",\"file\":\"AppTab.qml\",\"key\":\"rule-calls\"}",
+                 "{\"ui\":\"crypto_page\",\"page\":\"user\",\"props\":{\"userId\":\"@b:example.org\"}}",
                  "{\"login\":\"password\",\"user\":\"@a:example.org\",\"password\":\"x\",\"homeserver\":\"http://h:1\",\"token\":\"0123456789abcdef0123\"}",
                  "{\"cmd\":\"call_start\",\"room_id\":\"!r:example.org\",\"skip_lobby\":true}",
                  "{\"cmd\":\"refresh_rooms\"}",

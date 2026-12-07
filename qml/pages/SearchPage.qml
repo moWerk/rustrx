@@ -220,6 +220,22 @@ Page {
                 text: qsTrId("rustrx-la-other-directories")
                 onClicked: pageStack.push(Qt.resolvedUrl("JoinPage.qml"), { term: /^[@#!]/.test(field.text.trim()) ? "" : field.text.trim() })
             }
+            // a person or room by their QR code (FluffyChat), and one's own
+            // for them to scan
+            LinkRow {
+                objectName: "scan-qr"
+                //: Add room or contact: the camera reads someone's QR code (their Matrix ID) to start a chat
+                //% "Scan a QR code"
+                text: qsTrId("rustrx-la-scan-qr")
+                onClicked: pageStack.push(Qt.resolvedUrl("QrScanPage.qml"), { link: true })
+            }
+            LinkRow {
+                objectName: "own-qr"
+                //: Add room or contact: opens one's own Matrix ID as a QR code
+                //% "My QR code"
+                text: qsTrId("rustrx-he-own-qr")
+                onClicked: pageStack.push(Qt.resolvedUrl("OwnQrPage.qml"))
+            }
 
             SearchField {
                 id: field

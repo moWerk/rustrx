@@ -155,6 +155,20 @@ Page {
                 }
             }
 
+            // a passphrase of one's own beside the recovery key (FluffyChat);
+            // empty: the key alone, as before
+            PasswordField {
+                id: enablePassphrase
+                objectName: "backup-passphrase"
+                width: parent.width
+                visible: rustrx.recoveryState === "disabled"
+                //: optional, before turning on the key backup
+                //% "Passphrase (optional)"
+                label: qsTrId("rustrx-la-recovery-passphrase")
+                placeholderText: label
+                //% "It opens the backup too, like the recovery key. Without one, the key alone does."
+                description: qsTrId("rustrx-la-recovery-passphrase-hint")
+            }
             PageButton {
                 objectName: "enable-backup"
                 visible: rustrx.recoveryState === "disabled"
@@ -164,7 +178,10 @@ Page {
                     settings.recoveryError = ""
                     //% "Setting up the backup…"
                     settings.recoveryResult = qsTrId("rustrx-la-enabling-backup")
-                    rustrx.command({ cmd: "recovery_enable" })
+                    var c = { cmd: "recovery_enable" }
+                    if (enablePassphrase.text.length) c.passphrase = enablePassphrase.text
+                    rustrx.command(c)
+                    enablePassphrase.text = ""
                 }
             }
 
@@ -237,7 +254,18 @@ Page {
                     })
                 }
             }
-            // the old key cannot be shown again; a new one can be made
+            // the old key cannot be shown again; a new one can be made, with
+            // a new passphrase beside it if one is typed
+            PasswordField {
+                id: resetPassphrase
+                objectName: "new-key-passphrase"
+                width: parent.width
+                visible: newKeyButton.visible
+                label: qsTrId("rustrx-la-recovery-passphrase")
+                placeholderText: label
+                //% "It opens the backup too, like the new key. An old passphrase stops working either way."
+                description: qsTrId("rustrx-la-new-key-passphrase-hint")
+            }
             PageButton {
                 id: newKeyButton
                 objectName: "new-recovery-key"
@@ -249,12 +277,16 @@ Page {
                 onClicked: {
                     var core = rustrx
                     var shell = settings
+                    // taken now: the field is cleared before the remorse runs out
+                    var c = { cmd: "recovery_reset" }
+                    if (resetPassphrase.text.length) c.passphrase = resetPassphrase.text
+                    resetPassphrase.text = ""
                     //% "Making a new recovery key"
                     remorse.execute(qsTrId("rustrx-re-new-recovery-key"), function () {
                         shell.recoveryError = ""
                         //% "Making a new recovery key…"
                         shell.recoveryResult = qsTrId("rustrx-la-new-recovery-key")
-                        core.command({ cmd: "recovery_reset" })
+                        core.command(c)
                     })
                 }
             }

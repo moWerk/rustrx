@@ -170,6 +170,66 @@ impl Core {
         self.user_info(user_id, room_id).await
     }
 
+    /// One of another person's devices blocked (the SDK's blacklist: it gets
+    /// no room keys from us, whatever its trust) or let back ("unset", its
+    /// trust from cross-signing again): "user_info" again.
+    pub(crate) async fn set_device_blocked(&self, user_id: &str, device_id: &str, blocked: bool, room_id: Option<&str>) -> Result<()> {
+        let client = self.client().await?;
+        let user = UserId::parse(user_id.trim())?;
+        if client.user_id() == Some(&*user) {
+            bail!("own devices are removed from the own device list instead");
+        }
+        let id: OwnedDeviceId = device_id.trim().into();
+        let device = client.encryption().get_device(&user, &id).await?.context("no such device of theirs is known")?;
+        device.set_local_trust(device_trust(blocked)).await?;
+        tracing::info!(blocked, "device trust set");
+        self.user_info(user_id, room_id).await
+    }
+
+    /// The people of the direct chats we verified, now and whenever an
+    /// identity changes ("verified_users", for the room list's badge).
+    pub(crate) async fn verified_users_task(&'static self, client: Client) {
+        let mut stream = match client.encryption().user_identities_stream().await {
+            Ok(s) => Box::pin(s),
+            Err(e) => {
+                tracing::info!("verified users: not watched: {e}");
+                return;
+            }
+        };
+        loop {
+            let mut users = std::collections::BTreeSet::new();
+            for room in client.joined_rooms() {
+                if !room.is_direct().await.unwrap_or(false) {
+                    continue;
+                }
+                for target in room.direct_targets() {
+                    let Some(u) = target.as_user_id() else { continue };
+                    if client.encryption().get_user_identity(u).await.ok().flatten().is_some_and(|i| i.is_verified()) {
+                        users.insert(u.to_string());
+                    }
+                }
+            }
+            self.emit(json!({"ev": "verified_users", "users": users.into_iter().collect::<Vec<_>>()}));
+            if stream.next().await.is_none() {
+                break;
+            }
+        }
+    }
+
+    /// The room's outgoing key dropped (nheko's /discardsession): the
+    /// next message makes a new one and shares it with the members' devices
+    /// as they are then. "room_key_discarded" once done.
+    pub(crate) async fn discard_room_key(&self, room_id: &str) -> Result<()> {
+        let room = self.room(room_id).await?;
+        if !room.encryption_state().is_encrypted() {
+            bail!("this room is not encrypted");
+        }
+        room.discard_room_key().await?;
+        tracing::info!("room key discarded");
+        self.emit(json!({"ev": "room_key_discarded", "room_id": room.room_id().as_str()}));
+        Ok(())
+    }
+
     /// A person's devices for their page, from the crypto store: each with
     /// its trust, "verified" (by us, through the person), "signed" (by its
     /// owner only) or "unsigned"; and the member's trust (`member_trust`).
@@ -183,7 +243,8 @@ impl Core {
         for d in devices.devices().filter(|d| !d.is_deleted()) {
             let trust = if d.is_verified() { "verified" } else if d.is_cross_signed_by_owner() { "signed" } else { "unsigned" };
             signed.push(d.is_cross_signed_by_owner());
-            list.push(json!({"device_id": d.device_id().as_str(), "name": d.display_name(), "trust": trust}));
+            list.push(json!({"device_id": d.device_id().as_str(), "name": d.display_name(), "trust": trust,
+                             "blocked": d.is_blacklisted()}));
         }
         // a stable order: by name, then ID
         list.sort_by(|a, b| {
@@ -218,9 +279,25 @@ impl Core {
     }
 }
 
+/// A device's local trust for Block (BlackListed) and Unblock (Unset:
+/// its trust comes from cross-signing again, never "Verified" by hand).
+pub(crate) fn device_trust(blocked: bool) -> matrix_sdk_base::crypto::LocalTrust {
+    use matrix_sdk_base::crypto::LocalTrust;
+    if blocked { LocalTrust::BlackListed } else { LocalTrust::Unset }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Planted-bug: Unblock as LocalTrust::Verified (a device verified by
+    /// a tap), or Block as Ignored (keys still go to it).
+    #[test]
+    fn block_and_unblock_trust() {
+        use matrix_sdk_base::crypto::LocalTrust;
+        assert_eq!(device_trust(true), LocalTrust::BlackListed);
+        assert_eq!(device_trust(false), LocalTrust::Unset);
+    }
 
     fn change(user: &str, to: IdentityState) -> IdentityStatusChange {
         IdentityStatusChange { user_id: OwnedUserId::try_from(user).unwrap(), changed_to: to }
