@@ -76,6 +76,66 @@ fn space_room_json(r: &SpaceRoom) -> Value {
     })
 }
 
+/// The spaces in a restricted rule's list (its room memberships).
+pub(crate) fn allowed_spaces(rule: Option<&JoinRule>) -> Vec<OwnedRoomId> {
+    match rule {
+        Some(JoinRule::Restricted(r)) | Some(JoinRule::KnockRestricted(r)) => r
+            .allow
+            .iter()
+            .filter_map(|a| match a {
+                AllowRule::RoomMembership(m) => Some(m.room_id.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The list a restricted rule is written with: the spaces given (an edit),
+/// else the ones the rule has now, else the room's spaces; entries of
+/// other kinds the rule has now are kept as they are, whatever the spaces.
+pub(crate) fn allow_list(current: Option<&JoinRule>, given: Option<Vec<OwnedRoomId>>, parents: Vec<OwnedRoomId>) -> Vec<AllowRule> {
+    let kept: Vec<AllowRule> = match current {
+        Some(JoinRule::Restricted(r)) | Some(JoinRule::KnockRestricted(r)) => {
+            r.allow.iter().filter(|a| !matches!(a, AllowRule::RoomMembership(_))).cloned().collect()
+        }
+        _ => Vec::new(),
+    };
+    let now = allowed_spaces(current);
+    let mut spaces = match given {
+        Some(ids) => ids,
+        None if !now.is_empty() => now,
+        None => parents,
+    };
+    let mut seen = std::collections::HashSet::new();
+    spaces.retain(|id| seen.insert(id.clone()));
+    spaces.into_iter().map(AllowRule::room_membership).chain(kept).collect()
+}
+
+/// A restricted rule's list as the UI shows it: each space with its name
+/// where this account knows it, and how many entries of other kinds it
+/// carries (kept, not shown).
+pub(crate) fn allow_json(client: &Client, rule: Option<&JoinRule>) -> Value {
+    let spaces: Vec<Value> = allowed_spaces(rule)
+        .iter()
+        .map(|id| {
+            let known = client.get_room(id);
+            json!({
+                "room_id": id.as_str(),
+                "name": known.as_ref().map(room_name),
+                "joined": known.is_some_and(|r| r.state() == RoomState::Joined),
+            })
+        })
+        .collect();
+    let other = match rule {
+        Some(JoinRule::Restricted(r)) | Some(JoinRule::KnockRestricted(r)) => {
+            r.allow.iter().filter(|a| !matches!(a, AllowRule::RoomMembership(_))).count()
+        }
+        _ => 0,
+    };
+    json!({"spaces": spaces, "other": other})
+}
+
 impl Core {
     /// The SDK's space service, made once per login.
     pub(crate) async fn space_service(&self) -> Result<Arc<SpaceService>> {
@@ -186,50 +246,68 @@ impl Core {
     }
 
     /// Who may join a room or space: "invite", "knock" (ask to join),
-    /// "public", "restricted" (members of its spaces), "knock_restricted"
-    /// (members of its spaces, others may ask).
-    pub(crate) async fn set_join_rule(&'static self, room_id: &str, rule: &str) -> Result<()> {
+    /// "public", "restricted" (members of the spaces it allows),
+    /// "knock_restricted" (those, and others may ask). The spaces: `allow`
+    /// when given (the list edited on Room settings), else the list the
+    /// rule has now (so switching between the last two keeps an edited
+    /// list), else the room's spaces. "join_allow" with the list sent.
+    pub(crate) async fn set_join_rule(&'static self, room_id: &str, rule: &str, allow: Option<Vec<String>>) -> Result<()> {
         let room = self.room(room_id).await?;
-        let parents = || async {
-            let mut ids: Vec<OwnedRoomId> = Vec::new();
-            if let Ok(service) = self.space_service().await {
-                ids.extend(service.joined_parent_ids_of_child(room.room_id()).await);
-            }
-            if let Ok(events) = room.get_state_events(StateEventType::SpaceParent).await {
-                for ev in events {
-                    if let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw) = ev {
-                        if let Ok(Some(key)) = raw.get_field::<String>("state_key") {
-                            if let Ok(id) = OwnedRoomId::try_from(key) {
-                                if !ids.contains(&id) {
-                                    ids.push(id);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            ids
-        };
+        let current = room.join_rule();
         let rule = match rule {
             "invite" => JoinRule::Invite,
             "knock" => JoinRule::Knock,
             "public" => JoinRule::Public,
             "restricted" | "knock_restricted" => {
-                let spaces = parents().await;
-                if spaces.is_empty() {
-                    bail!("this room is in no space");
-                }
-                let allow = spaces.into_iter().map(AllowRule::room_membership).collect();
-                if rule == "restricted" {
-                    JoinRule::Restricted(Restricted::new(allow))
+                let given = match allow {
+                    Some(ids) => Some(ids.iter().map(|id| OwnedRoomId::try_from(id.trim())).collect::<Result<Vec<_>, _>>()?),
+                    None => None,
+                };
+                let parents = if given.is_none() && allowed_spaces(current.as_ref()).is_empty() {
+                    self.parent_spaces(&room).await
                 } else {
-                    JoinRule::KnockRestricted(Restricted::new(allow))
+                    Vec::new()
+                };
+                let list = allow_list(current.as_ref(), given, parents);
+                if !list.iter().any(|a| matches!(a, AllowRule::RoomMembership(_))) {
+                    bail!("no space chosen whose members may join");
+                }
+                if rule == "restricted" {
+                    JoinRule::Restricted(Restricted::new(list))
+                } else {
+                    JoinRule::KnockRestricted(Restricted::new(list))
                 }
             }
             other => bail!("unknown join rule {other}"),
         };
+        let name = join_rule_name(Some(&rule));
+        let allow = allow_json(&room.client(), Some(&rule));
         room.send_state_event(RoomJoinRulesEventContent::new(rule)).await?;
+        self.emit(json!({"ev": "join_allow", "room_id": room.room_id().as_str(), "rule": name, "allow": allow}));
         Ok(())
+    }
+
+    /// The spaces a room is in: those whose child it is (the space graph),
+    /// and those it names as its parents.
+    async fn parent_spaces(&'static self, room: &Room) -> Vec<OwnedRoomId> {
+        let mut ids: Vec<OwnedRoomId> = Vec::new();
+        if let Ok(service) = self.space_service().await {
+            ids.extend(service.joined_parent_ids_of_child(room.room_id()).await);
+        }
+        if let Ok(events) = room.get_state_events(StateEventType::SpaceParent).await {
+            for ev in events {
+                if let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw) = ev {
+                    if let Ok(Some(key)) = raw.get_field::<String>("state_key") {
+                        if let Ok(id) = OwnedRoomId::try_from(key) {
+                            if !ids.contains(&id) {
+                                ids.push(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ids
     }
 
     /// What a room or space is before joining it (from a link or an
@@ -316,5 +394,47 @@ impl Core {
             }
         }
         Ok(link)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(s: &str) -> OwnedRoomId {
+        OwnedRoomId::try_from(s).unwrap()
+    }
+
+    fn spaces_of(list: &[AllowRule]) -> Vec<String> {
+        list.iter()
+            .filter_map(|a| match a {
+                AllowRule::RoomMembership(m) => Some(m.room_id.to_string()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An edited list is written as given; without one the rule's own list
+    /// stays (switching restricted to knock_restricted keeps an edit), and
+    /// only a rule without a list takes the room's spaces. Entries of other
+    /// kinds are kept whatever happens to the spaces.
+    /// Planted-bugs: always take the parents (an edit is lost on the next
+    /// switch); drop the custom entries; keep a duplicate.
+    #[test]
+    fn allow_list_keeps_an_edit_and_unknown_entries() {
+        let custom: AllowRule = serde_json::from_value(json!({"type": "org.example.custom", "x": 1})).unwrap();
+        let now = JoinRule::Restricted(Restricted::new(vec![AllowRule::room_membership(id("!a:x")), custom.clone()]));
+        // no list given: the rule's own
+        let l = allow_list(Some(&now), None, vec![id("!p:x")]);
+        assert_eq!(spaces_of(&l), vec!["!a:x"]);
+        assert_eq!(l.iter().filter(|a| !matches!(a, AllowRule::RoomMembership(_))).count(), 1);
+        // an edit: as given, once each, the custom entry still there
+        let l = allow_list(Some(&now), Some(vec![id("!b:x"), id("!c:x"), id("!b:x")]), vec![]);
+        assert_eq!(spaces_of(&l), vec!["!b:x", "!c:x"]);
+        assert_eq!(l.len(), 3);
+        // a rule without a list: the parents
+        let l = allow_list(Some(&JoinRule::Invite), None, vec![id("!p:x")]);
+        assert_eq!(spaces_of(&l), vec!["!p:x"]);
+        assert_eq!(allowed_spaces(Some(&JoinRule::Public)), Vec::<OwnedRoomId>::new());
     }
 }

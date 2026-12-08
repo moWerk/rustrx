@@ -70,6 +70,15 @@ impl Core {
                 self.login_cancel();
                 Ok(())
             }
+            // --- a new account, a forgotten password (register.rs) ---
+            RegisterStart { homeserver, username, password } => self.register_start(homeserver, username, password).await,
+            RegisterContinue { token, accept } => self.register_continue(token, accept.unwrap_or(false)).await,
+            RegisterCancel => {
+                self.register_cancel().await;
+                Ok(())
+            }
+            PasswordResetStart { user, homeserver, email } => self.password_reset_start(user, homeserver, email).await,
+            PasswordReset { password, logout_devices } => self.password_reset(password, logout_devices.unwrap_or(true)).await,
             Restore => {
                 if self.state.lock().await.client.is_none() {
                     self.boot();
@@ -235,6 +244,7 @@ impl Core {
             SetPushRule { rule, enabled } => self.set_push_rule(&rule, enabled).await,
             AddKeyword { keyword } => self.add_keyword(&keyword).await,
             RemoveKeyword { keyword } => self.remove_keyword(&keyword).await,
+            SetRuleEnabled { kind, rule_id, enabled } => self.set_rule_enabled(&kind, &rule_id, enabled).await,
             SetFavourite { room_id, value } => self.set_favourite(&room_id, value.unwrap_or(true)).await,
             SetLowPriority { room_id, value } => self.set_low_priority(&room_id, value.unwrap_or(true)).await,
             SetIsDirect { room_id, value } => self.set_is_direct(&room_id, value.unwrap_or(true)).await,
@@ -277,7 +287,7 @@ impl Core {
             Knock { room_or_alias, reason, via } => self.knock(&room_or_alias, given(&reason), &via).await,
             KnockWithdraw { room_id } => self.knock_withdraw(&room_id).await,
             RoomLink { room_id } => self.room_link(&room_id).await,
-            SetJoinRule { room_id, rule } => self.set_join_rule(&room_id, &rule).await,
+            SetJoinRule { room_id, rule, allow } => self.set_join_rule(&room_id, &rule, allow).await,
             SpaceOpen { space_id } => self.space_open(&space_id).await,
             SpaceClose { space_id } => {
                 self.space_close(&space_id).await;
@@ -384,6 +394,9 @@ impl Core {
             SpaceChildSet { space_id, room_id, suggested, order } => self.space_child_set(&space_id, &room_id, suggested, order.as_deref()).await,
             SpaceReorder { space_id, room_ids } => self.space_reorder(&space_id, &room_ids).await,
             SpaceBan { space_id, user_id, reason } => self.space_ban(&space_id, &user_id, given(&reason)).await,
+            SpaceLevels { space_id, user_id, permission, level, apply } => {
+                self.space_levels(&space_id, given(&user_id), given(&permission), level, apply.unwrap_or(false)).await
+            }
             RedactRecent { room_id, user_id, reason } => self.redact_recent(&room_id, &user_id, given(&reason)).await,
             StorageInfo => self.storage_info().await,
             ClearMedia => self.clear_media().await,

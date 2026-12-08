@@ -31,7 +31,10 @@
 //    live_location: TEST ONLY, the room "room_id" and its live
 //    location page, with "minutes" the share started as Share does; live_stop: TEST ONLY, Stop, with
 //    "room_id" the stop of the share there, also one an earlier run left on; crypto_page: TEST ONLY
-//    (0.9.1), "page" one of user, devices, own_qr, scan, search, members (with "props" for it),
+//    (0.9.1), "page" one of user, devices, own_qr, scan, search, members, and since 0.9.3 push_rules,
+//    check_notifications, hidden_lists, join_allow, space_levels, permissions, register, reset_password
+//    (pages only: each acts on a tap, as when opened by hand; reset_password asks the server at once,
+//    read only) (with "props" for it),
 //    remove_others (the Devices page's pulley entry), jump (a settings item by "file" and "key"))}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":

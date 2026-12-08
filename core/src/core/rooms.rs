@@ -43,13 +43,15 @@ impl Core {
         }
     }
 
+    /// The account's rules from one copy of the SDK's ruleset: the master
+    /// rule, the defaults, each switch's rule, the keywords, and every rule
+    /// as the push rules editor lists it (`ruleset`), so the switches and
+    /// the editor never disagree.
     async fn report_account_notifications(&self, settings: &matrix_sdk::notification_settings::NotificationSettings) {
         use matrix_sdk::notification_settings::{IsEncrypted, IsOneToOne};
         use matrix_sdk::ruma::push::{PredefinedOverrideRuleId, RuleKind};
-        let muted = settings
-            .is_push_rule_enabled(RuleKind::Override, PredefinedOverrideRuleId::Master.as_str())
-            .await
-            .unwrap_or(false);
+        let ruleset = ruleset_json(&serde_json::to_value(settings.ruleset().await).unwrap_or(Value::Null));
+        let muted = rule_enabled(&ruleset, RuleKind::Override.as_str(), PredefinedOverrideRuleId::Master.as_str()).unwrap_or(false);
         let name = |m: RoomNotificationMode| match m {
             RoomNotificationMode::AllMessages => "all",
             RoomNotificationMode::MentionsAndKeywordsOnly => "mentions",
@@ -61,12 +63,12 @@ impl Core {
         let mut rules = serde_json::Map::new();
         for name in PUSH_RULE_SWITCHES {
             let (kind, id) = push_rule_of(name).expect("a known switch");
-            let on = settings.is_push_rule_enabled(kind, id).await.ok().map(|enabled| switch_on(name, enabled));
+            let on = rule_enabled(&ruleset, kind.as_str(), id).map(|enabled| switch_on(name, enabled));
             rules.insert((*name).to_owned(), on.into());
         }
         let keywords: Vec<String> = settings.enabled_keywords().await.into_iter().collect();
-        tracing::info!(enabled = !muted, dm, group, ?rules, keywords = keywords.len(), "push rules of the account");
-        let mut ev = json!({"ev": "account_notifications", "enabled": !muted, "dm": dm, "group": group, "keywords": keywords});
+        tracing::info!(enabled = !muted, dm, group, ?rules, keywords = keywords.len(), all = ruleset.len(), "push rules of the account");
+        let mut ev = json!({"ev": "account_notifications", "enabled": !muted, "dm": dm, "group": group, "keywords": keywords, "ruleset": ruleset});
         ev.as_object_mut().expect("an object").extend(rules);
         self.emit(ev);
     }
@@ -113,6 +115,21 @@ impl Core {
         let settings = client.notification_settings().await;
         settings.set_push_rule_enabled(kind, id, switch_on(rule, enabled)).await?;
         tracing::info!(rule, enabled, "push rule set");
+        self.report_account_notifications(&settings).await;
+        Ok(())
+    }
+
+    /// Any of the account's rules on or off (the push rules editor): by
+    /// its kind and id, as the ruleset lists it.
+    pub(crate) async fn set_rule_enabled(&self, kind: &str, rule_id: &str, enabled: bool) -> Result<()> {
+        use matrix_sdk::ruma::push::RuleKind;
+        if !RULE_KINDS.contains(&kind) {
+            bail!("no such kind of rule: {kind}");
+        }
+        let client = self.client().await?;
+        let settings = client.notification_settings().await;
+        settings.set_push_rule_enabled(RuleKind::from(kind), rule_id, enabled).await?;
+        tracing::info!(kind, enabled, "push rule set");
         self.report_account_notifications(&settings).await;
         Ok(())
     }
@@ -1164,6 +1181,54 @@ pub(crate) fn push_rule_of(name: &str) -> Option<(matrix_sdk::ruma::push::RuleKi
     }
 }
 
+/// The kinds of push rules, in the order the server applies them.
+pub(crate) const RULE_KINDS: &[&str] = &["override", "content", "room", "sender", "underride"];
+
+/// Every rule of a ruleset (as ruma serializes it) in the order the server
+/// applies them: its kind, id, whether it is the server's own and on, and
+/// what it does (notify, with a sound, highlighted); a keyword rule's
+/// pattern. Conditions stay out: the editor names rules, it does not
+/// rewrite them.
+pub(crate) fn ruleset_json(ruleset: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    for kind in RULE_KINDS {
+        for rule in ruleset.get(*kind).and_then(Value::as_array).into_iter().flatten() {
+            let Some(id) = rule.get("rule_id").and_then(Value::as_str) else { continue };
+            let actions = rule.get("actions").and_then(Value::as_array).cloned().unwrap_or_default();
+            let tweak = |name: &str| {
+                actions.iter().find(|a| a.get("set_tweak").and_then(Value::as_str) == Some(name))
+            };
+            let notify = actions.iter().any(|a| a.as_str() == Some("notify"));
+            let sound = tweak("sound").is_some();
+            // highlight with no value is true (the spec's default)
+            let highlight = tweak("highlight").is_some_and(|t| t.get("value").and_then(Value::as_bool).unwrap_or(true));
+            let mut r = json!({
+                "kind": kind,
+                "rule_id": id,
+                "default": rule.get("default").and_then(Value::as_bool).unwrap_or(false),
+                "enabled": rule.get("enabled").and_then(Value::as_bool).unwrap_or(false),
+                "notify": notify,
+                "sound": notify && sound,
+                "highlight": notify && highlight,
+            });
+            if let Some(p) = rule.get("pattern").and_then(Value::as_str) {
+                r["pattern"] = json!(p);
+            }
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// Whether the rule of this kind and id is on; none when the ruleset has
+/// no such rule.
+pub(crate) fn rule_enabled(rules: &[Value], kind: &str, id: &str) -> Option<bool> {
+    rules
+        .iter()
+        .find(|r| r.get("kind").and_then(Value::as_str) == Some(kind) && r.get("rule_id").and_then(Value::as_str) == Some(id))
+        .and_then(|r| r.get("enabled").and_then(Value::as_bool))
+}
+
 /// A switch's state from its rule's, and the rule's from the switch: the
 /// same, except for bot notices, whose rule is on while they are silent.
 pub(crate) fn switch_on(name: &str, enabled: bool) -> bool {
@@ -1394,5 +1459,36 @@ mod tests {
         assert_eq!(keyword_of("  Rustrx "), Some("Rustrx".to_owned()));
         assert_eq!(keyword_of(" \t "), None);
         assert_eq!(keyword_of(""), None);
+    }
+
+    /// The ruleset as the editor lists it: every kind in the server's
+    /// order, the actions read (highlight without a value is on, a rule
+    /// that does not notify has no sound), a keyword's pattern; the
+    /// switches read from the same list.
+    /// Planted-bugs: list the kinds in another order; take a bare
+    /// highlight tweak as off; drop the pattern.
+    #[test]
+    fn ruleset_for_the_editor() {
+        let set = json!({
+            "underride": [{"rule_id": ".m.rule.call", "default": true, "enabled": true, "actions": ["notify", {"set_tweak": "sound", "value": "ring"}]}],
+            "override": [
+                {"rule_id": ".m.rule.master", "default": true, "enabled": false, "actions": []},
+                {"rule_id": ".m.rule.is_room_mention", "default": true, "enabled": true, "actions": ["notify", {"set_tweak": "highlight"}]}
+            ],
+            "content": [{"rule_id": "rustrx", "default": false, "enabled": true, "pattern": "rustrx", "actions": ["notify", {"set_tweak": "highlight", "value": false}]}],
+            "room": [{"rule_id": "!r:x", "default": false, "enabled": true, "actions": []}],
+            "sender": []
+        });
+        let rules = ruleset_json(&set);
+        let ids: Vec<&str> = rules.iter().map(|r| r["rule_id"].as_str().unwrap()).collect();
+        assert_eq!(ids, vec![".m.rule.master", ".m.rule.is_room_mention", "rustrx", "!r:x", ".m.rule.call"]);
+        assert_eq!(rules[1]["highlight"], json!(true));
+        assert_eq!(rules[2]["highlight"], json!(false));
+        assert_eq!(rules[2]["pattern"], json!("rustrx"));
+        assert_eq!(rules[3]["notify"], json!(false));
+        assert_eq!(rules[4]["sound"], json!(true));
+        assert_eq!(rule_enabled(&rules, "override", ".m.rule.master"), Some(false));
+        assert_eq!(rule_enabled(&rules, "underride", ".m.rule.call"), Some(true));
+        assert_eq!(rule_enabled(&rules, "override", ".m.rule.call"), None);
     }
 }

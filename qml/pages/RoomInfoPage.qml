@@ -46,6 +46,11 @@ Page {
                                  ? ["invite", "knock", "restricted", "knock_restricted", "public"]
                                  : ["invite", "knock", "public"]
     readonly property int knocks: app.knockCount(roomId)
+    // a restricted rule's spaces: as just sent (join_allow), else as the
+    // room's state has them (room_settings)
+    property var sentAllow
+    readonly property var allow: sentAllow || settings.join_allow || ({ spaces: [], other: 0 })
+    readonly property bool restricted: info.join_rule === "restricted" || info.join_rule === "knock_restricted"
     // outside the qsTrId: a function inside its arguments made lupdate drop
     // the //% text, and the row showed its raw id (0.8 audit)
     readonly property int joinedCount: memberList.filter(function (m) { return !m.membership || m.membership === "join" }).length
@@ -100,6 +105,7 @@ Page {
             membersLoaded = true
         }
         onRoomSettings: if (settings.room_id === page.roomId) page.settings = settings
+        onJoinAllow: if (allow.room_id === page.roomId) page.sentAllow = allow.allow
         onRoomTrust: if (roomId === page.roomId) { page.trust = trust; page.unsignedMembers = unsignedMembers }
         //: after Room info's "New room key": the room's key was dropped
         //% "Your next message here goes with a new key"
@@ -519,6 +525,17 @@ Page {
                         rustrx.command({ cmd: "set_join_rule", room_id: roomId, rule: value })
                 }
             }
+            // a restricted rule's spaces, to see and change (0.9.3 E8)
+            LinkRow {
+                objectName: "join-allow"
+                visible: !info.is_dm && page.restricted
+                enabled: info.can_join_rules === true || page.allow.spaces.length > 0
+                //: room settings: opens the list of spaces whose members may join this room
+                //% "Spaces whose members may join"
+                text: qsTrId("rustrx-la-join-allow")
+                description: page.allow.spaces.map(function (s) { return s.name || s.room_id }).join(", ")
+                onClicked: pageStack.push(Qt.resolvedUrl("JoinAllowPage.qml"), { roomId: page.roomId })
+            }
             // people asking to join it
             BannerItem {
                 visible: page.knocks > 0
@@ -731,6 +748,33 @@ Page {
                 checked: info.is_dm === true
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_is_direct", room_id: roomId, value: !checked })
+            }
+            // a space's place in the lists, kept on this phone (0.9.3 E7):
+            // its rooms in Rooms, People, Favs and All, and the space itself
+            // in the Spaces tab
+            TextSwitch {
+                objectName: "space-rooms-shown"
+                visible: page.isSpace
+                //: space settings: whether the rooms of this space show in the room lists
+                //% "Show its rooms in the lists"
+                text: qsTrId("rustrx-sw-space-rooms-shown")
+                //% "Off: its rooms and those of its subspaces leave the lists, but for invitations. Filtering by this space shows them. On this phone only."
+                description: qsTrId("rustrx-la-space-rooms-shown-hint")
+                checked: (rustrx.hiddenLists.space_rooms || []).indexOf(page.roomId) < 0
+                automaticCheck: false
+                onClicked: rustrx.setSpaceRoomsShown(page.roomId, !checked)
+            }
+            TextSwitch {
+                objectName: "space-shown"
+                visible: page.isSpace
+                //: space settings: whether this space shows in the Spaces tab
+                //% "Show in the Spaces tab"
+                text: qsTrId("rustrx-sw-space-shown")
+                //% "Off: the space leaves the Spaces tab and the space filter, and its rooms leave the lists. Settings, App, Hidden spaces and tags brings it back."
+                description: qsTrId("rustrx-la-space-shown-hint")
+                checked: (rustrx.hiddenLists.spaces || []).indexOf(page.roomId) < 0
+                automaticCheck: false
+                onClicked: rustrx.setSpaceHidden(page.roomId, checked)
             }
             // the room's own tags, to filter the room list by (0.9)
             LinkRow {

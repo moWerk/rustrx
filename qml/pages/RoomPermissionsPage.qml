@@ -61,6 +61,9 @@ Page {
 
     Connections {
         target: rustrx
+        // a role or permission given across the space (SpaceLevelsDialog);
+        // a person's page above says it for a role
+        onSpaceLevels: if (result.applied && result.space_id === page.roomId && !result.user_id) app.spaceLevelsDone(result)
         onRoomSettings: if (settings.room_id === page.roomId) page.settings = settings
         onErrorOccurred: {
             if (cmd !== "set_level") return
@@ -119,6 +122,7 @@ Page {
             //% "Who may"
             SectionHeader { text: qsTrId("rustrx-se-who-may") }
             Repeater {
+                id: permissionRows
                 // the fields and event types of the room's power levels, in
                 // the order one looks for them
                 model: [
@@ -177,6 +181,16 @@ Page {
                 kind: "footnote"
                 //% "Each is open to that role and every higher one. Only levels up to your own can be chosen."
                 text: qsTrId("rustrx-la-perm-hint")
+            }
+            // one of them in each of the space's rooms too, after a preview
+            // (0.9.3 E8)
+            PageButton {
+                visible: page.isSpace && page.canChange
+                text: qsTrId("rustrx-he-space-permission")
+                onClicked: pageStack.push(Qt.resolvedUrl("SpaceLevelsDialog.qml"), {
+                    spaceId: page.roomId, permissions: permissionRows.model,
+                    spaceValues: page.levels, ownLevel: page.ownLevel
+                })
             }
         }
         VerticalScrollDecorator { }

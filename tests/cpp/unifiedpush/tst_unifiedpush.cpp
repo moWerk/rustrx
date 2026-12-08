@@ -15,6 +15,7 @@
 #include <QDBusConnection>
 #include <QDateTime>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -697,6 +698,27 @@ private slots:
         QTest::qWait(300);
         QCOMPARE(sent(commands, "push_set"), QStringList());
         QCOMPARE(m_fake->tokens.size(), 1);
+    }
+
+    // The notification check's push to ourselves (0.9.3 H3): shaped as a
+    // homeserver's event_id_only push for our pusher, recognised only by
+    // its own made-up room and event, never another push.
+    // Planted-bugs: match any event in the test room; take an empty
+    // expected id as a match; leave the pushkey out.
+    void testPushIsRecognisedAndShaped()
+    {
+        const QString id = QStringLiteral("$rustrx-push-test-abc");
+        const QJsonObject n = QJsonDocument::fromJson(UnifiedPush::testPushBody(id, QStringLiteral("https://push.example/up/xyz")))
+                                  .object().value("notification").toObject();
+        QCOMPARE(n.value("event_id").toString(), id);
+        const QString room = n.value("room_id").toString();
+        const QJsonObject device = n.value("devices").toArray().at(0).toObject();
+        QCOMPARE(device.value("pushkey").toString(), QStringLiteral("https://push.example/up/xyz"));
+        QCOMPARE(device.value("app_id").toString(), QString::fromLatin1(Keys::kInterface));
+        QVERIFY(UnifiedPush::isTestPush(room, id, id));
+        QVERIFY(!UnifiedPush::isTestPush(room, QStringLiteral("$other"), id));
+        QVERIFY(!UnifiedPush::isTestPush(QStringLiteral("!real:example.org"), id, id));
+        QVERIFY(!UnifiedPush::isTestPush(room, QString(), QString()));
     }
 
     void changedEndpointReplacesThePusher()

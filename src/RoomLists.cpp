@@ -70,6 +70,112 @@ RoomLists::RoomLists(QSettings *settings, const QString &prefix, QObject *parent
 {
     m_invitesNotified = m_settings->value(m_invitesKey).toStringList();
     m_inboxDismissed = QSet<QString>::fromList(m_settings->value(m_inboxKey).toStringList());
+    m_hidden.spaceRooms = QSet<QString>::fromList(m_settings->value(prefix + QLatin1String(Keys::kHiddenSpaceRooms)).toStringList());
+    m_hidden.spaces = QSet<QString>::fromList(m_settings->value(prefix + QLatin1String(Keys::kHiddenSpaces)).toStringList());
+    m_hidden.tags = QSet<QString>::fromList(m_settings->value(prefix + QLatin1String(Keys::kHiddenTags)).toStringList());
+    m_hiddenPrefix = prefix;
+}
+
+const RoomLists::Hidden &RoomLists::hiddenFor(int account) const
+{
+    static const Hidden none;
+    if (!m_displayOnly)
+        return m_hidden;
+    const auto it = m_hiddenOf.constFind(account);
+    return it == m_hiddenOf.constEnd() ? none : *it;
+}
+
+// the keys under every space whose rooms are hidden or that is hidden
+// itself, through its subspaces, as the space filter finds them
+QSet<QString> RoomLists::currentHiddenKeys() const
+{
+    QHash<QString, QVariantMap> spaces;
+    QVector<QString> roots;
+    for (auto it = m_rows.constBegin(); it != m_rows.constEnd(); ++it) {
+        if (!it->space || it->invited)
+            continue;
+        const QVariantMap m = it->row.toMap();
+        spaces.insert(it.key(), m);
+        const Hidden &h = hiddenFor(m.value(QStringLiteral("account"), -1).toInt());
+        if (h.spaceRooms.contains(it->id) || h.spaces.contains(it->id))
+            roots.append(it.key());
+    }
+    QSet<QString> out;
+    for (const QString &root : roots)
+        out.unite(spaceKeys(root, spaces));
+    return out;
+}
+
+void RoomLists::saveHidden()
+{
+    // an empty set leaves no key behind (QSettings writes @Invalid())
+    const auto put = [this](const char *key, const QSet<QString> &set) {
+        const QString k = m_hiddenPrefix + QLatin1String(key);
+        if (set.isEmpty())
+            m_settings->remove(k);
+        else
+            m_settings->setValue(k, QStringList(set.toList()));
+    };
+    put(Keys::kHiddenSpaceRooms, m_hidden.spaceRooms);
+    put(Keys::kHiddenSpaces, m_hidden.spaces);
+    put(Keys::kHiddenTags, m_hidden.tags);
+}
+
+void RoomLists::hiddenMoved()
+{
+    m_hiddenKeys = currentHiddenKeys();
+    distributeRooms();
+    emit hiddenChanged();
+}
+
+void RoomLists::setSpaceRoomsShown(const QString &roomId, bool shown)
+{
+    if (roomId.isEmpty() || shown == !m_hidden.spaceRooms.contains(roomId))
+        return;
+    if (shown)
+        m_hidden.spaceRooms.remove(roomId);
+    else
+        m_hidden.spaceRooms.insert(roomId);
+    saveHidden();
+    hiddenMoved();
+}
+
+void RoomLists::setSpaceHidden(const QString &roomId, bool hidden)
+{
+    if (roomId.isEmpty() || hidden == m_hidden.spaces.contains(roomId))
+        return;
+    if (hidden)
+        m_hidden.spaces.insert(roomId);
+    else
+        m_hidden.spaces.remove(roomId);
+    // a hidden space is no filter to keep
+    if (hidden && !m_spaceFilter.isEmpty() && m_rows.value(m_spaceFilter).id == roomId) {
+        m_spaceFilter.clear();
+        m_spaceKeys.clear();
+        emit spaceFilterChanged();
+    }
+    saveHidden();
+    hiddenMoved();
+}
+
+void RoomLists::setTagRoomsShown(const QString &tag, bool shown)
+{
+    if (tag.isEmpty() || shown == !m_hidden.tags.contains(tag))
+        return;
+    if (shown)
+        m_hidden.tags.remove(tag);
+    else
+        m_hidden.tags.insert(tag);
+    saveHidden();
+    hiddenMoved();
+}
+
+void RoomLists::setHiddenOf(const QHash<int, Hidden> &all)
+{
+    if (all == m_hiddenOf)
+        return;
+    m_hiddenOf = all;
+    hiddenMoved();
 }
 
 void RoomLists::reloadSettings()
@@ -367,6 +473,17 @@ void RoomLists::readRow(Row &r) const
     // the filter by tag, the same way
     if (r.shown && !m_tagFilter.isEmpty() && !r.invited)
         r.shown = r.tags.contains(m_tagFilter);
+    // hidden spaces and tags: out unless filtered by that space or tag
+    // (any filter by space or tag is that choice); invitations show
+    const Hidden &h = hiddenFor(m.value(QStringLiteral("account"), -1).toInt());
+    r.hiddenSpace = r.space && h.spaces.contains(r.id);
+    if (r.shown && !r.invited && !r.space && m_spaceFilter.isEmpty() && m_tagFilter.isEmpty()) {
+        const QString uid = m.value(QStringLiteral("uid")).toString();
+        if (m_hiddenKeys.contains(uid.isEmpty() ? r.id : uid))
+            r.shown = false;
+        for (int i = 0; r.shown && i < r.tags.size(); ++i)
+            r.shown = !h.tags.contains(r.tags.at(i));
+    }
 }
 
 uint RoomLists::tabsOf(const Row &r) const
@@ -374,7 +491,7 @@ uint RoomLists::tabsOf(const Row &r) const
     // a joined space goes to the spaces only (an invitation to one stays
     // with the invitations)
     if (r.space && !r.invited)
-        return 1u << TabSpaces;
+        return r.hiddenSpace ? 0u : 1u << TabSpaces;
     if (!r.shown)
         return 0;
     // "Hide muted", "Unread", "Mentions" and "Low priority" in the filter
@@ -823,25 +940,32 @@ void RoomLists::takeRows(const QVariantList &kept, const QVector<QString> &keys,
     // went or changed may change its rooms, and then every row is read anew
     // (the touched ones were read with the keys before)
     bool spacesMoved = false;
+    bool spaceTouched = false;
+    for (const Row &r : gone)
+        spaceTouched = spaceTouched || r.space;
+    for (int i = 0; i < touched.size() && !spaceTouched; ++i)
+        spaceTouched = old.at(i).space || m_rows.value(touched.at(i)).space;
     if (!m_spaceFilter.isEmpty()) {
         if (!m_rows.contains(m_spaceFilter)) {
             m_spaceFilter.clear();
             m_spaceKeys.clear();
             spacesMoved = true;
             m_pendingSignals.append([this]() { emit spaceFilterChanged(); });
-        } else {
-            bool spaceTouched = false;
-            for (const Row &r : gone)
-                spaceTouched = spaceTouched || r.space;
-            for (int i = 0; i < touched.size() && !spaceTouched; ++i)
-                spaceTouched = old.at(i).space || m_rows.value(touched.at(i)).space;
-            if (spaceTouched) {
-                const QSet<QString> now = currentSpaceKeys();
-                if (now != m_spaceKeys) {
-                    m_spaceKeys = now;
-                    spacesMoved = true;
-                }
+        } else if (spaceTouched) {
+            const QSet<QString> now = currentSpaceKeys();
+            if (now != m_spaceKeys) {
+                m_spaceKeys = now;
+                spacesMoved = true;
             }
+        }
+    }
+    // the rooms under hidden spaces, the same way (nothing to look at
+    // while nothing is hidden)
+    if (spaceTouched && (!m_hiddenKeys.isEmpty() || !m_hidden.isEmpty() || !m_hiddenOf.isEmpty())) {
+        const QSet<QString> now = currentHiddenKeys();
+        if (now != m_hiddenKeys) {
+            m_hiddenKeys = now;
+            spacesMoved = true;
         }
     }
     // the tags: a row that came, went or changed its own may change the

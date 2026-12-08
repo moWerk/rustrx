@@ -279,6 +279,9 @@ class Rustrx : public QObject, protected QDBusContext
     // the filter by tag (RoomLists::tagFilter) and the tags to offer
     Q_PROPERTY(QString tagFilter READ tagFilter WRITE setTagFilter NOTIFY roomFilterChanged)
     Q_PROPERTY(QStringList tagNames READ tagNames NOTIFY roomFilterChanged)
+    // what the shown account's lists leave out (RoomLists::Hidden):
+    // { space_rooms, spaces, tags }, each a list of room ids or tag names
+    Q_PROPERTY(QVariantMap hiddenLists READ hiddenLists NOTIFY roomFilterChanged)
     // notifications with the app closed: a stand-in, started with the session
     // and when the app is closed, wakes every few minutes
     Q_PROPERTY(bool background READ background WRITE setBackground NOTIFY settingsChanged)
@@ -470,6 +473,12 @@ public:
     QString spaceFilterName() const;
     QString tagFilter() const;
     void setTagFilter(const QString &tag);
+    QVariantMap hiddenLists() const;
+    // the shown account's: a space's rooms in the lists or not, a space in
+    // the Spaces tab or not, a tag's rooms in the lists or not
+    Q_INVOKABLE void setSpaceRoomsShown(const QString &roomId, bool shown);
+    Q_INVOKABLE void setSpaceHidden(const QString &roomId, bool hidden);
+    Q_INVOKABLE void setTagRoomsShown(const QString &tag, bool shown);
     QStringList tagNames() const;
     bool background() const;
     void standInLeaveForPush();
@@ -777,6 +786,10 @@ signals:
     // `reason` and its fields (insecure_http, other_account)
     void loginError(const QString &message, const QVariantMap &detail);
     void serverInfo(const QVariantMap &info);
+    // a new account's next step, a forgotten password's ("register_step",
+    // "password_reset"; RegisterPage, ResetPasswordPage)
+    void registerStep(const QVariantMap &step);
+    void passwordReset(const QVariantMap &step);
     // a web page to show in the browser (the single sign-on page); not
     // "openUrl", which is the D-Bus method below and shadowed it in QML
     void browserUrl(const QString &url);
@@ -832,6 +845,11 @@ signals:
     void reported(const QVariantMap &what);
     void aliasAdded(const QString &roomId, const QString &alias);
     void spaceBanned(const QVariantMap &result);
+    // a role or permission across a space's rooms: the preview, then the
+    // outcome ("space_levels")
+    void spaceLevels(const QVariantMap &result);
+    // a restricted rule's spaces as just sent ("join_allow")
+    void joinAllow(const QVariantMap &allow);
     void redactProgress(const QVariantMap &progress);
     void profile(const QVariantMap &profile);
     void dmReady(const QString &roomId, const QString &userId);

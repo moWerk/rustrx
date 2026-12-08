@@ -194,3 +194,19 @@ so before it is switched on.
 - **The app's name (IPC6).** A push-woken process that finds
   `net.mowerk.harbour-rustrx` held by a program that cannot prove it is a
   Rustrx posts "Rustrx could not start" once per boot, then leaves.
+
+## The notification check (0.9.3)
+
+Settings > Account > Check notifications walks the way a message becomes
+a notification: this phone's switch for the account, Do not disturb
+(lipstick's `/lipstick/do_not_disturb`), the master rule and the
+defaults, the mode when Rustrx is closed, the distributor, the
+registration, the pusher on the homeserver (`push_check` asked again:
+`UnifiedPush::pusherFound`) and a test push. The test push goes from the
+phone straight to the gateway as a homeserver would send it
+(`event_id_only`, our pushkey and app id) with a made-up room
+(`!rustrx-push-test:localhost`) and event id; the gateway hands it to the
+push server and the distributor, and `message()` recognises it by both
+ids and fetches nothing. It proves the gateway and the distributor, not
+the homeserver (the pusher line covers that). The gateway and the push
+server see one more push without content, as with any message.

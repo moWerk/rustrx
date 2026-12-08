@@ -22,7 +22,8 @@ import "../components"
 // The room list's filter by tag, from the filter menu (0.9), as the one
 // by space: every room, or the rooms carrying one of the user's own tags
 // (m.tag u.*, put on in Room settings > Tags). A tap chooses and goes
-// back to the list. The rows as SpaceFilterPage's.
+// back to the list. The rows as SpaceFilterPage's; a long press hides a
+// tag's rooms in the lists (HiddenListsPage lists what is hidden).
 Page {
     id: page
 
@@ -57,14 +58,32 @@ Page {
             }
         }
 
-        delegate: BackgroundItem {
+        // a long press: the tag's rooms out of the lists or back (0.9.3 E7,
+        // on this phone), as a space's on its settings page
+        delegate: ListItem {
             id: row
+            readonly property bool roomsHidden: (rustrx.hiddenLists.tags || []).indexOf(modelData) >= 0
             width: list.width
-            height: Theme.itemSizeMedium
+            contentHeight: Theme.itemSizeMedium
             onClicked: page.choose(modelData)
+            menu: Component {
+                ContextMenu {
+                    MenuItem {
+                        text: row.roomsHidden
+                              ? qsTrId("rustrx-sw-space-rooms-shown")
+                              //: tag filter, long press on a tag: its rooms leave the room lists
+                              //% "Hide its rooms in the lists"
+                              : qsTrId("rustrx-me-tag-rooms-hide")
+                        onClicked: rustrx.setTagRoomsShown(modelData, row.roomsHidden)
+                    }
+                }
+            }
             RowTexts {
                 anchors { left: parent.left; leftMargin: Theme.horizontalPageMargin; right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
                 text: modelData
+                //: tag filter: under a tag whose rooms are hidden from the room lists
+                //% "Its rooms are hidden in the lists"
+                description: row.roomsHidden ? qsTrId("rustrx-la-tag-rooms-hidden") : ""
                 highlighted: row.highlighted
                 accent: rustrx.tagFilter === modelData
             }

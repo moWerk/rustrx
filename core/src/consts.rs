@@ -292,6 +292,9 @@ pub(crate) const OWN_AVATAR_FILE: &str = "_own.img";
 pub(crate) const REDACT_RECENT_SCAN: u32 = 200;
 pub(crate) const REDACT_RECENT_MAX: usize = 100;
 pub(crate) const REDACT_RECENT_PACE_MS: u64 = 300;
+/// A role or permission given across a space's rooms: the pause between
+/// two rooms' power level events (the server limits the rate).
+pub(crate) const SPACE_LEVELS_PACE: std::time::Duration = std::time::Duration::from_millis(300);
 /// Deleting one's own messages after a while (auto_delete.rs): the first
 /// pass this long after the start (not in its busiest minutes), then one
 /// every 20 minutes (nheko's pace), a room's history read this many events

@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import Sailfish.Share 1.0
 import "../components"
+import "../servers.js" as Servers
 
 // Everything on one page: the fields keep their content, errors appear
 // under the fields, and every way to log in sits on the same screen.
@@ -73,6 +74,12 @@ Page {
         if (rustrx.loggedIn && page.status === PageStatus.Inactive && passwordField.text.length) passwordField.text = ""
     }
     onStatusChanged: forgetPassword()
+
+    // the server of a typed full Matrix ID, "" without one
+    function serverOfId() {
+        var m = /^@[^:\s]+:(\S+)$/.exec(userField.text.trim())
+        return m ? m[1] : ""
+    }
 
     function probe() {
         if (userField.text.indexOf(":") < 0 && serverField.text.length === 0) return
@@ -141,8 +148,36 @@ Page {
                 }
             }
 
+            // the homeserver: the one in the Matrix ID, one of a short list
+            // of public servers, or another typed in (0.9.3 G4)
+            ChoiceBox {
+                id: serverPicker
+                objectName: "server-picker"
+                label: qsTrId("rustrx-la-homeserver")
+                property string choice: Servers.choiceOf(serverField.text)
+                value: choice
+                //: login page, homeserver picker: no server chosen, the one in the Matrix ID is used
+                //% "The one in my Matrix ID"
+                choices: [{ value: "", text: qsTrId("rustrx-me-server-from-id") }]
+                         .concat(Servers.servers.map(function (s) { return { value: s, text: s } }))
+                         //: login page, homeserver picker: a server typed in below
+                         //% "Other"
+                         .concat([{ value: "other", text: qsTrId("rustrx-me-server-other") }])
+                onChosen: {
+                    choice = value
+                    if (value === "other") {
+                        serverField.text = ""
+                        serverField.forceActiveFocus()
+                    } else {
+                        serverField.text = value
+                        page.probe()
+                    }
+                }
+            }
+
             TextField {
                 id: serverField
+                visible: serverPicker.choice === "other"
                 width: parent.width
                 //% "Homeserver, only if it differs from the server in your ID"
                 placeholderText: qsTrId("rustrx-ph-homeserver")
@@ -301,6 +336,18 @@ Page {
                 onClicked: login()
             }
 
+            // a lost password: the server's own page or its mail (G3)
+            PageButton {
+                visible: server.probed
+                //: login page: opens the way to reset a forgotten password
+                //% "Forgot your password?"
+                text: qsTrId("rustrx-bt-forgot-password")
+                enabled: !rustrx.loggingIn
+                onClicked: pageStack.push(Qt.resolvedUrl("ResetPasswordPage.qml"), {
+                    user: userField.text, homeserver: serverField.text, serverName: server.name
+                })
+            }
+
             // idle it left a hole before "New account" (0.8 audit)
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -400,11 +447,11 @@ Page {
                 //% "Create an account"
                 text: qsTrId("rustrx-bt-create-account")
                 enabled: !rustrx.loggingIn
-                onClicked: {
-                    // made on the account service's page and logged in at once
-                    if (page.oauth) page.loginOauth(true)
-                    else app.openExternal("https://account.matrix.org/register")
-                }
+                // a page of its own: the server's sign-up in the browser, or
+                // in the app where the server takes sign-ups from apps (G3)
+                onClicked: pageStack.push(Qt.resolvedUrl("RegisterPage.qml"), {
+                    homeserver: Servers.serverOf(serverField.text) || page.serverOfId()
+                })
             }
 
             Label {
@@ -413,13 +460,8 @@ Page {
                 wrapMode: Text.Wrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
-                text: page.oauth
-                      //: %1 the server name
-                      //% "Makes the account on the page of %1 in the browser and logs you in here."
-                      ? qsTrId("rustrx-la-create-account-oauth").arg(server.name)
-                      //: %1 the server name
-                      //% "Opens the sign-up page of %1 in the browser. Come back afterwards and log in here with the new Matrix ID."
-                      : qsTrId("rustrx-la-create-account-note").arg("matrix.org")
+                //% "On a server of your choice: on its own page in the browser, or here where it takes sign-ups from apps. You are logged in once the account is made."
+                text: qsTrId("rustrx-la-create-account-any")
             }
 
             Item { width: 1; height: Theme.paddingLarge }
@@ -460,6 +502,8 @@ Page {
         // the sign-on page's address (the window's openUrl handler opens it too)
         onBrowserUrl: if (rustrx.loggingIn) page.ssoUrl = url
         onServerInfo: {
+            // a page above (a new account) asked for its own
+            if (page.status !== PageStatus.Active) return
             server = { probed: true, name: info.server, password: info.password, sso: info.sso,
                        accountService: info.account_service === true, qrLogin: info.qr_login === true,
                        idps: info.idps, sliding: info.sliding_sync, signup: info.signup_url || "" }

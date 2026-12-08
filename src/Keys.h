@@ -55,6 +55,11 @@ static const int kReencodeJpegQuality = 95;
 static const char kInvitesNotified[] = "invitesNotified";
 // the inbox's mentions tapped while still unread (RoomLists::dismissInbox)
 static const char kInboxDismissed[] = "inboxDismissed";
+// what the lists leave out, per account (RoomLists::Hidden): spaces whose
+// rooms stay out, spaces out of the Spaces tab, tags whose rooms stay out
+static const char kHiddenSpaceRooms[] = "hidden/spaceRooms";
+static const char kHiddenSpaces[] = "hidden/spaces";
+static const char kHiddenTags[] = "hidden/tags";
 // groups from before 0.4.7, removed at login: drafts/<room id> (moved into
 // the store), threadsSeen/<root id without $> (the receipts tell now)
 static const char kDrafts[] = "drafts";
@@ -113,6 +118,9 @@ static const char kDbusServicesDir[] = "/usr/share/dbus-1/services";
 // a push server's Matrix gateway, and the project's common one
 static const char kPushNotifyPath[] = "/_matrix/push/v1/notify";
 static const char kCommonGateway[] = "https://matrix.gateway.unifiedpush.org/_matrix/push/v1/notify";
+// the notification check's push to ourselves: how long it may take to
+// come back through the gateway and the distributor
+static const int kTestPushWaitMs = 30000;
 // a gateway probe without any answer (network, TLS) is asked again this
 // often, 30 s, 2 min and 8 min after, before the common gateway is taken
 // as a guess (audit NET-11)

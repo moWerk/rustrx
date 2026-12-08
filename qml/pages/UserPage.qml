@@ -76,6 +76,8 @@ Page {
         }
         //% "Reported to your server's admins"
         onReported: if (what.user_id === page.userId) Notices.show(qsTrId("rustrx-no-reported"), Notice.Short)
+        // a role or permission given across the space (SpaceLevelsDialog)
+        onSpaceLevels: if (result.applied && result.space_id === page.roomId && result.user_id === page.userId) app.spaceLevelsDone(result)
         onSpaceBanned: {
             if (result.user_id !== page.userId) return
             page.load()
@@ -548,6 +550,19 @@ Page {
                 active: !page.info.is_self
                 visible: !!page.info.can_set_level
                 sourceComponent: roleChoice
+            }
+            // their role in each of the space's rooms too, after a preview
+            // (0.9.3 E8)
+            PageButton {
+                visible: page.inSpace && !page.info.is_self && !!page.info.can_set_level
+                //: a person's page in a space: opens the dialog that gives their role in the space's rooms
+                //% "Their role in the space's rooms"
+                text: qsTrId("rustrx-he-space-role")
+                onClicked: pageStack.push(Qt.resolvedUrl("SpaceLevelsDialog.qml"), {
+                    spaceId: page.roomId, userId: page.userId, userName: page.who,
+                    level: typeof page.info.power === "number" ? page.info.power : 0,
+                    ownLevel: typeof page.info.own_level === "number" ? page.info.own_level : 100
+                })
             }
 
             // muted: a level below the one for sending messages. Only for

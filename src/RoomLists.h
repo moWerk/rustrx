@@ -106,6 +106,24 @@ public:
     void setTagFilter(const QString &tag);
     // every tag the rows carry, sorted as the names are
     QStringList tagNames() const { return m_tagNames; }
+    // what the lists leave out (0.9.3 E7), kept per account under its
+    // prefix: `spaceRooms`, spaces whose rooms (and their subspaces')
+    // stay out of the lists; `spaces`, spaces out of the Spaces tab (and
+    // their rooms out of the lists too); `tags`, tags whose rooms stay
+    // out. A filter by that very space or tag shows them; invitations
+    // always show; the unread counts count them as before.
+    struct Hidden {
+        QSet<QString> spaceRooms, spaces, tags;
+        bool isEmpty() const { return spaceRooms.isEmpty() && spaces.isEmpty() && tags.isEmpty(); }
+        bool operator==(const Hidden &o) const { return spaceRooms == o.spaceRooms && spaces == o.spaces && tags == o.tags; }
+        bool operator!=(const Hidden &o) const { return !(*this == o); }
+    };
+    const Hidden &hidden() const { return m_hidden; }
+    void setSpaceRoomsShown(const QString &roomId, bool shown);
+    void setSpaceHidden(const QString &roomId, bool hidden);
+    void setTagRoomsShown(const QString &tag, bool shown);
+    // the merged view: each account's sets, by its key (rows carry `account`)
+    void setHiddenOf(const QHash<int, Hidden> &all);
     // the row keys under a space: its children (`child_ids`) and the
     // spaces that name it as their parent, through every subspace joined
     static QSet<QString> spaceKeys(const QString &space, const QHash<QString, QVariantMap> &spaces);
@@ -191,6 +209,8 @@ signals:
     void unreadChanged();
     void knockRequestsChanged();
     void inboxChanged();
+    // what is hidden changed (setSpaceRoomsShown and the like)
+    void hiddenChanged();
     void newKnock(const QString &roomId, const QString &roomName, bool isSpace,
                   const QString &name, const QString &reason);
     void newMessages(const QString &roomId, const QString &roomName, int count);
@@ -213,6 +233,7 @@ private:
         quint32 seen = 0;       // the last update that had it
         bool invited = false, fav = false, low = false, dm = false, space = false, muted = false;
         bool shown = false;     // matches the filter
+        bool hiddenSpace = false;   // a space hidden from the Spaces tab
         int badge = 0, notifications = 0, highlights = 0;
         int serverNotifications = 0;    // the server's count alone
         bool badgeFloor = false;    // the badge's number is a floor
@@ -300,6 +321,15 @@ private:
     bool updateTagNames();
     // spaceKeys of the filter's space over the rows as they are now
     QSet<QString> currentSpaceKeys() const;
+    // hidden spaces and tags: the own sets (from the settings), the merged
+    // view's per account, and the row keys under every hidden space
+    Hidden m_hidden;
+    QHash<int, Hidden> m_hiddenOf;
+    QSet<QString> m_hiddenKeys;
+    const Hidden &hiddenFor(int account) const;
+    QSet<QString> currentHiddenKeys() const;
+    void saveHidden();
+    void hiddenMoved();
     QString m_currentTab = QStringLiteral("rooms");
     // the tabs' settings as read (QSettings per room update was a file
     // check each time); filled on first use, changed in setTabValue
@@ -313,6 +343,8 @@ private:
     // the mentions tapped (dismissInbox), in the settings under m_inboxKey
     QSet<QString> m_inboxDismissed;
     QString m_inboxKey;
+    // this account's prefix in the settings, for the hidden sets
+    QString m_hiddenPrefix;
     int m_unreadTotal = 0;
     int m_unreadChats = 0;
     int m_unreadFloors = 0;     // rooms of unreadTotal whose number is a floor

@@ -33,9 +33,13 @@ PAGES = {
     "LinkDevicePage.qml": "account",
     "KeywordsPage.qml": "app",
     "MenuOrderPage.qml": "app",
+    "HiddenListsPage.qml": "app",
+    "NotificationCheckPage.qml": "account",
 }
 # dialogs on the way of an action, not places one looks for a setting
-SKIP = {"LogoutDialog.qml", "RecoveryKeyDialog.qml", "SettingsSearchPage.qml"}
+# (and the push rules editor: its rows are the server's rules, found
+# through its own row on Account)
+SKIP = {"LogoutDialog.qml", "RecoveryKeyDialog.qml", "SettingsSearchPage.qml", "PushRulesPage.qml"}
 
 # what a setting is; the first five must always be found by the search
 REQUIRED = ("TextSwitch", "ChoiceBox", "Slider", "LinkRow", "ToneButton")

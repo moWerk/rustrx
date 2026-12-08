@@ -1034,9 +1034,15 @@ void Rustrx::refreshMerged(bool full)
     if (!m_mergedView)
         return;
     QList<QPair<int, QVariantList>> all;
+    // each account's hidden spaces and tags, as its own lists keep them
+    QHash<int, RoomLists::Hidden> hidden;
     for (const Account *a : m_accounts)
-        if (a->loggedIn)
+        if (a->loggedIn) {
             all.append({ a->key, a->lastRooms });
+            if (!a->lists->hidden().isEmpty())
+                hidden.insert(a->key, a->lists->hidden());
+        }
+    m_merged->setHiddenOf(hidden);
     QVector<QString> uids;
     const QVariantList rows = RoomLists::mergeAccounts(all, &m_mergeCache, &uids);
     m_merged->setRooms(rows, uids, full);
@@ -1150,6 +1156,21 @@ QString Rustrx::spaceFilterName() const { return shownLists()->spaceFilterName()
 QString Rustrx::tagFilter() const { return shownLists()->tagFilter(); }
 void Rustrx::setTagFilter(const QString &tag) { shownLists()->setTagFilter(tag); }
 QStringList Rustrx::tagNames() const { return shownLists()->tagNames(); }
+
+QVariantMap Rustrx::hiddenLists() const
+{
+    const RoomLists::Hidden &h = m_cur->lists->hidden();
+    const auto list = [](const QSet<QString> &set) {
+        QStringList l = set.toList();
+        l.sort();
+        return l;
+    };
+    return { { "space_rooms", list(h.spaceRooms) }, { "spaces", list(h.spaces) }, { "tags", list(h.tags) } };
+}
+
+void Rustrx::setSpaceRoomsShown(const QString &roomId, bool shown) { m_cur->lists->setSpaceRoomsShown(roomId, shown); }
+void Rustrx::setSpaceHidden(const QString &roomId, bool hidden) { m_cur->lists->setSpaceHidden(roomId, hidden); }
+void Rustrx::setTagRoomsShown(const QString &tag, bool shown) { m_cur->lists->setTagRoomsShown(tag, shown); }
 QVariantMap Rustrx::roomInfo(const QString &roomId) const { return m_cur->lists->roomInfo(roomId); }
 QVariantMap Rustrx::firstUnread() const
 {
@@ -2170,6 +2191,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         return;
     if (type == QLatin1String("server_info")) {
         emit serverInfo(ev);
+    } else if (type == QLatin1String("register_step")) {
+        emit registerStep(ev);
+    } else if (type == QLatin1String("password_reset")) {
+        emit passwordReset(ev);
     } else if (type == QLatin1String("timeline")) {
         if (ev.value("room_id").toString() == m_openRoomId) {
             const int before = m_timeline->rowCount();
@@ -2379,6 +2404,10 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit reported(ev);
     } else if (type == QLatin1String("space_banned")) {
         emit spaceBanned(ev);
+    } else if (type == QLatin1String("space_levels")) {
+        emit spaceLevels(ev);
+    } else if (type == QLatin1String("join_allow")) {
+        emit joinAllow(ev);
     } else if (type == QLatin1String("redact_progress")) {
         emit redactProgress(ev);
     } else if (type == QLatin1String("alias_added")) {
@@ -2802,6 +2831,12 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     connect(lists, &RoomLists::spaceFilterChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
     connect(lists, &RoomLists::tagFilterChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
     connect(lists, &RoomLists::tagNamesChanged, this, [this, a]() { if (a == m_cur && !m_mergedView) emit roomFilterChanged(); });
+    // hidden spaces and tags: the merged view takes them too
+    connect(lists, &RoomLists::hiddenChanged, this, [this, a]() {
+        if (a == m_cur)
+            emit roomFilterChanged();
+        refreshMerged(false);
+    });
     connect(lists, &RoomLists::unreadChanged, this, [this, a]() {
         if (a == m_cur)
             emit unreadChanged();

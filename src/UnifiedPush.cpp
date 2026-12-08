@@ -30,6 +30,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
@@ -732,7 +733,13 @@ void UnifiedPush::checkPusher()
 // again, as before
 void UnifiedPush::pusherChecked(const QString &endpoint, bool present)
 {
-    if (present || endpoint != m_state.value("endpoint").toString())
+    if (endpoint != m_state.value("endpoint").toString())
+        return;
+    if (m_pusherFound != (present ? 1 : 0)) {
+        m_pusherFound = present ? 1 : 0;
+        emit changed();
+    }
+    if (present)
         return;
     m_state.remove("pusherSet");
     save();
@@ -1045,6 +1052,79 @@ QVariantMap UnifiedPush::unregistered(const QVariantMap &args)
     return QVariantMap();
 }
 
+void UnifiedPush::recheckPusher()
+{
+    m_pusherFound = m_loggedIn && wanted() && m_state.value("pusherSet").toBool() ? -1 : 0;
+    emit changed();
+    checkPusher();
+}
+
+static const char kTestRoom[] = "!rustrx-push-test:localhost";
+
+bool UnifiedPush::isTestPush(const QString &roomId, const QString &eventId, const QString &expected)
+{
+    return !expected.isEmpty() && roomId == QLatin1String(kTestRoom) && eventId == expected;
+}
+
+QByteArray UnifiedPush::testPushBody(const QString &eventId, const QString &endpoint)
+{
+    // as a homeserver sends it with format event_id_only (docs/PUSH.md)
+    const QJsonObject device{ { "app_id", QLatin1String(Keys::kInterface) }, { "pushkey", endpoint },
+                              { "data", QJsonObject{ { "format", QStringLiteral("event_id_only") } } } };
+    const QJsonObject n{ { "event_id", eventId }, { "room_id", QLatin1String(kTestRoom) },
+                         { "counts", QJsonObject{ { "unread", 0 } } }, { "prio", QStringLiteral("high") },
+                         { "devices", QJsonArray{ device } } };
+    return QJsonDocument(QJsonObject{ { "notification", n } }).toJson(QJsonDocument::Compact);
+}
+
+void UnifiedPush::testPush()
+{
+    const QString endpoint = m_state.value("endpoint").toString();
+    const QString gateway = m_state.value("gateway").toString();
+    if (!active() || endpoint.isEmpty() || !gateway.startsWith(QLatin1String("https://"))) {
+        emit testPushDone(QStringLiteral("inactive"));
+        return;
+    }
+    m_testEventId = QStringLiteral("$rustrx-push-test-") + QUuid::createUuid().toString().mid(1, 8);
+    if (!m_net)
+        m_net = new QNetworkAccessManager(this);
+    if (!m_testTimer) {
+        m_testTimer = new QTimer(this);
+        m_testTimer->setSingleShot(true);
+        connect(m_testTimer, &QTimer::timeout, this, [this]() {
+            if (m_testEventId.isEmpty())
+                return;
+            m_testEventId.clear();
+            qInfo() << "push: test push did not come back";
+            emit testPushDone(QStringLiteral("timeout"));
+        });
+    }
+    QNetworkRequest request{ QUrl(gateway) };
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    QNetworkReply *reply = m_net->post(request, testPushBody(m_testEventId, endpoint));
+    const QString asked = m_testEventId;
+    qInfo().noquote() << "push: test push through" << QUrl(gateway).host();
+    m_testTimer->start(Keys::kTestPushWaitMs);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, asked, endpoint]() {
+        reply->deleteLater();
+        if (asked != m_testEventId)
+            return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QJsonArray rejected = QJsonDocument::fromJson(reply->readAll()).object().value("rejected").toArray();
+        QString failed;
+        if (status != 200)
+            failed = QStringLiteral("gateway");
+        else if (rejected.contains(endpoint))
+            failed = QStringLiteral("rejected");
+        if (failed.isEmpty())
+            return;
+        qInfo().noquote() << "push: test push refused by the gateway, http" << status;
+        m_testEventId.clear();
+        m_testTimer->stop();
+        emit testPushDone(failed);
+    });
+}
+
 // a push: the gateway's JSON, {"notification": {"room_id", "event_id", ...}}
 QVariantMap UnifiedPush::message(const QVariantMap &args)
 {
@@ -1063,6 +1143,15 @@ QVariantMap UnifiedPush::message(const QVariantMap &args)
     const QJsonObject n = QJsonDocument::fromJson(args.value("message").toByteArray()).object().value("notification").toObject();
     const QString roomId = n.value("room_id").toString();
     const QString eventId = n.value("event_id").toString();
+    // the notification check's own push: back, and nothing to fetch
+    if (isTestPush(roomId, eventId, m_testEventId)) {
+        qInfo() << "push: test push came back";
+        m_testEventId.clear();
+        if (m_testTimer)
+            m_testTimer->stop();
+        emit testPushDone(QStringLiteral("ok"));
+        return answer;
+    }
     qInfo() << "push: message" << (eventId.isEmpty() ? "without an event (counts only)" : "for an event");
     if (!roomId.isEmpty() && !eventId.isEmpty())
         emit pushed(roomId, eventId);

@@ -261,6 +261,10 @@ pub(crate) struct Core {
     search_ask: std::sync::atomic::AtomicU64,
     /// the live location shares this process started, per room (location.rs)
     live_shares: std::sync::Mutex<HashMap<OwnedRoomId, location::OwnShare>>,
+    /// a registration between its steps, a password reset waiting for its
+    /// mail (register.rs)
+    registration: Mutex<Option<register::PendingRegistration>>,
+    reset: Mutex<Option<register::PendingReset>>,
 }
 
 mod account;
@@ -283,6 +287,7 @@ mod polls;
 mod presence;
 mod push;
 mod qrlink;
+mod register;
 pub(crate) mod rooms;
 mod rtc;
 mod rtc_audio;
@@ -323,7 +328,8 @@ impl Core {
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),
                identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0),
-               live_shares: std::sync::Mutex::new(HashMap::new()) }
+               live_shares: std::sync::Mutex::new(HashMap::new()),
+               registration: Mutex::new(None), reset: Mutex::new(None) }
     }
 
     #[cfg(test)]

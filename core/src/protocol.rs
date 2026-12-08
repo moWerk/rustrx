@@ -36,6 +36,26 @@ pub(crate) enum Command {
     GrantQr,
     /// A browser or QR login still waiting ends ("login_error").
     LoginCancel,
+    /// A new account on a server that takes sign-ups from apps (the
+    /// classic /register with its interactive auth; register.rs):
+    /// "register_step" for each step the server asks for, "logged_in" once
+    /// the account is made. Servers with an account service sign up in the
+    /// browser instead (login_oauth with signup).
+    RegisterStart { homeserver: String, username: String, password: String },
+    /// The step "register_step" asked for: `token` for a registration
+    /// token, `accept` for the server's terms, neither after its page in
+    /// the browser (a captcha) or for a step without input.
+    RegisterContinue { token: Option<String>, accept: Option<bool> },
+    /// A registration under way is given up.
+    RegisterCancel,
+    /// A forgotten password: on a server with an account service its own
+    /// page ("password_reset" with `url`), else the server's mail with a
+    /// link (`email` needed; "password_reset" says each step).
+    PasswordResetStart { user: Option<String>, homeserver: Option<String>, email: Option<String> },
+    /// The new password, once the mail's link was opened: "password_reset"
+    /// with step "done" (other devices logged out unless `logout_devices`
+    /// is false).
+    PasswordReset { password: String, logout_devices: Option<bool> },
     /// Opens the saved session again after a start that could not (the
     /// store's key came later, from Secrets' prompt): "ready" as at start.
     /// Ignored while logged in.
@@ -305,6 +325,10 @@ pub(crate) enum Command {
     /// server), and taking one out. Answered by "account_notifications".
     AddKeyword { keyword: String },
     RemoveKeyword { keyword: String },
+    /// Any of the account's push rules on or off, by its kind ("override",
+    /// "content", "room", "sender", "underride") and id (the push rules
+    /// editor). Answered by "account_notifications".
+    SetRuleEnabled { kind: String, rule_id: String, enabled: bool },
     SetFavourite { room_id: String, value: Option<bool> },
     SetLowPriority { room_id: String, value: Option<bool> },
     /// The room as a direct chat (in the account's m.direct) or not; on
@@ -380,7 +404,10 @@ pub(crate) enum Command {
     /// The room's matrix.to link with its servers; answered by "room_link".
     RoomLink { room_id: String },
     /// Who may join: "invite", "knock", "public", "restricted", "knock_restricted".
-    SetJoinRule { room_id: String, rule: String },
+    /// `allow`: for the last two, the spaces whose members may join; absent:
+    /// the list the rule has now, else the room's spaces. Answered by
+    /// "join_allow".
+    SetJoinRule { room_id: String, rule: String, allow: Option<Vec<String>> },
     /// A space's rooms, live; answered by "space_rooms" until space_close.
     SpaceOpen { space_id: String },
     SpaceClose { space_id: String },
@@ -507,6 +534,11 @@ pub(crate) enum Command {
     SpaceReorder { space_id: String, room_ids: Vec<String> },
     /// Banned from a space and its rooms where we may: "space_banned".
     SpaceBan { space_id: String, user_id: String, reason: Option<String> },
+    /// A role (`user_id`'s level) or a permission (`permission`, as
+    /// set_level names it) given in each of a space's rooms where we may:
+    /// "space_levels" with each room's outcome, first as a preview (nothing
+    /// sent), with `apply` true done.
+    SpaceLevels { space_id: String, user_id: Option<String>, permission: Option<String>, level: i64, apply: Option<bool> },
     /// A person's recent messages in a room removed: "redact_progress".
     RedactRecent { room_id: String, user_id: String, reason: Option<String> },
 
@@ -706,7 +738,8 @@ mod tests {
     /// Every command the core accepts, in the enum's order. Adding a command
     /// is a reviewed act: update this list and docs/PROTOCOL.md.
     const COMMANDS: &[&str] = &[
-        "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel", "restore", "set_classic_sync", "logout",
+        "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel",
+        "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "logout",
         "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
@@ -716,7 +749,7 @@ mod tests {
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
         "get_notification_mode", "set_notification_mode", "set_account_notifications",
-        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_favourite", "set_low_priority", "set_is_direct", "set_room_tag",
+        "set_default_notification_mode", "set_push_rule", "add_keyword", "remove_keyword", "set_rule_enabled", "set_favourite", "set_low_priority", "set_is_direct", "set_room_tag",
         "get_room_ring", "set_room_ring", "get_auto_delete", "set_auto_delete",
         "auto_save_config", "get_auto_save", "set_auto_save", "auto_save_loaded", "place_saved",
         "join_room", "leave_room", "left_rooms", "forget_room", "forget_rooms", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "knock_withdraw", "room_link",
@@ -726,7 +759,7 @@ mod tests {
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
-        "space_child_set", "space_reorder", "space_ban", "redact_recent",
+        "space_child_set", "space_reorder", "space_ban", "space_levels", "redact_recent",
         "verification_request_self", "verify_user", "verification_accept", "verification_start_sas",
         "verification_confirm", "verification_mismatch", "verification_cancel",
         "verification_show_qr", "verification_scan_qr", "verification_qr_confirm", "identity_pin", "identity_withdraw", "room_trust",
@@ -743,7 +776,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 281;
+    const REQUIRED_FIELDS: usize = 290;
 
 
     /// The names serde knows, from its own error for an unknown tag

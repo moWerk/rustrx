@@ -176,6 +176,64 @@ fn set_permission(levels: &mut RoomPowerLevels, key: &str, value: Int) -> Result
     Ok(())
 }
 
+/// One permission's level now, as set_permission writes it (an event type
+/// without its own level falls back to the settings' or, for reactions,
+/// the messages' default).
+fn permission_level(levels: &RoomPowerLevels, key: &str) -> Result<Int> {
+    Ok(match key {
+        "users_default" => levels.users_default,
+        "events_default" => levels.events_default,
+        "state_default" => levels.state_default,
+        "invite" => levels.invite,
+        "kick" => levels.kick,
+        "ban" => levels.ban,
+        "redact" => levels.redact,
+        "notify_room" => levels.notifications.room,
+        "calls" => calls_level(levels),
+        t if LEVEL_EVENTS.contains(&t) => levels.events.get(&TimelineEventType::from(t)).copied().unwrap_or(if t == "m.reaction" {
+            levels.events_default
+        } else {
+            levels.state_default
+        }),
+        other => bail!("no such permission {other}"),
+    })
+}
+
+/// What giving a level across a space does in one of its rooms.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub(crate) enum LevelOutcome {
+    /// it changes
+    Change,
+    /// the room has it already
+    Same,
+    /// we may not: no power over the room's levels, the level above our
+    /// own, or the person or permission at or above our own level
+    NotAllowed,
+}
+
+/// Whether `value` can be given in a room with these levels: to a
+/// person's role (`user`) or to a permission (`key`), by `me`.
+pub(crate) fn level_outcome(levels: &RoomPowerLevels, me: &UserId, user: Option<&UserId>, key: Option<&str>, value: Int) -> Result<LevelOutcome> {
+    use LevelOutcome::*;
+    let own = levels.for_user(me);
+    if let Some(user) = user {
+        if levels.for_user(user) == value {
+            return Ok(Same);
+        }
+        let may = levels.user_can_change_user_power_level(me, user) && own >= UserPowerLevel::Int(value);
+        return Ok(if may { Change } else { NotAllowed });
+    }
+    let key = key.context("neither a person nor a permission")?;
+    let now = permission_level(levels, key)?;
+    if now == value {
+        return Ok(Same);
+    }
+    let may = levels.user_can_send_state(me, StateEventType::RoomPowerLevels)
+        && own >= UserPowerLevel::Int(value)
+        && own >= UserPowerLevel::Int(now);
+    Ok(if may { Change } else { NotAllowed })
+}
+
 /// The level from which one may take part in calls: the higher of the
 /// two call membership kinds' (each the settings' default where unset).
 fn calls_level(levels: &RoomPowerLevels) -> Int {
@@ -382,6 +440,8 @@ impl Core {
             "creators": creators.iter().map(|u| u.to_string()).collect::<Vec<_>>(),
             "staff": staff,
             "default_role": default_role,
+            // a restricted rule's spaces (spaces.rs), for its list's page
+            "join_allow": super::spaces::allow_json(&room.client(), room.join_rule().as_ref()),
         }));
         Ok(())
     }
@@ -623,22 +683,10 @@ impl Core {
     /// ban them; "space_banned" says in how many, and how many were left
     /// out (no power there, or not joined).
     pub(crate) async fn space_ban(&self, space_id: &str, user_id: &str, reason: Option<&str>) -> Result<()> {
-        let client = self.client().await?;
         let space = self.room(space_id).await?;
         let user = UserId::parse(user_id.trim())?;
         let mut rooms = vec![space.clone()];
-        for raw in space.get_state_events(StateEventType::SpaceChild).await.unwrap_or_default() {
-            if let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw) = raw {
-                let v = crate::serialize::raw_value(&raw);
-                let live = v.get("content").and_then(Value::as_object).is_some_and(|c| !c.is_empty());
-                let id = v.get("state_key").and_then(Value::as_str).and_then(|k| RoomId::parse(k).ok());
-                if let (true, Some(id)) = (live, id) {
-                    if let Some(r) = client.get_room(&id) {
-                        rooms.push(r);
-                    }
-                }
-            }
-        }
+        rooms.extend(self.space_children(&space).await);
         let (mut banned, mut skipped) = (0, 0);
         for room in rooms {
             let may = room.state() == RoomState::Joined
@@ -656,6 +704,116 @@ impl Core {
             }
         }
         self.emit(json!({"ev": "space_banned", "space_id": space_id, "user_id": user.as_str(), "rooms": banned, "skipped": skipped}));
+        Ok(())
+    }
+
+    /// The rooms of a space that it lists (its live m.space.child events):
+    /// those this account knows, joined or not; a subspace counts as a room,
+    /// its own rooms not.
+    async fn space_children(&self, space: &Room) -> Vec<Room> {
+        let client = space.client();
+        let mut rooms = Vec::new();
+        for raw in space.get_state_events(StateEventType::SpaceChild).await.unwrap_or_default() {
+            if let matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync(raw) = raw {
+                let v = crate::serialize::raw_value(&raw);
+                let live = v.get("content").and_then(Value::as_object).is_some_and(|c| !c.is_empty());
+                let id = v.get("state_key").and_then(Value::as_str).and_then(|k| RoomId::parse(k).ok());
+                if let (true, Some(id)) = (live, id) {
+                    if let Some(r) = client.get_room(&id) {
+                        if !rooms.iter().any(|x: &Room| x.room_id() == r.room_id()) {
+                            rooms.push(r);
+                        }
+                    }
+                }
+            }
+        }
+        rooms
+    }
+
+    /// A role or a permission across a space's rooms: first what it would
+    /// do in each (`apply` false: nothing is sent), then, asked again with
+    /// `apply`, done where it changes something, each room checked anew and
+    /// one after the other (the server limits the rate). "space_levels"
+    /// either way: per room its outcome ("change", "same", "not_allowed",
+    /// "not_joined"; after `apply` "changed" or "failed").
+    pub(crate) async fn space_levels(&'static self, space_id: &str, user_id: Option<&str>, permission: Option<&str>, level: i64, apply: bool) -> Result<()> {
+        let space = self.room(space_id).await?;
+        let value = int(level)?;
+        let user = user_id.map(|u| UserId::parse(u.trim())).transpose()?;
+        if user.is_none() && permission.is_none() {
+            bail!("neither a person nor a permission");
+        }
+        if let Some(key) = permission {
+            // a key set_level would refuse, refused before anything is asked
+            let mut probe = RoomPowerLevels::new(
+                matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsSource::None,
+                &matrix_sdk::ruma::room_version_rules::AuthorizationRules::V1,
+                Vec::<OwnedUserId>::new(),
+            );
+            set_permission(&mut probe, key, value)?;
+        }
+        let rooms = self.space_children(&space).await;
+        let (space_id, user, key) = (space.room_id().to_owned(), user.map(|u| u.to_owned()), permission.map(str::to_owned));
+        let work = async move {
+            let mut out = Vec::new();
+            for room in rooms {
+                let me = room.own_user_id().to_owned();
+                let mut outcome = if room.state() != RoomState::Joined {
+                    "not_joined"
+                } else {
+                    match room.power_levels().await {
+                        Ok(l) => match level_outcome(&l, &me, user.as_deref(), key.as_deref(), value) {
+                            Ok(LevelOutcome::Change) => "change",
+                            Ok(LevelOutcome::Same) => "same",
+                            Ok(LevelOutcome::NotAllowed) | Err(_) => "not_allowed",
+                        },
+                        Err(_) => "not_allowed",
+                    }
+                };
+                if apply && outcome == "change" {
+                    let (user, key) = (user.clone(), key.clone());
+                    let sent = self
+                        .write_levels(&room, move |levels| {
+                            // checked again on the levels written on top of
+                            if level_outcome(levels, &me, user.as_deref(), key.as_deref(), value)? != LevelOutcome::Change {
+                                return Ok(false);
+                            }
+                            match (&user, &key) {
+                                (Some(u), _) if value == levels.users_default => {
+                                    levels.users.remove(u);
+                                }
+                                (Some(u), _) => {
+                                    levels.users.insert(u.clone(), value);
+                                }
+                                (None, Some(k)) => set_permission(levels, k, value)?,
+                                (None, None) => return Ok(false),
+                            }
+                            Ok(true)
+                        })
+                        .await;
+                    outcome = match sent {
+                        Ok(true) => "changed",
+                        Ok(false) => "same",
+                        Err(e) => {
+                            tracing::info!(room = %room.room_id(), "space levels: {e}");
+                            "failed"
+                        }
+                    };
+                    tokio::time::sleep(SPACE_LEVELS_PACE).await;
+                }
+                out.push(json!({"room_id": room.room_id().as_str(), "name": room_name(&room), "is_space": room.is_space(), "outcome": outcome}));
+            }
+            self.emit(json!({
+                "ev": "space_levels", "space_id": space_id.as_str(), "applied": apply,
+                "user_id": user.as_ref().map(|u| u.as_str()), "permission": key, "level": level, "rooms": out,
+            }));
+        };
+        if apply {
+            // a login's task: a logout stops it
+            self.spawn_login_task(work).await;
+        } else {
+            work.await;
+        }
         Ok(())
     }
 
@@ -903,5 +1061,42 @@ mod tests {
         assert_eq!(role_of(UserPowerLevel::Int(Int::from(100u8))), "admin");
         assert_eq!(role_of(UserPowerLevel::Int(Int::from(50u8))), "moderator");
         assert_eq!(role_of(UserPowerLevel::Int(Int::from(0u8))), "member");
+    }
+
+    /// A role or a permission across a space: changed where it differs and
+    /// we may; the same where the room has it; refused above our own level,
+    /// over someone at our level, or without power over the levels.
+    /// Planted-bugs: let a moderator give admin; let an admin change another
+    /// admin; call a room with the level already a change.
+    #[test]
+    fn level_outcome_across_a_space() {
+        use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsSource;
+        use matrix_sdk::ruma::room_version_rules::AuthorizationRules;
+        use matrix_sdk::ruma::OwnedUserId;
+        let u = |s: &str| OwnedUserId::try_from(s).unwrap();
+        let (me, other, peer) = (u("@me:x"), u("@other:x"), u("@peer:x"));
+        let mut levels = RoomPowerLevels::new(RoomPowerLevelsSource::None, &AuthorizationRules::V1, Vec::<OwnedUserId>::new());
+        levels.users.insert(me.clone(), int(100).unwrap());
+        levels.users.insert(peer.clone(), int(100).unwrap());
+        let v = |n: i64| int(n).unwrap();
+        assert_eq!(level_outcome(&levels, &me, Some(&other), None, v(50)).unwrap(), LevelOutcome::Change);
+        assert_eq!(level_outcome(&levels, &me, Some(&other), None, v(0)).unwrap(), LevelOutcome::Same);
+        assert_eq!(level_outcome(&levels, &me, Some(&peer), None, v(50)).unwrap(), LevelOutcome::NotAllowed);
+        assert_eq!(level_outcome(&levels, &me, None, Some("invite"), v(50)).unwrap(), LevelOutcome::Change);
+        assert_eq!(level_outcome(&levels, &me, None, Some("ban"), v(50)).unwrap(), LevelOutcome::Same);
+        assert_eq!(level_outcome(&levels, &me, None, Some("m.room.name"), v(50)).unwrap(), LevelOutcome::Same);
+        assert!(level_outcome(&levels, &me, None, Some("nonsense"), v(50)).is_err());
+        // a moderator who may change the levels: not above their own
+        levels.users.insert(me.clone(), int(50).unwrap());
+        levels.events.insert(TimelineEventType::from("m.room.power_levels"), int(50).unwrap());
+        assert_eq!(level_outcome(&levels, &me, Some(&other), None, v(100)).unwrap(), LevelOutcome::NotAllowed);
+        assert_eq!(level_outcome(&levels, &me, Some(&other), None, v(50)).unwrap(), LevelOutcome::Change);
+        // a permission set above their own stays out of reach
+        levels.events.insert(TimelineEventType::from("m.room.tombstone"), int(100).unwrap());
+        assert_eq!(level_outcome(&levels, &me, None, Some("m.room.tombstone"), v(0)).unwrap(), LevelOutcome::NotAllowed);
+        // no power over the levels at all
+        levels.users.insert(me.clone(), int(0).unwrap());
+        assert_eq!(level_outcome(&levels, &me, None, Some("invite"), v(0)).unwrap(), LevelOutcome::Same);
+        assert_eq!(level_outcome(&levels, &me, None, Some("kick"), v(0)).unwrap(), LevelOutcome::NotAllowed);
     }
 }

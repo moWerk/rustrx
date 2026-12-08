@@ -1243,12 +1243,6 @@
         <source>Create an account</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-create-account-note">
-        <source>Opens the sign-up page of %1 in the browser. Come back afterwards and log in here with the new Matrix ID.</source>
-        <oldsource>Opens the sign-up page of %1 in the browser. Come back afterwards and log in here with the new Matrix ID and password.</oldsource>
-        <extracomment>%1 the server name</extracomment>
-        <translation type="unfinished"></translation>
-    </message>
     <message id="rustrx-he-send-to">
         <source>Send to</source>
         <translation type="unfinished"></translation>
@@ -6428,6 +6422,577 @@
     </message>
     <message id="rustrx-la-cmd-discardsession">
         <source>Use a new key for your next message here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-check-again">
+        <source>Check again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-check-switch-on">
+        <source>Switch on</source>
+        <extracomment>notification check: a fix that switches something on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-check-test">
+        <source>Send a test push</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-forgot-password">
+        <source>Forgot your password?</source>
+        <extracomment>login page: opens the way to reset a forgotten password</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-register-continue">
+        <source>Continue</source>
+        <extracomment>registration: goes on to the server's next step</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-register-oauth">
+        <source>Create the account at %1</source>
+        <extracomment>%1 the server name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-register-open-page">
+        <source>Open the page</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-reset-back">
+        <source>Back to the login</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-reset-send-mail">
+        <source>Send the mail</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-reset-set">
+        <source>Set the password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-rule-add">
+        <source>Add</source>
+        <extracomment>push rules editor: accept button that adds a room rule</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-space-levels-apply">
+        <source>Apply</source>
+        <extracomment>accept button of the space-wide roles and permissions dialog</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-check-notifications">
+        <source>Check notifications</source>
+        <extracomment>page title: the notification troubleshooter</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-hidden-lists">
+        <source>Hidden spaces and tags</source>
+        <extracomment>settings page: the spaces and tags whose rooms are hidden in the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-push-rules">
+        <source>Push rules</source>
+        <extracomment>page title: the push rules editor</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-reset-password">
+        <source>Forgotten password</source>
+        <extracomment>page title: resetting a forgotten password</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-space-permission">
+        <source>A permission in the space's rooms</source>
+        <extracomment>dialog title: one permission given in all rooms of a space</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-space-role">
+        <source>Their role in the space's rooms</source>
+        <extracomment>dialog title: one person's role given in all rooms of a space</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-asking">
+        <source>Asking your server…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-defaults">
+        <source>Defaults</source>
+        <extracomment>notification check: the account's defaults for direct chats and groups</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-defaults-text">
+        <source>Direct chats: %1. Groups: %2. A room's own choice goes first.</source>
+        <extracomment>%1 direct chats' default, %2 groups' (All messages, Mentions only, Muted)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-distributor">
+        <source>Push distributor</source>
+        <extracomment>notification check: the UnifiedPush distributor app (Foghorn)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-distributor-ok">
+        <source>%1 is installed.</source>
+        <extracomment>%1 the distributor's name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-dnd">
+        <source>Do not disturb</source>
+        <extracomment>notification check: the phone's Do not disturb (top menu)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-dnd-on">
+        <source>On: notifications come without sound or vibration. Switch it off in the top menu.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-footnote">
+        <source>A room set to Mentions only or Muted notifies less, whatever is set here: see the room's settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-notifications-row">
+        <source>What is in the way when messages do not notify, and how to fix it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-phone-off">
+        <source>Switched off: this phone shows nothing of this account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-phone-on">
+        <source>This phone shows this account's messages and calls.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-pusher">
+        <source>Push address on your server</source>
+        <extracomment>notification check: whether the homeserver has the phone's push address</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-pusher-missing">
+        <source>Your server does not have it: no message is pushed. Rustrx sets a new one; check again in a minute.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-pusher-ok">
+        <source>Your server has it and pushes to it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-registration">
+        <source>Registration</source>
+        <extracomment>notification check: Rustrx's registration with the distributor</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-server-on">
+        <source>Your server notifies your apps.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test">
+        <source>Test push</source>
+        <extracomment>notification check: a push sent to oneself through the push gateway</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-gateway">
+        <source>The gateway did not take it. It may be down; try again later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-hint">
+        <source>A push to this phone through the gateway and the distributor, your server left out. It shows nothing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-inactive">
+        <source>Push is not working yet: see the lines above.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-ok">
+        <source>It came back: the gateway and the distributor work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-rejected">
+        <source>The gateway says this phone's push address is gone. Rustrx asks the distributor for a new one at its next start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-sending">
+        <source>Sent, waiting for it…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-check-test-timeout">
+        <source>Nothing came back within 30 seconds. Check the distributor's connection to its push server.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-create-account-any">
+        <source>On a server of your choice: on its own page in the browser, or here where it takes sign-ups from apps. You are logged in once the account is made.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hidden-lists-hint">
+        <source>Hidden here means out of Rooms, People, Favs and All on this phone. Filtering by the space or tag shows its rooms, invitations always show, and their unread messages still count.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hidden-lists-row">
+        <source>Spaces and tags whose rooms stay out of the lists, on this phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hidden-none">
+        <source>Nothing is hidden</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hidden-none-hint">
+        <source>Hide a space's rooms on its settings page, a tag's with a long press in the tag filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hidden-tap">
+        <source>Tap to show it again</source>
+        <extracomment>hidden spaces and tags: a tap on a row shows it again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-join-allow">
+        <source>Spaces whose members may join</source>
+        <extracomment>room settings: opens the list of spaces whose members may join this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-join-allow-hint">
+        <source>Members of these spaces may join without an invitation. Only spaces you are in can be added here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-join-allow-other" numerus="yes">
+        <source>And %n other entries, kept as they are.</source>
+        <extracomment>%n entries of the room's join list that are no space (another app wrote them)</extracomment>
+        <translation>
+            <numerusform>And %n other entry, kept as it is.</numerusform>
+            <numerusform>And %n other entries, kept as they are.</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-push-rules-row">
+        <source>Every rule your server keeps for this account, on or off, and your own keyword and room rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-bad-name">
+        <source>The server does not take this user name: use lower case letters, digits and . _ = - / only.</source>
+        <extracomment>registration: the user name has characters the server does not take</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-browser-note">
+        <source>This server wants a step done on its own page, a captcha for example. Open it, finish it there, then come back and continue.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-closed">
+        <source>%1 takes no sign-ups from apps. Sign up on its website or with another app, then log in here.</source>
+        <extracomment>%1 the server name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-name">
+        <source>User name</source>
+        <extracomment>registration: the user name, the part of the Matrix ID before the server</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-name-hint">
+        <source>Your Matrix ID will be @name:%1</source>
+        <extracomment>%1 the server name: what the Matrix ID will look like</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-taken">
+        <source>This user name is taken. Choose another one.</source>
+        <extracomment>registration: the user name is taken on this server</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-terms-note">
+        <source>This server asks you to accept its terms:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-token">
+        <source>Registration token</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-token-note">
+        <source>This server needs a registration token, which its admins hand out.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-unsupported">
+        <source>%1 needs an email address or a phone number to sign up, which Rustrx does not ask for. Sign up on its website or with another app, then log in here.</source>
+        <extracomment>%1 the server name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-register-weak">
+        <source>The server finds this password too weak. Choose a longer one.</source>
+        <extracomment>registration: the server finds the password too weak</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-closed">
+        <source>This server does not reset passwords by mail. Ask its admins.</source>
+        <extracomment>password reset: the server does not reset passwords by mail</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-done">
+        <source>The password is new. Log in with it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-email">
+        <source>Email address of the account</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-email-note">
+        <source>Your server sends a mail with a link to the address of your account.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-logout-hint">
+        <source>Whoever knew the old password is logged out too.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-mail-sent">
+        <source>The mail is on its way. Open its link, then set the new password here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-new-password">
+        <source>New password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-no-page">
+        <source>Your server has no page for a lost password that Rustrx knows. Ask its admins.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-not-confirmed">
+        <source>The link in the mail was not opened yet. Open it, then try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-page">
+        <source>Your server's page for a lost password is open in the browser. Come back and log in once the password is new.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-reset-unknown-email">
+        <source>No account on this server has this address.</source>
+        <extracomment>password reset: no account of this server has the address</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-highlight">
+        <source>highlighted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-master-hint">
+        <source>On: nothing notifies, in any of your apps.</source>
+        <extracomment>push rules editor: under the master rule, what its switch means</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-acl">
+        <source>Server access changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-edits">
+        <source>Edits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-encrypted">
+        <source>Encrypted messages in groups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-encrypted-dm">
+        <source>Encrypted direct chats</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-master">
+        <source>Silence everything</source>
+        <extracomment>push rule: the master rule, which silences everything while on</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-members">
+        <source>Joins, leaves and profile changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-message">
+        <source>Messages in groups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-reaction">
+        <source>Reactions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-name-tombstone">
+        <source>Room upgrades</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-notifies">
+        <source>Notifies</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-room-hint">
+        <source>The room's notifications, as in its settings. Muted is an override rule.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-silent">
+        <source>Silent</source>
+        <extracomment>push rule: what it does when it matches</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rule-sound">
+        <source>with a sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rules-footnote">
+        <source>Kept on your server: every app of this account follows them. The first rule that matches a message decides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-rules-none">
+        <source>No rules from your server yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-change">
+        <source>Changes</source>
+        <extracomment>space-wide roles and permissions: this room would change</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-from">
+        <source>Open to</source>
+        <extracomment>space-wide permissions dialog: the role from which on the permission is open</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-hint">
+        <source>The rooms the space lists, a subspace as one room. Each is checked again when you apply, and changed one after the other.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-not-allowed">
+        <source>Not yours to change</source>
+        <extracomment>space-wide roles and permissions: you may not change it in this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-not-joined">
+        <source>You are not in it</source>
+        <extracomment>space-wide roles and permissions: you are not in this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-same">
+        <source>Already so</source>
+        <extracomment>space-wide roles and permissions: this room has it already</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-level-summary" numerus="yes">
+        <source>Changes in %n rooms.</source>
+        <extracomment>%n rooms of the space where the change would be made</extracomment>
+        <translation>
+            <numerusform>Changes in %n room.</numerusform>
+            <numerusform>Changes in %n rooms.</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-space-rooms-shown-hint">
+        <source>Off: its rooms and those of its subspaces leave the lists, but for invitations. Filtering by this space shows them. On this phone only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-space-shown-hint">
+        <source>Off: the space leaves the Spaces tab and the space filter, and its rooms leave the lists. Settings, App, Hidden spaces and tags brings it back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-tag-rooms-hidden">
+        <source>Its rooms are hidden in the lists</source>
+        <extracomment>tag filter: under a tag whose rooms are hidden from the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-join-allow-remove">
+        <source>Take out</source>
+        <extracomment>join allow list: takes a space out of the list of spaces whose members may join</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rule-add-keyword">
+        <source>Add a keyword</source>
+        <extracomment>push rules editor, pulley: a new keyword rule</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rule-add-room">
+        <source>Add a room rule</source>
+        <extracomment>push rules editor, pulley: a new room rule</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-rule-remove">
+        <source>Remove</source>
+        <extracomment>push rules editor: takes a keyword or room rule out</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-server-from-id">
+        <source>The one in my Matrix ID</source>
+        <extracomment>login page, homeserver picker: no server chosen, the one in the Matrix ID is used</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-server-other">
+        <source>Other</source>
+        <extracomment>login page, homeserver picker: a server typed in below</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-tag-rooms-hide">
+        <source>Hide its rooms in the lists</source>
+        <extracomment>tag filter, long press on a tag: its rooms leave the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-space-levels-done" numerus="yes">
+        <source>Changed in %n rooms</source>
+        <extracomment>%n rooms of a space where a role or permission was changed</extracomment>
+        <translation>
+            <numerusform>Changed in %n room</numerusform>
+            <numerusform>Changed in %n rooms</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-no-space-levels-failed" numerus="yes">
+        <source>, refused in %n</source>
+        <extracomment>%n rooms of a space where the change was refused by the server</extracomment>
+        <translation>
+            <numerusform>, refused in %n</numerusform>
+            <numerusform>, refused in %n</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-se-hidden-space-rooms">
+        <source>Spaces whose rooms are hidden</source>
+        <extracomment>hidden spaces and tags: spaces whose rooms are out of the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-hidden-spaces">
+        <source>Hidden spaces</source>
+        <extracomment>hidden spaces and tags: spaces taken out of the Spaces tab</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-hidden-tags">
+        <source>Tags whose rooms are hidden</source>
+        <extracomment>hidden spaces and tags: tags whose rooms are out of the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-join-allow-add">
+        <source>Add one of your spaces</source>
+        <extracomment>join allow list: the user's other spaces, to add to the list</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rules-content">
+        <source>Keyword rules</source>
+        <extracomment>push rules editor, section: rules matching words in a message (keywords)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rules-override">
+        <source>Override rules</source>
+        <extracomment>push rules editor, section: rules checked first, before all others</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rules-room">
+        <source>Room rules</source>
+        <extracomment>push rules editor, section: rules for one room each</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rules-sender">
+        <source>Sender rules</source>
+        <extracomment>push rules editor, section: rules for one sender each</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-rules-underride">
+        <source>Underride rules</source>
+        <extracomment>push rules editor, section: the fallback rules, checked last</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-space-level-rooms">
+        <source>In the space's rooms</source>
+        <extracomment>space-wide roles and permissions: the list of the space's rooms and what happens in each</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-register-accept">
+        <source>I accept these terms</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-reset-logout">
+        <source>Log out my other devices</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-space-rooms-shown">
+        <source>Show its rooms in the lists</source>
+        <extracomment>space settings: whether the rooms of this space show in the room lists</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-space-shown">
+        <source>Show in the Spaces tab</source>
+        <extracomment>space settings: whether this space shows in the Spaces tab</extracomment>
         <translation type="unfinished"></translation>
     </message>
 </context>

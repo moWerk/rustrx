@@ -23,6 +23,7 @@
 
 class QDBusServiceWatcher;
 class QNetworkAccessManager;
+class QTimer;
 
 // Push through UnifiedPush (a distributor such as Foghorn on Sailfish OS):
 // Rustrx registers as a connector with its own bus name, the distributor
@@ -65,6 +66,10 @@ class UnifiedPush : public QObject
     // process may ask for: asked again at the next start, or when the
     // distributor comes back on the bus
     Q_PROPERTY(bool refused READ refused NOTIFY changed)
+    // the notification check (0.9.3 H3): whether the homeserver has our
+    // pusher, as push_check found it: -1 not known (asked, or nothing
+    // set), 0 missing, 1 there
+    Q_PROPERTY(int pusherFound READ pusherFound NOTIFY changed)
 
 public:
     static const char *const kConnectorName;
@@ -150,6 +155,22 @@ public:
     // at login: whether the server still has our pusher (push_check)
     void checkPusher();
     void pusherChecked(const QString &endpoint, bool present);
+    int pusherFound() const { return m_pusherFound; }
+    // the notification check asks again (pusherFound -1 until answered;
+    // 0 at once where no pusher was set)
+    Q_INVOKABLE void recheckPusher();
+    // A push to ourselves through the gateway and the distributor, the
+    // homeserver left out: a made-up event the gateway forwards like a
+    // real one; it comes back through message(), recognised by its id and
+    // never fetched. testPushDone: "ok", "inactive" (push not working),
+    // "gateway" (the gateway refused or did not answer), "rejected" (the
+    // gateway says the endpoint is dead), "timeout" (nothing came within
+    // kTestPushWaitMs)
+    Q_INVOKABLE void testPush();
+    // the test push's made-up ids: whether a push is the test's
+    static bool isTestPush(const QString &roomId, const QString &eventId, const QString &expected);
+    // the gateway's request body for the test (public for the tests)
+    static QByteArray testPushBody(const QString &eventId, const QString &endpoint);
 
     // from the D-Bus connector, to the instance whose token the call carries
     static QVariantMap dispatchMessage(const QVariantMap &args);
@@ -165,6 +186,7 @@ signals:
     void pushed(const QString &roomId, const QString &eventId);
     // a core command to send
     void command(const QVariantMap &cmd);
+    void testPushDone(const QString &result);
 
 private:
     void load();
@@ -223,6 +245,10 @@ private:
     // the connector object is on the bus (exportConnector)
     bool m_exported = false;
     QNetworkAccessManager *m_net = nullptr;
+    int m_pusherFound = -1;
+    // the test push waiting to come back: its event id, and its timer
+    QString m_testEventId;
+    QTimer *m_testTimer = nullptr;
     // probes without an answer since the last answer
     int m_probeTries = 0;
     // dropped by the distributor: the one new registration this process

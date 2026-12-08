@@ -1535,7 +1535,12 @@ ApplicationWindow {
                 app.activate()
                 var cp = { user: "pages/UserPage.qml", devices: "pages/settings/DevicesPage.qml",
                            own_qr: "pages/OwnQrPage.qml", scan: "pages/QrScanPage.qml",
-                           search: "pages/SearchPage.qml", members: "pages/MembersPage.qml" }
+                           search: "pages/SearchPage.qml", members: "pages/MembersPage.qml",
+                           // 0.9.3: the rooms, accounts and notification pages
+                           push_rules: "pages/settings/PushRulesPage.qml", check_notifications: "pages/settings/NotificationCheckPage.qml",
+                           hidden_lists: "pages/settings/HiddenListsPage.qml", join_allow: "pages/JoinAllowPage.qml",
+                           space_levels: "pages/SpaceLevelsDialog.qml", permissions: "pages/RoomPermissionsPage.qml",
+                           register: "pages/RegisterPage.qml", reset_password: "pages/ResetPasswordPage.qml" }
                 if (request.page === "jump") {
                     var sp = pageStack.push(Qt.resolvedUrl("pages/SettingsPage.qml"))
                     if (sp) sp.jumpTo(request.file, request.key)
@@ -1724,6 +1729,19 @@ ApplicationWindow {
 
     // a join rule as people say it; space: the space's name where the rule
     // lets its members in
+    // a role or permission given across a space: in how many rooms, and
+    // where it failed (space_levels with applied)
+    function spaceLevelsDone(result) {
+        var done = result.rooms.filter(function (r) { return r.outcome === "changed" }).length
+        var failed = result.rooms.filter(function (r) { return r.outcome === "failed" }).length
+        //: %n rooms of a space where a role or permission was changed
+        //% "Changed in %n rooms"
+        Notices.show(qsTrId("rustrx-no-space-levels-done", done)
+                     //: %n rooms of a space where the change was refused by the server
+                     //% ", refused in %n"
+                     + (failed > 0 ? qsTrId("rustrx-no-space-levels-failed", failed) : ""), Notice.Long)
+    }
+
     function joinRuleName(rule, space) {
         //% "Only invited people"
         if (rule === "invite") return qsTrId("rustrx-la-rule-invite")

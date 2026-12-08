@@ -1091,6 +1091,96 @@ private slots:
         QCOMPARE(uids, QStringList({ "0/!shared" }));
     }
 
+    // Hidden spaces and tags (0.9.3 E7): a space whose rooms are hidden
+    // keeps them (and its subspaces' rooms) out of the lists, unless the
+    // filter is by that space; a hidden space leaves the Spaces tab too; a
+    // hidden tag keeps its rooms out unless filtered by it; invitations
+    // always show; the unread count still counts them; the choice is kept
+    // in the settings for the next start, under the account's prefix.
+    // Planted-bugs: follow the children one level only (a subspace's room
+    // stays); drop the invited exception; hide while the filter is by that
+    // space; leave a hidden space in the Spaces tab; skip the tag check;
+    // forget to save.
+    void hiddenSpacesAndTags()
+    {
+        const QString d = dir("hidden");
+        Lists l(d, { QString(), QVariant(), QVariant() });
+        const QVariantList rooms {
+            room("!top", { { "is_space", true }, { "child_ids", QStringList({ "!a", "!sub", "!inv" }) } }),
+            room("!sub", { { "is_space", true }, { "child_ids", QStringList({ "!b" }) } }),
+            room("!other", { { "is_space", true }, { "child_ids", QStringList({ "!c" }) } }),
+            room("!a", { { "unread", 2 } }), room("!b"), room("!c"),
+            room("!t", { { "tags", QStringList({ "work" }) } }),
+            room("!loose"),
+            room("!inv", { { "state", "invited" } }),
+        };
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b", "!c", "!t", "!loose" }));
+        int told = 0;
+        QObject::connect(l.lists.get(), &RoomLists::hiddenChanged, [&]() { ++told; });
+        l.lists->setSpaceRoomsShown("!top", false);
+        QCOMPARE(told, 1);
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!c", "!t", "!loose" }));
+        // still in the Spaces tab, still counted
+        QCOMPARE(l.lists->spaces()->rowCount(), 3);
+        QCOMPARE(l.lists->unreadTotal(), 2);
+        // the filter by that space shows them
+        l.lists->setSpaceFilter("!top");
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b" }));
+        l.lists->setSpaceFilter(QString());
+        // a hidden tag
+        l.lists->setTagRoomsShown("work", false);
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!c", "!loose" }));
+        l.lists->setTagFilter("work");
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!t" }));
+        l.lists->setTagFilter(QString());
+        // a hidden space: out of the Spaces tab, its rooms out of the lists
+        l.lists->setSpaceHidden("!other", true);
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!loose" }));
+        QCOMPARE(l.lists->spaces()->rowCount(), 2);
+        // a room added to a hidden space goes at the next update
+        QVariantList more = rooms;
+        more[2] = room("!other", { { "is_space", true }, { "child_ids", QStringList({ "!c", "!loose" }) } });
+        QCOMPARE(l.all(more), QStringList({ "!inv" }));
+        // kept for the next start
+        QSettings kept(d + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        QCOMPARE(kept.value(Keys::kHiddenSpaceRooms).toStringList(), QStringList({ "!top" }));
+        QCOMPARE(kept.value(Keys::kHiddenSpaces).toStringList(), QStringList({ "!other" }));
+        QCOMPARE(kept.value(Keys::kHiddenTags).toStringList(), QStringList({ "work" }));
+        // shown again: all back
+        l.lists->setSpaceRoomsShown("!top", true);
+        l.lists->setSpaceHidden("!other", false);
+        l.lists->setTagRoomsShown("work", true);
+        QCOMPARE(l.all(rooms), QStringList({ "!inv", "!a", "!b", "!c", "!t", "!loose" }));
+        QCOMPARE(l.lists->spaces()->rowCount(), 3);
+        // nothing hidden: no key left behind
+        QSettings after(d + QStringLiteral("/settings.ini"), QSettings::IniFormat);
+        QVERIFY(!after.contains(Keys::kHiddenSpaceRooms) && !after.contains(Keys::kHiddenTags));
+    }
+
+    // The merged view hides by each account's own choice: a space hidden
+    // in one account hides that account's rows only, though another
+    // account has a room of the same id.
+    // Planted-bug: match the hidden space by room id across accounts.
+    void hiddenSpacesInTheMergedView()
+    {
+        const QVariantList first {
+            room("!s", { { "is_space", true }, { "child_ids", QStringList({ "!shared" }) } }),
+            room("!shared", { { "ts", 5 } }),
+        };
+        const QVariantList second { room("!shared", { { "ts", 4 } }), room("!x", { { "ts", 3 } }) };
+        Lists l(dir("mergedhidden"), { QString(), QVariant(), QVariant() });
+        l.lists->setDisplayOnly(true);
+        RoomLists::Hidden h;
+        h.spaceRooms.insert("!s");
+        l.lists->setHiddenOf({ { 0, h } });
+        l.lists->setRooms(RoomLists::mergeAccounts({ { 0, first }, { 1, second } }));
+        RoomModel *m = l.lists->all();
+        QStringList uids;
+        for (int i = 0; i < m->rowCount(); ++i)
+            uids << m->get(i).value("uid").toString();
+        QCOMPARE(uids, QStringList({ "1/!shared", "1/!x" }));
+    }
+
     // The merged view's requests to join: every account's, each with its
     // account, so the page answers through the right one; a room both
     // accounts moderate keeps one request per account.

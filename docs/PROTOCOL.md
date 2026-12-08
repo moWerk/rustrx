@@ -44,6 +44,11 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `qr_scanned` | `data` (base64 of the bytes the camera read, `rustrx_decode_qr`) | logged out: `qr_login` (`state`: `connecting`, `check` with `check_code` to type on the other device, `waiting`, `syncing`, `done`), then `logged_in` or `login_error`; logged in: `qr_grant` (`connecting`, `check` with `check_code`, then as `grant_qr` from `consent`); no answer from the other device within a minute: `login_error` or `qr_grant` `error`; a code of the other kind or none: `qr_login`/`qr_grant` `refused` with `reason` (`not_login`, `logged_in_code`, `new_device_code`) |
 | `grant_qr` | | `qr_grant` (`state`: `qr` with `width` and `modules`, `scanned` (type the new device's two digits: `qr_check_code`), `consent` (with `open_url`: the account service asks in the browser), `syncing`, `done`, `error` with `message`) |
 | `login_cancel` | | `login_error` of the waiting `login_sso`, `login_oauth` or a scanned QR login; `qr_grant` `error` of a waiting grant |
+| `register_start` | `homeserver`, `username` (without @ and server), `password` | `register_step` for each step the server asks for; once the account is made (with `inhibit_login`, on a client without a store), the ordinary password login: `logged_in` or `login_error`. Servers with an account service sign up through `login_oauth` with `signup` |
+| `register_continue` | `token?` (step `token`), `accept?` (step `terms`), neither after the step `browser` | `register_step` or the login, as `register_start` |
+| `register_cancel` | | nothing; the registration's password is dropped |
+| `password_reset_start` | `user?`, `homeserver?`, `email?` (classic servers) | `password_reset` |
+| `password_reset` | `password`, `logout_devices?` (default true) | `password_reset` (`done`, `not_confirmed`, `error`) |
 | `restore` | | `ready` (as at start); the saved session opened again after the store key arrived late (`rustrx_set_store_key` first); ignored while logged in |
 | `set_classic_sync` | `classic` (true: the classic /sync; false: the server's choice, sliding sync where advertised) | the session stops and is restored with it: `logged_in` (its `sliding_sync`), then `rooms`; for servers whose sliding sync sends only part of the rooms |
 | `logout` | | `logged_out` |
@@ -92,7 +97,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `knock` | `room_or_alias`, `reason?`, `via?` | `knocked` |
 | `knock_withdraw` | `room_id` (one's own request to join taken back: a plain leave of the knocked room; refused for a room the store has in another state) | `knock_withdrawn` |
 | `room_link` | `room_id` | `room_link` |
-| `set_join_rule` | `room_id`, `rule` (invite, knock, public, restricted, knock_restricted) | `rooms` |
+| `set_join_rule` | `room_id`, `rule` (invite, knock, public, restricted, knock_restricted), `allow?` (for the last two: the space ids whose members may join; absent: the rule's list now, else the room's spaces; other kinds of entries are kept) | `join_allow`, `rooms` |
 | `space_open` / `space_close` | `space_id` | `space_rooms` (live until closed) |
 | `space_add_child` / `space_remove_child` | `space_id`, `room_id` | `space_rooms` |
 | `space_leave` | `space_id`, `with_rooms?` | `rooms` |
@@ -128,6 +133,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `set_default_notification_mode` | `kind` (`dm`, `group`), `mode` (`all`, `mentions`; encrypted and unencrypted rooms alike) | `account_notifications` |
 | `set_push_rule` | `rule` (`room_mention`: .m.rule.is_room_mention, `invites`: .m.rule.invite_for_me, `calls`: .m.rule.call, `user_mention`: .m.rule.is_user_mention, `display_name`: .m.rule.contains_display_name, `user_name`: .m.rule.contains_user_name (a content rule), `bot_notices`: .m.rule.suppress_notices turned round, `enabled` true turns that rule off), `enabled` | `account_notifications` |
 | `add_keyword` / `remove_keyword` | `keyword` (a content push rule; trimmed, never empty) | `account_notifications` |
+| `set_rule_enabled` | `kind` (override, content, room, sender, underride), `rule_id`, `enabled` (the rule's own state: the master rule on silences everything) | `account_notifications` |
 | `set_favourite` / `set_low_priority` | `room_id`, `value?` (true) | `rooms` |
 | `set_is_direct` | `room_id`, `value?` (true; the account's m.direct; marking only in a joined room with one other member, unmarking any time) | `rooms` once the sync brings it |
 | `set_room_tag` | `room_id`, `tag` (the name without "u."; trimmed, not empty, at most 253 bytes), `value?` (true; false takes it off) | `rooms` (the row's `tags`, once synced); `error` on a bad name |
@@ -228,6 +234,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `space_child_set` | `space_id`, `room_id`, `suggested?`, `order?` ("" removes it) | the space's rooms |
 | `space_reorder` | `space_id`, `room_ids` (in the new order) | the space's rooms |
 | `space_ban` | `space_id`, `user_id`, `reason?` | `space_banned` |
+| `space_levels` | `space_id`, `user_id?` (a person's role) or `permission?` (as `set_level`), `level`, `apply?` (false: a preview, nothing sent) | `space_levels` |
 | `redact_recent` | `room_id`, `user_id`, `reason?` (up to 100 of the last 200 events, paced) | `redact_progress` |
 | `storage_info` | | `storage` |
 | `clear_media` | | `storage` |
@@ -312,6 +319,10 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `reported` | `room_id` or `user_id` |
 | `alias_added` | `room_id`, `alias` |
 | `space_banned` | `space_id`, `user_id`, `rooms` (banned in), `skipped` (no power, or not joined) |
+| `space_levels` | `space_id`, `applied`, `user_id`, `permission`, `level`, `rooms` (each `room_id`, `name`, `is_space`, `outcome`: `change`, `same`, `not_allowed`, `not_joined`; after `apply` `changed`, `same` or `failed`): the space's rooms as its m.space.child events list them, a subspace as one room, its own rooms not |
+| `join_allow` | `room_id`, `rule`, `allow` (`spaces`: each `room_id`, `name` or null, `joined`; `other`: entries of other kinds, kept) after a `set_join_rule`; `room_settings` carries the same `join_allow` as the synced state has it |
+| `register_step` | `step`: `token` (a registration token), `terms` (`policies`: each `name`, `url`, https only), `browser` (`url`: the stage's own page on the homeserver, a captcha), `closed` (no sign-ups from apps), `unsupported` (`stages`: what the server needs, email or a phone number), `error` (`reason`: `taken`, `username`, `password`, or `message`); `message?` with a refused step |
+| `password_reset` | `step`: `page` (`url`: the account service's recovery page), `no_page`, `email` (the address is needed), `mail_sent`, `not_confirmed` (the link was not opened yet), `done`, `error` (`reason?`: `unknown_email`, `closed`; `message`) |
 | `redact_progress` | `room_id`, `user_id`, `done`, `total`, `finished` |
 | `notification_mode` | `room_id`, `mode` (`all`, `mentions`, `mute`, `default`) |
 | `room_ring` | `room_id`, `ring` (the room's "Ring me in this room") |
@@ -322,7 +333,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `own_room_profile` | `room_id`, `name` and `avatar_path` (a cached file) as the room shows them, `global_name` (the profile's), `own_name`, `own_avatar` (each differs from the profile's) |
 | `account_options` | `manage_url` (the account service's account page, or null without one), `deactivate_url` (its page for closing the account, where it has one), `change_password` (a server without an account service that takes a new password from Rustrx) |
 | `password_changed` | |
-| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls`, `user_mention`, `display_name`, `user_name`, `bot_notices` (whether those switches are on: the rule's state, turned round for `bot_notices`; null where the server has no such rule), `keywords` (the enabled keyword rules' words); after every `logged_in`, on every change and after each command that sets one |
+| `account_notifications` | `enabled` (the master rule off), `dm` and `group` (the default for encrypted direct chats and groups: `all`, `mentions`, `mute`), `room_mention`, `invites`, `calls`, `user_mention`, `display_name`, `user_name`, `bot_notices` (whether those switches are on: the rule's state, turned round for `bot_notices`; null where the server has no such rule), `keywords` (the enabled keyword rules' words), `ruleset` (every rule in the order the server applies them: `kind`, `rule_id`, `default`, `enabled`, `notify`, `sound`, `highlight`, `pattern?`; the switches above are read from it); after every `logged_in`, on every change and after each command that sets one |
 | `joined` | `room_id` |
 | `log_posted` | `room_id`, `event_id` (`post_log`'s file, sent) |
 | `dm_ready` | `room_id`, `user_id` |

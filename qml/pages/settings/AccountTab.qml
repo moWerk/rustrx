@@ -633,6 +633,23 @@ SilicaFlickable {
                          : qsTrId("rustrx-la-keywords-hint")
             onClicked: pageStack.push(Qt.resolvedUrl("KeywordsPage.qml"))
         }
+        // every rule of the account, and the check of the whole way a
+        // message becomes a notification (0.9.3 H4, H3)
+        LinkRow {
+            objectName: "push-rules"
+            enabled: tab.rules.ruleset !== undefined
+            text: qsTrId("rustrx-he-push-rules")
+            //% "Every rule your server keeps for this account, on or off, and your own keyword and room rules."
+            description: qsTrId("rustrx-la-push-rules-row")
+            onClicked: pageStack.push(Qt.resolvedUrl("PushRulesPage.qml"))
+        }
+        LinkRow {
+            objectName: "check-notifications"
+            text: qsTrId("rustrx-he-check-notifications")
+            //% "What is in the way when messages do not notify, and how to fix it."
+            description: qsTrId("rustrx-la-check-notifications-row")
+            onClicked: pageStack.push(Qt.resolvedUrl("NotificationCheckPage.qml"))
+        }
 
 
         // the ring, its safeguards and the notes: how safe the messages are

@@ -642,6 +642,16 @@ SilicaFlickable {
             onClicked: app.separateSpaces = !app.separateSpaces
         }
 
+        // the spaces and tags whose rooms are hidden in the lists, and the
+        // hidden spaces: the way back to them (0.9.3 E7)
+        LinkRow {
+            objectName: "hidden-lists"
+            text: qsTrId("rustrx-he-hidden-lists")
+            //% "Spaces and tags whose rooms stay out of the lists, on this phone."
+            description: qsTrId("rustrx-la-hidden-lists-row")
+            onClicked: pageStack.push(Qt.resolvedUrl("HiddenListsPage.qml"))
+        }
+
         TextSwitch {
             objectName: "inbox-mentions"
             //% "Mentions in the inbox"
