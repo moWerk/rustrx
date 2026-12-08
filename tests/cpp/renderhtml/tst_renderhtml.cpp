@@ -482,6 +482,12 @@ private slots:
         QTest::newRow("I2 link") << U("< a href=\"javascript:alert(1)\">t</a>") << QString();
         QTest::newRow("guard: entity stays text") << U("&#60;img src=x&#62;") << U("&lt;img src=x&gt;");
     }
+    // Since 0.9.2 the text between tags has its addresses linked, so an
+    // "<a" in the output may be Rustrx's own link around the address in
+    // the text: the check is that no picture and no "< a" is there, every
+    // <a> is one of the renderer's own (one quoted http(s) or matrix:
+    // href, no quote, angle bracket or space in it), the stray "<" is
+    // still "&lt;", and onlyOwnTags holds.
     void auditI2SpaceAfterLessThan()
     {
         QFETCH(QString, in);
@@ -489,8 +495,128 @@ private slots:
         const QString got = t.html(in);
         if (!out.isEmpty())
             QCOMPARE(got, out);
-        static const QRegularExpression parsed(QStringLiteral("<\\s*(img|a)\\b"), QRegularExpression::CaseInsensitiveOption);
-        QVERIFY2(!parsed.match(got).hasMatch(), qPrintable(got));
+        static const QRegularExpression picture(QStringLiteral("<\\s*img\\b"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression spacedLink(QStringLiteral("<\\s+a\\b"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression anyLink(QStringLiteral("<a\\b[^>]*>"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression ownLink(QStringLiteral("^<a href=\"(?:https?|matrix):[^\"'\\s<>]*\">$"));
+        QVERIFY2(!picture.match(got).hasMatch(), qPrintable(got));
+        QVERIFY2(!spacedLink.match(got).hasMatch(), qPrintable(got));
+        QRegularExpressionMatchIterator a = anyLink.globalMatch(got);
+        while (a.hasNext()) {
+            const QString tag = a.next().captured();
+            QVERIFY2(ownLink.match(tag).hasMatch(), qPrintable(tag));
+        }
+        QVERIFY2(got.startsWith(QLatin1String("&lt;")), qPrintable(got));
+        QString bad;
+        QVERIFY2(onlyOwnTags(got, &bad), qPrintable(bad));
+    }
+
+    // Rustrx 0.9.2, from a user report: an address in a formatted body
+    // (Element sends one as soon as the text has any formatting) stayed
+    // text, while the same text sent plain was a link. The text between
+    // tags is now linked as a plain body is (StyledText::addressEnd on
+    // what it reads as, entities decoded), never in a link, inline code,
+    // a code block or a covered spoiler. The link's text is the text as
+    // before; its href the address as read, made safe by hrefSafe.
+    // Planted-bugs: no check for an open <a> (a link inside a link); the
+    // href taken from the escaped text ("&amp;" in it, UC11 again);
+    // hrefSafe left out (a quote ends the href); the entity map off by
+    // one (the link's text cut short); inline <code> linked.
+    void addressesInFormattedText_data()
+    {
+        QTest::addColumn<QString>("in");
+        QTest::addColumn<QString>("out");
+        auto a = [](const QString &href, const QString &shown) {
+            return QStringLiteral("<a href=\"%1\">%2</a>").arg(href, shown);
+        };
+        const QString eo = QStringLiteral("https://example.org");
+        QTest::newRow("report: text and address") << U("<strong>see</strong> https://example.org")
+                                                  << U("<strong>see</strong> ") + a(eo, eo);
+        QTest::newRow("paragraph") << U("<p><em>see</em> https://example.org now</p>")
+                                   << U("<p><i>see</i> ") + a(eo, eo) + U(" now</p>");
+        QTest::newRow("matrix:") << U("<b>x</b> matrix:r/a:e.org") << U("<b>x</b> ") + a("matrix:r/a:e.org", "matrix:r/a:e.org");
+        QTest::newRow("bare domain") << U("<b>x</b> example.org.") << U("<b>x</b> ") + a(eo, "example.org") + U(".");
+        QTest::newRow("in a word") << U("<b>x</b> xhttps://a.org") << U("<b>x</b> x") + a("https://a.org", "https://a.org");
+        QTest::newRow("two") << U("<b>x</b> https://a.org and b.de") << U("<b>x</b> ") + a("https://a.org", "https://a.org")
+                                                                       + U(" and ") + a("https://b.de", "b.de");
+        QTest::newRow("amp") << U("<b>x</b> https://e.org/?a=1&amp;b=2")
+                             << U("<b>x</b> ") + a("https://e.org/?a=1&b=2", "https://e.org/?a=1&amp;b=2");
+        QTest::newRow("bare amp") << U("<b>x</b> https://e.org/?a=1&b=2")
+                                  << U("<b>x</b> ") + a("https://e.org/?a=1&b=2", "https://e.org/?a=1&amp;b=2");
+        QTest::newRow("quot entity") << U("<b>x</b> https://e.org/&quot;x")
+                                     << U("<b>x</b> ") + a("https://e.org/%22x", "https://e.org/&quot;x");
+        QTest::newRow("raw quotes") << U("<b>x</b> https://e.org/\"'x")
+                                    << U("<b>x</b> ") + a("https://e.org/%22%27x", "https://e.org/\"'x");
+        QTest::newRow("numeric entities") << U("<b>x</b> http&#58;//e.org/&#x61;")
+                                          << U("<b>x</b> ") + a("http://e.org/a", "http://e.org/a");
+        QTest::newRow("nbsp ends it") << U("<b>x</b> https://e.org&nbsp;y")
+                                      << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U("&nbsp;y");
+        QTest::newRow("numeric space ends it") << U("<b>x</b> https://e.org&#32;y")
+                                               << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U(" y");
+        QTest::newRow("unknown entity ends it") << U("<b>x</b> https://e.org&hellip;")
+                                                << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U("&hellip;");
+        QTest::newRow("lt ends it") << U("<b>x</b> https://e.org&lt;b&gt;")
+                                    << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U("&lt;b&gt;");
+        QTest::newRow("stray lt ends it") << U("<b>x</b> https://e.org<<x>b>")
+                                          << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U("&lt;b&gt;");
+        QTest::newRow("emoji after") << U("<b>x</b> https://e.org 😀")
+                                     << U("<b>x</b> ") + a("https://e.org", "https://e.org") + U(" ") + twemoji("1f600", kEmote);
+        QTest::newRow("split by a tag") << U("https://a.<b>org</b>") << a("https://a.", "https://a.") + U("<b>org</b>");
+        QTest::newRow("new line is no break") << U("<p>a</p>\n<p>https://e.org</p>")
+                                              << U("<p>a</p>\n<p>") + a("https://e.org", "https://e.org") + U("</p>");
+        QTest::newRow("in a colour") << U("<font color=\"#ff0000\">https://e.org</font>")
+                                     << U("<font color=\"#ff0000\">") + a("https://e.org", "https://e.org") + U("</font>");
+        QTest::newRow("inside a link") << U("<a href=\"https://a.org\">see https://b.org</a> c.de")
+                                       << a("https://a.org", "see https://b.org") + U(" ") + a("https://c.de", "c.de");
+        QTest::newRow("inside a link, nested") << U("<a href=\"https://a.org\"><b>https://b.org</b></a>")
+                                               << a("https://a.org", "<b>https://b.org</b>");
+        QTest::newRow("inside a refused link") << U("<a href=\"javascript:x\">https://b.org</a>") << U("https://b.org");
+        QTest::newRow("inline code") << U("<code>https://e.org</code> f.de")
+                                     << U("<code>https://e.org</code> ") + a("https://f.de", "f.de");
+        QTest::newRow("code block") << U("<pre><code>https://e.org</code></pre>")
+                                    << U("<rustrx-code>https://e.org</rustrx-code>");
+        QTest::newRow("covered spoiler") << U("<span data-mx-spoiler>https://e.org</span>") << spoiler(13);
+        QTest::newRow("no address") << U("<b>v1.2</b> file.txt e.g. a:b") << U("<b>v1.2</b> file.txt e.g. a:b");
+        // the I2 text: the address in it linked, nothing a tag
+        QTest::newRow("I2 img") << U("< img src=\"https://x/p.png\">")
+                                << U("&lt; img src=\"") + a("https://x/p.png%22%3E", "https://x/p.png\"&gt;");
+        QTest::newRow("I2 entities") << U("&#60;img src=&#34;http://e.org/p.png&#34;&#62;")
+                                     << U("&lt;img src=\"") + a("http://e.org/p.png%22%3E", "http://e.org/p.png\"&gt;");
+    }
+    void addressesInFormattedText()
+    {
+        QFETCH(QString, in);
+        QFETCH(QString, out);
+        const QString got = t.html(in);
+        QCOMPARE(got, out);
+        QString bad;
+        QVERIFY2(onlyOwnTags(got, &bad), qPrintable(bad));
+    }
+
+    // Planted-bug: the openCount check for "code" and "pre" left out: in a
+    // quote (no code marks) the code's text is linked. A shown spoiler's
+    // address is linked; a covered one's counts its characters only.
+    void addressesInQuotesAndSpoilers()
+    {
+        const QString link = QStringLiteral("<a href=\"https://e.org\">https://e.org</a>");
+        QCOMPARE(t.replyHtml(U("<b>x</b> https://e.org")), U("<b>x</b> ") + link);
+        QCOMPARE(t.replyHtml(U("<code>https://e.org</code>")), U("https://e.org"));
+        QCOMPARE(t.replyHtml(U("<pre>https://e.org</pre>")), U("<pre>https://e.org</pre>"));
+        QCOMPARE(t.html(U("a<span data-mx-spoiler>https://e.org</span>")), U("a") + spoiler(13));
+        QCOMPARE(t.model.spoilersShown(0), U("a") + link);
+    }
+
+    // Planted-bug: the link's tags counted as drawn characters, so a
+    // message of addresses under the cap is kTooLong.
+    void linkTagsDoNotCount()
+    {
+        QString in;
+        // each "https://e.org " draws 14 characters and its tags add 30
+        for (int i = 0; i < TimelineModel::kMaxDrawn / 14 - 10; ++i)
+            in += QStringLiteral("https://e.org ");
+        const QString got = t.html(U("<b>x</b>") + in);
+        QVERIFY(got != QLatin1String(TimelineModel::kTooLong));
+        QVERIFY(got.contains(QLatin1String("<a href=")));
     }
 
     // Audit finding I3 (2026-11-17), test first: a "'" in an href is
@@ -728,6 +854,9 @@ private slots:
                                            << "https://evil.example" << "bank.example" << "evil.example";
         QTest::newRow("under a spoiler") << "<a href=\"https://evil.example\"><span data-mx-spoiler>bank.example</span></a>"
                                          << "https://evil.example" << "bank.example" << "evil.example";
+        // 0.9.2: an address linked by Rustrx names its own host
+        QTest::newRow("auto-linked address") << "<b>see</b> https://bank.example/x" << "https://bank.example/x" << "" << "";
+        QTest::newRow("auto-linked domain") << "<b>see</b> bank.com" << "https://bank.com" << "" << "";
         QTest::newRow("mail") << "<a href=\"mailto:x@evil.example\">bank.example</a>"
                               << "mailto:x@evil.example" << "" << "";
     }

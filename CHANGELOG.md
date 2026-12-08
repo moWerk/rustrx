@@ -5,7 +5,7 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-## 0.9.2 (unreleased)
+## 0.9.2 (2026-12-08)
 
 **Messages**
 - Forward a message to several rooms at once.
@@ -20,6 +20,7 @@ for every version, with the download.
 - A floating date while you scroll.
 - More slash commands, among them /notice, /knock, /jumptodate, /startdm, /myavatar, /delete, /verify and /discardsession.
 - Search in a room can show only the messages that mention you.
+- Web addresses in formatted messages are links too, not only in plain ones. Thanks Cahoots!
 
 **Rooms and people**
 - Filters for invitations and low-priority rooms; "Forget all" for left rooms.
@@ -43,7 +44,7 @@ for every version, with the download.
 - Message times follow the phone's 12/24-hour setting.
 
 **Thanks**
-Sharks for the cover wish.
+Sharks for the cover wish, Cahoots for the links report.
 
 ## 0.9.1 (2026-12-07)
 

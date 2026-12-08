@@ -498,7 +498,9 @@ QVariantMap TimelineModel::withMedia(QVariantMap item) const
 // a font colour. A spoiler's text is covered: a row of full blocks as long
 // as each of its lines, each a link to rustrx:spoiler that the room shows it on (shown: the
 // text as it is, when the reader tapped it).
-// Links keep only the spec's schemes (and matrix:). Custom emoji (an <img>
+// Links keep only the spec's schemes (and matrix:); an address in the
+// text, outside a link, code and a covered spoiler, is linked as in a
+// plain body (emitSegment). Custom emoji (an <img>
 // with an mxc:// address) become the cached picture at a little more than
 // the text's height, their name until it is there; every other picture
 // becomes its name, so a message cannot make the phone fetch from any
@@ -608,6 +610,78 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         else
             covered += QString(s).replace(namedEntity, QStringLiteral("x")).toUcs4().size();
     };
+    // what a stretch of text reads as, character for character, with where
+    // each character starts in it: entities decoded as text() and StyledText
+    // take them (numeric ones, the five named ones StyledText knows and
+    // &apos;); one it drops, or an unknown name, reads as a space, so no
+    // address runs through it
+    auto decoded = [&](const QStringRef &t, QVector<int> *at) {
+        static const QRegularExpression entity(QStringLiteral("^&(?:#(x[0-9a-fA-F]+|[0-9]+)|([a-zA-Z][a-zA-Z0-9]*));"));
+        QString plainText;
+        for (int i = 0; i < t.size();) {
+            at->append(i);
+            const QRegularExpressionMatch m = t.at(i) == QLatin1Char('&')
+                    ? entity.match(t.string()->mid(t.position() + i, qMin(40, t.size() - i))) : QRegularExpressionMatch();
+            if (!m.hasMatch()) {
+                plainText += t.at(i++);
+                continue;
+            }
+            i += m.capturedLength();
+            uint code = ' ';
+            if (m.capturedLength(1)) {
+                const QString n = m.captured(1);
+                const uint c = n.startsWith(QLatin1Char('x')) ? n.mid(1).toUInt(nullptr, 16) : n.toUInt();
+                if (c > 0 && c <= 0x10FFFF)
+                    code = c;
+            } else {
+                const QString n = m.captured(2);
+                code = n == QLatin1String("lt") ? '<' : n == QLatin1String("gt") ? '>' : n == QLatin1String("amp") ? '&'
+                     : n == QLatin1String("quot") ? '"' : n == QLatin1String("apos") ? '\''
+                     : n == QLatin1String("nbsp") ? 0xA0 : ' ';
+            }
+            // a character past the first 16 bits: both halves start here
+            const QString c = QString::fromUcs4(&code, 1);
+            for (int k = 1; k < c.size(); ++k)
+                at->append(at->last());
+            plainText += c;
+        }
+        at->append(t.size());
+        return plainText;
+    };
+    // text between tags with its addresses as links, as a plain body has
+    // them (StyledText::addressEnd on what the text reads as). The link's
+    // text is text() of the address as sent, its href the address as read.
+    // Not in a link, a code block, inline code or a spoiler: there the
+    // text is the text alone, as before. The tags are not drawn: drawn
+    // counts the text only.
+    auto emitSegment = [&](const QStringRef &t) {
+        if (inCode || hidden || openCount.value(QStringLiteral("a")) > 0
+                || openCount.value(QStringLiteral("code")) > 0 || openCount.value(QStringLiteral("pre")) > 0
+                || (t.indexOf(QLatin1Char(':')) < 0 && t.indexOf(QLatin1Char('.')) < 0 && t.indexOf(QLatin1Char('&')) < 0)) {
+            emitText(text(t));
+            return;
+        }
+        // QStringRef::mid is Qt 5.8; the phone has 5.6
+        auto sub = [&](int a, int n) { return QStringRef(t.string(), t.position() + a, n); };
+        QVector<int> at;
+        const QString s = decoded(t, &at);
+        int from = 0;
+        for (int i = 0; i < s.size();) {
+            QString href;
+            const int end = StyledText::addressEnd(s, i, &href);
+            if (end < 0) {
+                ++i;
+                continue;
+            }
+            emitText(text(sub(from, at.at(i) - from)));
+            out += QLatin1String("<a href=\"") + StyledText::hrefSafe(href) + QLatin1String("\">");
+            emitText(text(sub(at.at(i), at.at(end) - at.at(i))));
+            out += QLatin1String("</a>");
+            from = at.at(end);
+            i = end;
+        }
+        emitText(text(sub(from, t.size() - from)));
+    };
     // the blocks for a spoiler's line so far
     auto cover = [&]() {
         out += QStringLiteral("<a href=\"%1\">%2</a>").arg(QLatin1String(kSpoilerLink), QString(covered, QChar(0x2588)));
@@ -652,7 +726,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         if (drawn > kMaxDrawn)
             return QLatin1String(kTooLong);
         const QRegularExpressionMatch m = it.next();
-        emitText(text(in.midRef(last, m.capturedStart() - last)));
+        emitSegment(in.midRef(last, m.capturedStart() - last));
         last = m.capturedEnd();
         const bool closing = m.capturedLength(1) > 0;
         const QString name = m.captured(2).toLower();
@@ -791,7 +865,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
         ++openCount[o.name];
         stack.append(o);
     }
-    emitText(text(in.midRef(last)));
+    emitSegment(in.midRef(last));
     while (!stack.isEmpty())
         closeTop();
     return drawn > kMaxDrawn ? QLatin1String(kTooLong) : out;

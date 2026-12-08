@@ -326,6 +326,19 @@ int bareEnd(const QString &s, int at)
 
 }
 
+int addressEnd(const QString &text, int at, QString *href)
+{
+    int end = linkEnd(text, at);
+    if (end >= 0) {
+        *href = text.mid(at, end - at);
+        return end;
+    }
+    end = bareEnd(text, at);
+    if (end >= 0)
+        *href = QStringLiteral("https://") + text.mid(at, end - at);
+    return end;
+}
+
 QString escaped(const QString &text, bool greater)
 {
     QString out;

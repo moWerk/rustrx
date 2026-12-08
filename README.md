@@ -48,7 +48,8 @@ Most of what the other Matrix clients had and Rustrx lacked:
 - **Messages:** forward to several rooms, edit polls and a poll history,
   add or remove captions, spoilers on pictures and videos, voice speed,
   large emoji-only messages, folding long messages, a floating date, more
-  slash commands.
+  slash commands, and web addresses in formatted messages are links
+  (thanks Cahoots).
 - **Rooms and people:** invitation and low-priority filters, accept or
   decline all invitations, "Rooms you share", role badges, a direct
   chat's header opens the person, rooms without federation, "Block all

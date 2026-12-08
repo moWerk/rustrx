@@ -58,6 +58,9 @@ QString escaped(const QString &text, bool greater = true);
 // an address made safe inside href="...": its quotes percent-encoded
 QString hrefSafe(const QString &url);
 QString linkified(const QString &text);
+// in text as typed (not escaped): the end of the address that starts at
+// "at", as linkified finds them, and in href the address it opens; or -1
+int addressEnd(const QString &text, int at, QString *href);
 // every run of white space as one space
 QString oneLine(const QString &text);
 
