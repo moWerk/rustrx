@@ -5,6 +5,46 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.2 (unreleased)
+
+**Messages**
+- Forward a message to several rooms at once.
+- Edit your own poll until someone votes; Room info > Polls lists a room's open and ended polls.
+- Add a caption to a picture or file that has none, or remove one.
+- Send pictures and videos as spoilers; received ones show as a white box until tapped.
+- Copy a picture. Reply with a voice message. Voice messages play at 1, 1.25, 1.5 or 2x, remembered.
+- Emoji-only messages are drawn large; long messages fold after 15 lines.
+- Removed messages in a row collapse into one line; a tap shows them.
+- Undecryptable messages, removed ones and server notices each have their own small icon.
+- "N hours later" between messages; the read-by list shows when each person read it.
+- A floating date while you scroll.
+- More slash commands, among them /notice, /knock, /jumptodate, /startdm, /myavatar, /delete, /verify and /discardsession.
+- Search in a room can show only the messages that mention you.
+
+**Rooms and people**
+- Filters for invitations and low-priority rooms; "Forget all" for left rooms.
+- Accept or decline all invitations; invitation reasons are shown; Rustrx asks before inviting an ID it cannot find.
+- Mark a chat as a direct chat; withdraw a request to join; "Rooms you share" on a person's page.
+- Role badges in group chats. A tap on a direct chat's header opens the person.
+- Create a room without federation, or an unencrypted direct chat behind a warning.
+- "Block all invitations" where the server supports it.
+- The cover counts a low-priority room only by its mentions. Thanks Sharks!
+
+**Encryption and accounts**
+- Stricter key sharing: a message to someone you verified with a new identity or an unverified device is held back with a clear reason, and you can block that device from the message.
+- Verify or block single devices; a new room key; recovery with a passphrase; remove all other devices.
+- Your Matrix ID as a QR code, and scanning one to start a chat.
+- The person's page shows when they were last active and their local time (share yours in Settings > Account). Verified badges and the trust mark in the room header.
+- Settings > Account opens with the security ring; its notifications section holds this account's switches, notifications on this phone included.
+
+**Settings**
+- Settings > App is sorted by where a setting acts: Notifications, Chat view, Room / Channel list, General appearance & behaviour, Storage & bandwidth.
+- New: show formatting, send with markdown, replace emoticons, double tap reacts, Twemoji, hide event types per kind and per room, Shift+Enter from any hardware keyboard, a fallback STUN server for calls (off by default).
+- Message times follow the phone's 12/24-hour setting.
+
+**Thanks**
+Sharks for the cover wish.
+
 ## 0.9.1 (2026-12-07)
 
 Native MatrixRTC calls and headsets, both from Paludan's pull requests.

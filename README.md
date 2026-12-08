@@ -17,7 +17,7 @@ connecting fibres, because Rust.
 
 **Contents:**
 [Why Rustrx](#why-rustrx) ·
-[What's new](#whats-new-in-091) ·
+[What's new](#whats-new-in-092) ·
 [Features](#features) ·
 [Install](#install) ·
 [Reporting problems](#reporting-problems) ·
@@ -41,30 +41,28 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.1
+## What's new in 0.9.2
 
-- **Native Matrix calls:** "Direct Matrix call" now speaks MatrixRTC
-  natively, so Rustrx calls and answers Element X users without a web
-  view. It still places a classic call where the other side recently used
-  one (pull request #6 by Paludan).
-- **The call page** names the protocol of the running call, plays a
-  ringback tone while it rings out, and says "Connecting…" or
-  "Reconnecting…" when the sound is not there yet.
-- **Headsets:** USB-C, wired and Bluetooth headsets take the call, classic
-  and native. A device plugged in during a call takes it, and unplugging
-  returns to the earpiece. A USB headset's microphone is asked about once
-  and remembered. With a headset connected, the speaker button becomes a
-  route button (pull request #7 by Paludan).
-- **Bluetooth hands-free** calls are heard in both directions.
-- **A volume key silences a ring** while the call page shows it, as in the
-  phone app.
-- **The menu** names the calls "Direct Matrix call" and "Element group
-  call".
-- **Fixes:** a quick redial after the other side hung up no longer shows a
-  stale "ended"; a plain-http server is refused before anything is sent.
+Most of what the other Matrix clients had and Rustrx lacked:
 
-Thanks to Paludan for both pull requests. Every detail, and all earlier
-releases: [CHANGELOG.md](CHANGELOG.md).
+- **Messages:** forward to several rooms, edit polls and a poll history,
+  add or remove captions, spoilers on pictures and videos, voice speed,
+  large emoji-only messages, folding long messages, a floating date, more
+  slash commands.
+- **Rooms and people:** invitation and low-priority filters, accept or
+  decline all invitations, "Rooms you share", role badges, a direct
+  chat's header opens the person, rooms without federation, "Block all
+  invitations".
+- **Encryption:** stricter key sharing with a clear reason and a Block
+  action on a held-back message, per-device verify and block, a new room
+  key, recovery with a passphrase, your Matrix ID as a QR code.
+- **Settings:** App sorted by where a setting acts (Chat view, Room /
+  Channel list, ...); Account opens with the security ring and holds the
+  account's notification switches.
+- **The cover** counts a low-priority room only by its mentions (thanks
+  Sharks).
+
+Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
