@@ -16,7 +16,7 @@ function rowHeight(items, height) {
     return shown(items) ? height : 0
 }
 
-// the items without the mentions (Settings > App > Appearance, "Mentions
+// the items without the mentions (Settings > App > Room / Channel list, "Mentions
 // in the inbox" off): invitations and requests to join always stay
 function shownItems(items, mentions) {
     if (mentions || !items) return items || []

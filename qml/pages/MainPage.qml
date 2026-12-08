@@ -500,7 +500,7 @@ Page {
 
             // The inbox's row, directly under the tabs, only while it holds
             // something (mentions only while "Mentions in the inbox" is on in
-            // Settings > App > Appearance; invitations and requests always):
+            // Settings > App > Room / Channel list; invitations and requests always):
             // set off from the left-aligned rooms by standing at the right,
             // the yellow of the favourite stars on a bell whose centre is
             // the filter icon's, the count of each kind right-aligned before

@@ -561,7 +561,7 @@ public:
     Q_INVOKABLE void probeServer(const QString &user, const QString &homeserver);
     // hide: the kinds of change that stay out of its timeline ("joins",
     // "invites", "knocks", "profiles", "room"; app.hiddenKinds, Settings >
-    // App > Behaviour or the room's own choice; the core's hidden_mask)
+    // App > Chat view or the room's own choice; the core's hidden_mask)
     Q_INVOKABLE void openRoom(const QString &roomId, const QStringList &hide = QStringList());
     // the open room's history around an event instead of its newest
     // messages (a jump to a date): the rows go at once, the next ones are

@@ -21,8 +21,8 @@ import "../../components"
 import "../../hidden-kinds.js" as HiddenKinds
 
 // Settings, App: notifications (the app-wide ones; the account's are on
-// Account), how Rustrx looks, and the rest of how it
-// behaves on this phone, its storage with it.
+// Account), then by where a setting takes effect: the chat view, the room
+// and channel lists, the whole app, and storage and bandwidth last.
 SilicaFlickable {
     id: tab
 
@@ -200,19 +200,10 @@ SilicaFlickable {
             onClicked: service.showBackgroundLine = !service.showBackgroundLine
         }
 
-        //% "Appearance"
-        SectionHeader { text: qsTrId("rustrx-se-appearance") }
-
-        TextSwitch {
-            objectName: "typing-above-input"
-            //% "Show who is typing above the message field"
-            text: qsTrId("rustrx-la-typing-above-input")
-            //% "Off: show the typing indicator in the room header."
-            description: qsTrId("rustrx-la-typing-above-input-hint")
-            checked: app.typingIndicatorAboveInput
-            automaticCheck: false
-            onClicked: app.typingIndicatorAboveInput = !app.typingIndicatorAboveInput
-        }
+        // then by where a setting takes effect (the author's sorting, 12-08):
+        // the chat, the room and channel lists, the whole app, storage last
+        //% "Chat view"
+        SectionHeader { text: qsTrId("rustrx-se-chat-view") }
 
         // the avatars' corners, from square to a circle, with one's own
         // picture beside it as it will look
@@ -296,18 +287,6 @@ SilicaFlickable {
             onValueChanged: if (loaded && Math.round(value) !== app.settings.chatTextSize) app.settings.chatTextSize = Math.round(value)
         }
 
-        TextSwitch {
-            objectName: "highlight-favs"
-            // one name for them, Favs (the author: the tab bar's width; 0.8 audit)
-            //% "Highlight Favs with new messages"
-            text: qsTrId("rustrx-la-highlight-favs")
-            //% "A Fav with something unread glows calmly in the lists, its star with it."
-            description: qsTrId("rustrx-la-highlight-favs-hint")
-            checked: app.highlightFavs
-            automaticCheck: false
-            onClicked: app.highlightFavs = !app.highlightFavs
-        }
-
         // off: messages as their plain text, no formatting, pills or custom
         // emoji (TimelineModel plainText; FluffyChat's renderHtml)
         TextSwitch {
@@ -320,6 +299,170 @@ SilicaFlickable {
             checked: app.settings.formattedMessages
             automaticCheck: false
             onClicked: app.settings.formattedMessages = !app.settings.formattedMessages
+        }
+
+        TextSwitch {
+            objectName: "typing-above-input"
+            //% "Show who is typing above the message field"
+            text: qsTrId("rustrx-la-typing-above-input")
+            //% "Off: show the typing indicator in the room header."
+            description: qsTrId("rustrx-la-typing-above-input-hint")
+            checked: app.typingIndicatorAboveInput
+            automaticCheck: false
+            onClicked: app.typingIndicatorAboveInput = !app.typingIndicatorAboveInput
+        }
+
+        // how the readers show (read-markers.js); whether they show at all
+        // is Privacy's "Show who has read a message" (the author's spec, 12-02)
+        ChoiceBox {
+            objectName: "read-markers"
+            //: settings choice: how the people who have read a message are shown
+            //% "Read by markers"
+            label: qsTrId("rustrx-la-read-markers")
+            //: under the choice; the switch named is in Settings > Privacy
+            //% "Names in the message's time line, small round pictures beside the message, or both. Shown only while Show who has read a message is on."
+            description: qsTrId("rustrx-la-read-markers-hint")
+            value: app.settings.readMarkers === "text" || app.settings.readMarkers === "avatars" ? app.settings.readMarkers : "both"
+            choices: [
+                //: the read by markers choice: the names in the time line
+                //% "Text"
+                { value: "text", text: qsTrId("rustrx-me-read-markers-text") },
+                //: the read by markers choice: the round pictures beside the message
+                //% "Avatars"
+                { value: "avatars", text: qsTrId("rustrx-me-read-markers-avatars") },
+                //: the read by markers choice: both
+                //% "Text & avatars"
+                { value: "both", text: qsTrId("rustrx-me-read-markers-both") }
+            ]
+            onChosen: app.settings.readMarkers = value
+        }
+
+        // membership and room changes out of the chat (the author's ask,
+        // 0.8.6); kicks and bans stay (the core's hidden_change)
+        TextSwitch {
+            objectName: "hide-changes"
+            //% "Hide joins, leaves and changes"
+            text: qsTrId("rustrx-la-hide-changes")
+            //% "Joins, leaves, invitations, new names and pictures of members, and changes of a room's name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens."
+            description: qsTrId("rustrx-la-hide-changes-hint")
+            checked: app.settings.hideChanges
+            automaticCheck: false
+            onClicked: app.settings.hideChanges = !app.settings.hideChanges
+        }
+        // which kinds it hides (the author, 12-07: per type, and per room
+        // on the room's page); all of them by default, as before
+        TextSwitch {
+            objectName: "hide-joins"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: members joining and leaving
+            //% "Joins and leaves"
+            text: qsTrId("rustrx-la-hide-joins")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("joins") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "joins")
+        }
+        TextSwitch {
+            objectName: "hide-invites"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: invitations and their answers
+            //% "Invitations"
+            text: qsTrId("rustrx-la-hide-invites")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("invites") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "invites")
+        }
+        TextSwitch {
+            objectName: "hide-knocks"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: requests to join (knocks) and their answers
+            //% "Requests to join"
+            text: qsTrId("rustrx-la-hide-knocks")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("knocks") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "knocks")
+        }
+        TextSwitch {
+            objectName: "hide-profiles"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: a member's new display name or picture
+            //% "Names and pictures of members"
+            text: qsTrId("rustrx-la-hide-profiles")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("profiles") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "profiles")
+        }
+        TextSwitch {
+            objectName: "hide-room"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: the room's own name, picture and topic
+            //% "The room's name, picture and topic"
+            text: qsTrId("rustrx-la-hide-room")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("room") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "room")
+        }
+
+        // Element's chat effects, played over the room page (ChatEffect.qml)
+        TextSwitch {
+            objectName: "chat-effects"
+            //% "Chat effects"
+            text: qsTrId("rustrx-la-chat-effects")
+            //% "Confetti, snow and the like over the chat when a new message brings them."
+            description: qsTrId("rustrx-la-chat-effects-hint")
+            checked: app.chatEffects
+            automaticCheck: false
+            onClicked: app.chatEffects = !app.chatEffects
+        }
+
+        // GIFs move while in view, once or on a loop (the author's ask,
+        // 0.8); a tap and the full screen play them either way
+        TextSwitch {
+            objectName: "gif-autoplay"
+            //% "Play GIFs in the chat"
+            text: qsTrId("rustrx-la-gif-autoplay")
+            //% "GIFs move while they are on the screen. When off, a tap plays one."
+            description: qsTrId("rustrx-la-gif-autoplay-hint")
+            checked: app.settings.gifAutoplay
+            automaticCheck: false
+            onClicked: app.settings.gifAutoplay = !app.settings.gifAutoplay
+        }
+
+        TextSwitch {
+            objectName: "gif-loop"
+            //% "Loop GIFs"
+            text: qsTrId("rustrx-la-gif-loop")
+            //% "When off, a GIF plays once and stops."
+            description: qsTrId("rustrx-la-gif-loop-hint")
+            checked: app.settings.gifLoop
+            automaticCheck: false
+            onClicked: app.settings.gifLoop = !app.settings.gifLoop
+        }
+
+        // pictures and videos fetched as they come into view, in direct
+        // chats and invite-only rooms only, or at a tap (the author's ask,
+        // 0.8.7); one's own always show (MessageDelegate.held)
+        ChoiceBox {
+            objectName: "media-autoload"
+            //% "Load pictures and videos automatically"
+            label: qsTrId("rustrx-la-media-autoload")
+            value: app.settings.mediaAutoload
+            choices: [{
+                //% "Always"
+                value: "always", text: qsTrId("rustrx-me-media-autoload-always"),
+                //% "Pictures and videos load as they come into view."
+                hint: qsTrId("rustrx-la-media-autoload-always-hint")
+            }, {
+                //% "In private rooms only"
+                value: "private", text: qsTrId("rustrx-me-media-autoload-private"),
+                //% "Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video."
+                hint: qsTrId("rustrx-la-media-autoload-private-hint")
+            }, {
+                //% "Never"
+                value: "never", text: qsTrId("rustrx-me-media-autoload-never"),
+                //% "A tap loads a picture or video. Your own always show."
+                hint: qsTrId("rustrx-la-media-autoload-never-hint")
+            }]
+            onChosen: app.settings.mediaAutoload = value
         }
 
         // Cinny's switch: off, the phone's emoji font draws emoji (src/Twemoji)
@@ -335,17 +478,82 @@ SilicaFlickable {
             onClicked: app.settings.twemoji = !app.settings.twemoji
         }
 
-        // Element's chat effects, played over the room page (ChatEffect.qml)
+        // FluffyChat's double tap; off keeps the double tap's reply
         TextSwitch {
-            objectName: "chat-effects"
-            //% "Chat effects"
-            text: qsTrId("rustrx-la-chat-effects")
-            //% "Confetti, snow and the like over the chat when a new message brings them."
-            description: qsTrId("rustrx-la-chat-effects-hint")
-            checked: app.chatEffects
+            objectName: "double-tap-react"
+            //: settings switch: a double tap on a message reacts instead of replying
+            //% "Double tap reacts"
+            text: qsTrId("rustrx-la-double-tap-react")
+            //% "A double tap on a message adds ❤️ to it, a second one takes it back. When off, a double tap replies."
+            description: qsTrId("rustrx-la-double-tap-react-hint")
+            checked: app.settings.doubleTapReact
             automaticCheck: false
-            onClicked: app.chatEffects = !app.chatEffects
+            onClicked: app.settings.doubleTapReact = !app.settings.doubleTapReact
         }
+
+        // Element's autoReplaceEmoji (qml/emoticons.js), off by default
+        TextSwitch {
+            objectName: "emoji-replace"
+            //: settings switch: typed emoticons like :) become emoji
+            //% "Replace emoticons with emoji"
+            text: qsTrId("rustrx-la-emoji-replace")
+            //% ":) becomes 🙂, <3 becomes ❤️ and so on, once a space follows."
+            description: qsTrId("rustrx-la-emoji-replace-hint")
+            checked: app.settings.emojiReplace
+            automaticCheck: false
+            onClicked: app.settings.emojiReplace = !app.settings.emojiReplace
+        }
+
+        // what is typed goes with markdown; off: as typed (commands.js
+        // parse; /spoiler keeps its own)
+        TextSwitch {
+            objectName: "send-markdown"
+            //: settings switch: messages are sent with markdown formatting
+            //% "Send with markdown"
+            text: qsTrId("rustrx-la-send-markdown")
+            //% "*Bold*, `code`, lists and links in what you type become formatting. When off, messages go exactly as typed."
+            description: qsTrId("rustrx-la-send-markdown-hint")
+            checked: app.settings.sendMarkdown
+            automaticCheck: false
+            onClicked: app.settings.sendMarkdown = !app.settings.sendMarkdown
+        }
+
+        // a hardware keyboard (the Pro¹-X slider): which key sends; off keeps
+        // Enter a new line (src/ComposerKeys.h)
+        ChoiceBox {
+            objectName: "send-key"
+            //: settings choice: which key on a hardware keyboard sends a message
+            //% "Send with a hardware keyboard"
+            label: qsTrId("rustrx-la-send-key")
+            //: under the choice; Up is the arrow key
+            //% "Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Shift+Enter sends from any hardware keyboard, the slide-out one or a Bluetooth one. Up in an empty message field edits your last message."
+            description: qsTrId("rustrx-la-send-key-hint2")
+            value: app.settings.sendKey === "enter" || app.settings.sendKey === "shift" || app.settings.sendKey === "ctrl" ? app.settings.sendKey : ""
+            choices: [
+                //: the send key choice: Enter starts a new line, as on the screen keyboard
+                //% "Off"
+                { value: "", text: qsTrId("rustrx-me-send-key-off") },
+                //% "Enter"
+                { value: "enter", text: qsTrId("rustrx-me-send-key-enter") },
+                //% "Shift+Enter"
+                { value: "shift", text: qsTrId("rustrx-me-send-key-shift") },
+                //% "Ctrl+Enter"
+                { value: "ctrl", text: qsTrId("rustrx-me-send-key-ctrl") }
+            ]
+            onChosen: app.settings.sendKey = value
+        }
+
+        // which of a message's entries its long-press menu shows, and in
+        // which order; the rest behind its More… (the author's ask, 0.8.5)
+        LinkRow {
+            objectName: "menu-order"
+            //% "Longpress option order"
+            text: qsTrId("rustrx-la-menu-order")
+            onClicked: pageStack.push(Qt.resolvedUrl("MenuOrderPage.qml"))
+        }
+
+        //% "Room / Channel list"
+        SectionHeader { text: qsTrId("rustrx-se-room-list") }
 
         ChoiceBox {
             objectName: "preview-lines"
@@ -363,6 +571,18 @@ SilicaFlickable {
                 { value: 3, text: qsTrId("rustrx-me-lines-3") }
             ]
             onChosen: app.previewLines = value
+        }
+
+        TextSwitch {
+            objectName: "highlight-favs"
+            // one name for them, Favs (the author: the tab bar's width; 0.8 audit)
+            //% "Highlight Favs with new messages"
+            text: qsTrId("rustrx-la-highlight-favs")
+            //% "A Fav with something unread glows calmly in the lists, its star with it."
+            description: qsTrId("rustrx-la-highlight-favs-hint")
+            checked: app.highlightFavs
+            automaticCheck: false
+            onClicked: app.highlightFavs = !app.highlightFavs
         }
 
         TextSwitch {
@@ -435,8 +655,8 @@ SilicaFlickable {
             onClicked: rustrx.colourAccounts = !rustrx.colourAccounts
         }
 
-        //% "Behaviour"
-        SectionHeader { text: qsTrId("rustrx-se-behaviour") }
+        //% "General appearance & behaviour"
+        SectionHeader { text: qsTrId("rustrx-se-general") }
 
         TextSwitch {
             objectName: "reopen-last"
@@ -459,6 +679,39 @@ SilicaFlickable {
             automaticCheck: false
             onClicked: app.portraitOnly = !app.portraitOnly
         }
+
+        // off: a ring is its notification only, Rustrx stays where it is
+        // (the author's opt-out of the full-screen ring)
+        TextSwitch {
+            objectName: "force-call-ui"
+            //: settings switch; off: an incoming call rings as its notification only
+            //% "Force Call UI in front on incoming calls"
+            text: qsTrId("rustrx-la-force-call-ui")
+            //% "When off, an incoming call shows only its notification. When on, the Call UI is forced in front of other running apps when a call comes in."
+            description: qsTrId("rustrx-la-force-call-ui-hint")
+            checked: app.settings.forceCallUi
+            automaticCheck: false
+            onClicked: app.settings.forceCallUi = !app.settings.forceCallUi
+        }
+
+        // other apps' music pauses while a call rings or runs (the
+        // author's ask, 11-20; harbour-rustrx.qml holdMusic)
+        TextSwitch {
+            objectName: "pause-music"
+            //: settings switch: other apps' music pauses during a call
+            //% "Pause music during calls"
+            text: qsTrId("rustrx-la-pause-music")
+            //: under the switch Pause music during calls
+            //% "Music and other players pause while a call rings or runs, and play again after it. Only what Rustrx paused plays again."
+            description: qsTrId("rustrx-la-pause-music-hint")
+            checked: app.settings.pauseMusicInCalls
+            automaticCheck: false
+            onClicked: app.settings.pauseMusicInCalls = !app.settings.pauseMusicInCalls
+        }
+
+        // what is sent and saved, and what Rustrx keeps on this phone
+        //% "Storage & bandwidth"
+        SectionHeader { text: qsTrId("rustrx-se-storage-bandwidth") }
 
         TextSwitch {
             objectName: "downscale"
@@ -495,33 +748,6 @@ SilicaFlickable {
             onChosen: rustrx.videoTier = value
         }
 
-        // pictures and videos fetched as they come into view, in direct
-        // chats and invite-only rooms only, or at a tap (the author's ask,
-        // 0.8.7); one's own always show (MessageDelegate.held)
-        ChoiceBox {
-            objectName: "media-autoload"
-            //% "Load pictures and videos automatically"
-            label: qsTrId("rustrx-la-media-autoload")
-            value: app.settings.mediaAutoload
-            choices: [{
-                //% "Always"
-                value: "always", text: qsTrId("rustrx-me-media-autoload-always"),
-                //% "Pictures and videos load as they come into view."
-                hint: qsTrId("rustrx-la-media-autoload-always-hint")
-            }, {
-                //% "In private rooms only"
-                value: "private", text: qsTrId("rustrx-me-media-autoload-private"),
-                //% "Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video."
-                hint: qsTrId("rustrx-la-media-autoload-private-hint")
-            }, {
-                //% "Never"
-                value: "never", text: qsTrId("rustrx-me-media-autoload-never"),
-                //% "A tap loads a picture or video. Your own always show."
-                hint: qsTrId("rustrx-la-media-autoload-never-hint")
-            }]
-            onChosen: app.settings.mediaAutoload = value
-        }
-
         // received media into Pictures, Videos, Music, Documents or
         // Downloads by itself, opt in (doctorflynt's wish, 0.8.7); only
         // what comes after it went on, never one's own (the core's
@@ -540,226 +766,6 @@ SilicaFlickable {
             onClicked: app.settings.autoSave = !app.settings.autoSave
         }
 
-        // GIFs move while in view, once or on a loop (the author's ask,
-        // 0.8); a tap and the full screen play them either way
-        TextSwitch {
-            objectName: "gif-autoplay"
-            //% "Play GIFs in the chat"
-            text: qsTrId("rustrx-la-gif-autoplay")
-            //% "GIFs move while they are on the screen. When off, a tap plays one."
-            description: qsTrId("rustrx-la-gif-autoplay-hint")
-            checked: app.settings.gifAutoplay
-            automaticCheck: false
-            onClicked: app.settings.gifAutoplay = !app.settings.gifAutoplay
-        }
-
-        TextSwitch {
-            objectName: "gif-loop"
-            //% "Loop GIFs"
-            text: qsTrId("rustrx-la-gif-loop")
-            //% "When off, a GIF plays once and stops."
-            description: qsTrId("rustrx-la-gif-loop-hint")
-            checked: app.settings.gifLoop
-            automaticCheck: false
-            onClicked: app.settings.gifLoop = !app.settings.gifLoop
-        }
-
-        // membership and room changes out of the chat (the author's ask,
-        // 0.8.6); kicks and bans stay (the core's hidden_change)
-        TextSwitch {
-            objectName: "hide-changes"
-            //% "Hide joins, leaves and changes"
-            text: qsTrId("rustrx-la-hide-changes")
-            //% "Joins, leaves, invitations, new names and pictures of members, and changes of a room's name, picture and topic stay out of the chat. Removals and bans still show. From the next time a room opens."
-            description: qsTrId("rustrx-la-hide-changes-hint")
-            checked: app.settings.hideChanges
-            automaticCheck: false
-            onClicked: app.settings.hideChanges = !app.settings.hideChanges
-        }
-        // which kinds it hides (the author, 12-07: per type, and per room
-        // on the room's page); all of them by default, as before
-        TextSwitch {
-            objectName: "hide-joins"
-            visible: app.settings.hideChanges
-            //: under Hide joins, leaves and changes: the kind of change: members joining and leaving
-            //% "Joins and leaves"
-            text: qsTrId("rustrx-la-hide-joins")
-            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("joins") >= 0
-            automaticCheck: false
-            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "joins")
-        }
-        TextSwitch {
-            objectName: "hide-invites"
-            visible: app.settings.hideChanges
-            //: under Hide joins, leaves and changes: the kind of change: invitations and their answers
-            //% "Invitations"
-            text: qsTrId("rustrx-la-hide-invites")
-            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("invites") >= 0
-            automaticCheck: false
-            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "invites")
-        }
-        TextSwitch {
-            objectName: "hide-knocks"
-            visible: app.settings.hideChanges
-            //: under Hide joins, leaves and changes: the kind of change: requests to join (knocks) and their answers
-            //% "Requests to join"
-            text: qsTrId("rustrx-la-hide-knocks")
-            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("knocks") >= 0
-            automaticCheck: false
-            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "knocks")
-        }
-        TextSwitch {
-            objectName: "hide-profiles"
-            visible: app.settings.hideChanges
-            //: under Hide joins, leaves and changes: the kind of change: a member's new display name or picture
-            //% "Names and pictures of members"
-            text: qsTrId("rustrx-la-hide-profiles")
-            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("profiles") >= 0
-            automaticCheck: false
-            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "profiles")
-        }
-        TextSwitch {
-            objectName: "hide-room"
-            visible: app.settings.hideChanges
-            //: under Hide joins, leaves and changes: the kind of change: the room's own name, picture and topic
-            //% "The room's name, picture and topic"
-            text: qsTrId("rustrx-la-hide-room")
-            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("room") >= 0
-            automaticCheck: false
-            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "room")
-        }
-
-        // how the readers show (read-markers.js); whether they show at all
-        // is Privacy's "Show who has read a message" (the author's spec, 12-02)
-        ChoiceBox {
-            objectName: "read-markers"
-            //: settings choice: how the people who have read a message are shown
-            //% "Read by markers"
-            label: qsTrId("rustrx-la-read-markers")
-            //: under the choice; the switch named is in Settings > Privacy
-            //% "Names in the message's time line, small round pictures beside the message, or both. Shown only while Show who has read a message is on."
-            description: qsTrId("rustrx-la-read-markers-hint")
-            value: app.settings.readMarkers === "text" || app.settings.readMarkers === "avatars" ? app.settings.readMarkers : "both"
-            choices: [
-                //: the read by markers choice: the names in the time line
-                //% "Text"
-                { value: "text", text: qsTrId("rustrx-me-read-markers-text") },
-                //: the read by markers choice: the round pictures beside the message
-                //% "Avatars"
-                { value: "avatars", text: qsTrId("rustrx-me-read-markers-avatars") },
-                //: the read by markers choice: both
-                //% "Text & avatars"
-                { value: "both", text: qsTrId("rustrx-me-read-markers-both") }
-            ]
-            onChosen: app.settings.readMarkers = value
-        }
-
-        // off: a ring is its notification only, Rustrx stays where it is
-        // (the author's opt-out of the full-screen ring)
-        TextSwitch {
-            objectName: "force-call-ui"
-            //: settings switch; off: an incoming call rings as its notification only
-            //% "Force Call UI in front on incoming calls"
-            text: qsTrId("rustrx-la-force-call-ui")
-            //% "When off, an incoming call shows only its notification. When on, the Call UI is forced in front of other running apps when a call comes in."
-            description: qsTrId("rustrx-la-force-call-ui-hint")
-            checked: app.settings.forceCallUi
-            automaticCheck: false
-            onClicked: app.settings.forceCallUi = !app.settings.forceCallUi
-        }
-
-        // other apps' music pauses while a call rings or runs (the
-        // author's ask, 11-20; harbour-rustrx.qml holdMusic)
-        TextSwitch {
-            objectName: "pause-music"
-            //: settings switch: other apps' music pauses during a call
-            //% "Pause music during calls"
-            text: qsTrId("rustrx-la-pause-music")
-            //: under the switch Pause music during calls
-            //% "Music and other players pause while a call rings or runs, and play again after it. Only what Rustrx paused plays again."
-            description: qsTrId("rustrx-la-pause-music-hint")
-            checked: app.settings.pauseMusicInCalls
-            automaticCheck: false
-            onClicked: app.settings.pauseMusicInCalls = !app.settings.pauseMusicInCalls
-        }
-
-        // a hardware keyboard (the Pro¹-X slider): which key sends; off keeps
-        // Enter a new line (src/ComposerKeys.h)
-        ChoiceBox {
-            objectName: "send-key"
-            //: settings choice: which key on a hardware keyboard sends a message
-            //% "Send with a hardware keyboard"
-            label: qsTrId("rustrx-la-send-key")
-            //: under the choice; Up is the arrow key
-            //% "Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Shift+Enter sends from any hardware keyboard, the slide-out one or a Bluetooth one. Up in an empty message field edits your last message."
-            description: qsTrId("rustrx-la-send-key-hint2")
-            value: app.settings.sendKey === "enter" || app.settings.sendKey === "shift" || app.settings.sendKey === "ctrl" ? app.settings.sendKey : ""
-            choices: [
-                //: the send key choice: Enter starts a new line, as on the screen keyboard
-                //% "Off"
-                { value: "", text: qsTrId("rustrx-me-send-key-off") },
-                //% "Enter"
-                { value: "enter", text: qsTrId("rustrx-me-send-key-enter") },
-                //% "Shift+Enter"
-                { value: "shift", text: qsTrId("rustrx-me-send-key-shift") },
-                //% "Ctrl+Enter"
-                { value: "ctrl", text: qsTrId("rustrx-me-send-key-ctrl") }
-            ]
-            onChosen: app.settings.sendKey = value
-        }
-
-        // what is typed goes with markdown; off: as typed (commands.js
-        // parse; /spoiler keeps its own)
-        TextSwitch {
-            objectName: "send-markdown"
-            //: settings switch: messages are sent with markdown formatting
-            //% "Send with markdown"
-            text: qsTrId("rustrx-la-send-markdown")
-            //% "*Bold*, `code`, lists and links in what you type become formatting. When off, messages go exactly as typed."
-            description: qsTrId("rustrx-la-send-markdown-hint")
-            checked: app.settings.sendMarkdown
-            automaticCheck: false
-            onClicked: app.settings.sendMarkdown = !app.settings.sendMarkdown
-        }
-
-        // Element's autoReplaceEmoji (qml/emoticons.js), off by default
-        TextSwitch {
-            objectName: "emoji-replace"
-            //: settings switch: typed emoticons like :) become emoji
-            //% "Replace emoticons with emoji"
-            text: qsTrId("rustrx-la-emoji-replace")
-            //% ":) becomes 🙂, <3 becomes ❤️ and so on, once a space follows."
-            description: qsTrId("rustrx-la-emoji-replace-hint")
-            checked: app.settings.emojiReplace
-            automaticCheck: false
-            onClicked: app.settings.emojiReplace = !app.settings.emojiReplace
-        }
-
-        // FluffyChat's double tap; off keeps the double tap's reply
-        TextSwitch {
-            objectName: "double-tap-react"
-            //: settings switch: a double tap on a message reacts instead of replying
-            //% "Double tap reacts"
-            text: qsTrId("rustrx-la-double-tap-react")
-            //% "A double tap on a message adds ❤️ to it, a second one takes it back. When off, a double tap replies."
-            description: qsTrId("rustrx-la-double-tap-react-hint")
-            checked: app.settings.doubleTapReact
-            automaticCheck: false
-            onClicked: app.settings.doubleTapReact = !app.settings.doubleTapReact
-        }
-
-        // which of a message's entries its long-press menu shows, and in
-        // which order; the rest behind its More… (the author's ask, 0.8.5)
-        LinkRow {
-            objectName: "menu-order"
-            //% "Longpress option order"
-            text: qsTrId("rustrx-la-menu-order")
-            onClicked: pageStack.push(Qt.resolvedUrl("MenuOrderPage.qml"))
-        }
-
-        // what Rustrx keeps on this phone
-        //% "Storage"
-        SectionHeader { text: qsTrId("rustrx-se-storage") }
         DetailItem {
             //% "Messages and keys"
             label: qsTrId("rustrx-la-storage-store")

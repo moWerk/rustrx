@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 .pragma library
 
-// The order of a message's menu entries (Settings > App > Behaviour >
+// The order of a message's menu entries (Settings > App > Chat view >
 // Longpress option order, the author's ask, 0.8.5). "more" is the line:
 // the entries above it are in the long-press menu, those below it on the
 // More… page (MessageActionsPage). Stored in dconf as the keys joined by

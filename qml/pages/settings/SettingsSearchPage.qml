@@ -97,7 +97,7 @@ Page {
         currentIndex: -1
         onCurrentIndexChanged: if (currentIndex !== -1) currentIndex = -1
 
-        // the setting's name, and under it where it is ("App > Behaviour")
+        // the setting's name, and under it where it is ("App > Chat view")
         delegate: BackgroundItem {
             id: row
             width: list.width

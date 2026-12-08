@@ -708,7 +708,7 @@ Page {
         onDataChanged: if (topLeft.row < Effects.scanRows) page.fxScan()
     }
 
-    // Chat effects (effects.js; Settings, App, Appearance): a message that
+    // Chat effects (effects.js; Settings, App, Chat view): a message that
     // arrives or is sent while the room is shown plays its effect over the
     // page, one at a time; the room as it opened, history and scrolling
     // play none. The newest rows are looked at even while switched off, so
@@ -1086,7 +1086,7 @@ Page {
                 }
             }
 
-            // who is typing, above the field (App > Appearance): only with the
+            // who is typing, above the field (App > Chat view): only with the
             // switch on, and a whole line high, so it never lies over the
             // newest message (dodoradio, 12-02: off, it was drawn anyway on a
             // line of no height)

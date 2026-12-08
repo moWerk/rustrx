@@ -30,7 +30,7 @@ QtObject {
     property alias avatarCorners: look.avatarCorners
     property alias roundAvatars: look.roundAvatars
     // the chat's text size in percent, 40 to 120 in steps of 10, 100 as
-    // Theme has it (App > Appearance; app.chatScale)
+    // Theme has it (App > Chat view; app.chatScale)
     property alias chatTextSize: look.chatTextSize
     property alias showReadBy: look.showReadBy
     // how the readers show where showReadBy is on: "text" (the time line's
@@ -49,27 +49,27 @@ QtObject {
     // only invitations and requests to join are there)
     property alias inboxMentions: look.inboxMentions
     // GIFs in the chat move by themselves while in view (else at a tap),
-    // and play once unless looping is on (App > Behaviour; the author, 0.8)
+    // and play once unless looping is on (App > Chat view; the author, 0.8)
     property alias gifAutoplay: look.gifAutoplay
     property alias gifLoop: look.gifLoop
     // joins, leaves, invitations, profile changes and the room's name,
-    // picture and topic stay out of the chat (App > Behaviour), from the
+    // picture and topic stay out of the chat (App > Chat view), from the
     // next opening of a room; kicks and bans stay
     property alias hideChanges: look.hideChanges
     // a ring brings the call page to the front, starts Rustrx for it and
     // goes over the lock screen; off: the ring is its notification only
-    // (App > Behaviour; the author's opt-out). Read by every process
+    // (App > General appearance & behaviour; the author's opt-out). Read by every process
     property alias forceCallUi: look.forceCallUi
     // other apps' music pauses while a call rings or runs, and plays again
-    // after it (App > Behaviour; the author's ask, 11-20)
+    // after it (App > General appearance & behaviour; the author's ask, 11-20)
     property alias pauseMusicInCalls: look.pauseMusicInCalls
     // the message menu's entries in order, "more" the line before those on
-    // its More… page; "" the default (menu-order.js, App > Behaviour)
+    // its More… page; "" the default (menu-order.js, App > Chat view)
     property alias messageMenuOrder: look.messageMenuOrder
     // a hardware keyboard's send key: "" Enter is a new line, "enter" Enter
     // sends while the slide-out keyboard is open, "shift" Shift+Enter
     // sends then, "ctrl" Ctrl+Enter sends
-    // (App > Behaviour; src/ComposerKeys.h)
+    // (App > Chat view; src/ComposerKeys.h)
     property alias sendKey: look.sendKey
     // 0.9.1 messaging (App): typed messages go with markdown (off: as
     // typed); messages show their formatting (off: their plain text); ":)"
@@ -79,7 +79,7 @@ QtObject {
     property alias formattedMessages: look.formattedMessages
     property alias emojiReplace: look.emojiReplace
     property alias doubleTapReact: look.doubleTapReact
-    // emoji as Twemoji pictures; off: the phone's emoji font (App > Appearance)
+    // emoji as Twemoji pictures; off: the phone's emoji font (App > Chat view)
     property alias twemoji: look.twemoji
     // which kinds "Hide joins, leaves and changes" hides (hidden-kinds.js,
     // space-separated), and each room's own choice over it ({ roomId:
@@ -123,10 +123,10 @@ QtObject {
     property alias strangerInvites: own.strangerInvites
     // pictures and videos fetched by themselves in a chat: "always",
     // "private" (direct chats and invite-only rooms), "never" (a tap
-    // fetches one); App > Behaviour, app.mediaLoadsIn
+    // fetches one); App > Chat view, app.mediaLoadsIn
     property alias mediaAutoload: own.mediaAutoload
     // received pictures, videos, sounds and files saved into the phone's
-    // folders by themselves, from when it went on (App > Behaviour; a
+    // folders by themselves, from when it went on (App > Storage & bandwidth; a
     // room's own choice on its page beats it; the core's auto_save.rs)
     property alias autoSave: own.autoSave
     // when it last went on (ms; src/Rustrx.cpp sets it): only what came

@@ -82,11 +82,11 @@ the tabs searches every setting and takes you to it.
   the sender's Matrix ID, the encryption and who has read it. A second tap
   hides them.
 - **A double tap** on a message replies, or adds ❤️ with Settings > App >
-  Behaviour > "Double tap reacts". A tap on a sender's name mentions them.
+  Chat view > "Double tap reacts". A tap on a sender's name mentions them.
 - **Read state** of your own messages: a clock while sending, one check,
   two checks, and two green checks with the readers once someone read it.
 - **Readers** as names, small pictures or both: Settings > App >
-  Behaviour > "Read by markers".
+  Chat view > "Read by markers".
 - **Threads:** "Reply in thread" in a message's menu. A thread opens on its
   own page with its own text field. The room's threads are on its page.
 - **Polls:** "Create a poll" on the room's page, with two to twenty
@@ -102,7 +102,7 @@ the tabs searches every setting and takes you to it.
   several messages, forward (to several rooms at once with "Choose
   several" in the room picker's pull-down menu), copy a link, view the source, pin, report,
   and cancel a running upload.
-- **Your own menu order:** Settings > App > Behaviour > "Longpress option
+- **Your own menu order:** Settings > App > Chat view > "Longpress option
   order". Drag the entries and the More… line where you want them.
 - **Senders told apart:** in group rooms the first message of a run shows
   the sender's name and picture. Every person's name has its own colour,
@@ -121,7 +121,7 @@ the tabs searches every setting and takes you to it.
 - **A countdown** before an @room message, /leave and /ignore, so you can
   still stop them.
 - **Chat effects** as in Element: confetti, fireworks, rainfall, snowfall,
-  space invaders and hearts. Off switch: Settings > App > Appearance >
+  space invaders and hearts. Off switch: Settings > App > Chat view >
   "Chat effects".
 - **Drafts** are kept per room and per thread, unsaved edits too.
 - **A room opens** at the first unread message, or at its end when nothing
@@ -130,14 +130,14 @@ the tabs searches every setting and takes you to it.
   "↓ Newest" brings the live room back.
 - **Room changes read as words** ("Who can join changed"), and profile
   changes name the person ("Anna changed their picture").
-- **Hide joins, leaves and changes:** Settings > App > Behaviour, each
+- **Hide joins, leaves and changes:** Settings > App > Chat view, each
   kind on its own, and a room's own choice on its page. Removals and bans
   still show.
 - **Export chat** on the room's page: the loaded chat as plain text into
   Documents.
 - **Delete my messages** on the room's page: your own messages there after
   1 day, 1 week or 1 month.
-- **Hardware keyboard:** Settings > App > Behaviour > "Send with a hardware
+- **Hardware keyboard:** Settings > App > Chat view > "Send with a hardware
   keyboard" (Enter, Shift+Enter or Ctrl+Enter). Up in an empty field edits
   your last message.
 - **Message looks:** emoji-only messages are drawn big, long messages fold
@@ -146,7 +146,7 @@ the tabs searches every setting and takes you to it.
   the chat scrolls. Settings > App: "Send with
   markdown", "Show formatting", "Replace emoticons with emoji".
 - **Emoji** as Twemoji pictures (or the phone's own emoji font: Settings >
-  App > Appearance > "Twemoji"), with a picker in the keyboard's place and
+  App > Chat view > "Twemoji"), with a picker in the keyboard's place and
   your five most used on top.
 - **Custom emoji and stickers** from Matrix image packs. A custom emoji you
   see can be added to your own from the message's menu.
@@ -160,8 +160,8 @@ the tabs searches every setting and takes you to it.
 ### Rooms and spaces
 
 - **Tabs:** Rooms, People, Favs and Spaces, paged like Jolla's Settings.
-  Settings > App > Appearance can merge Rooms and People into one Chats
-  list and switch the Favs and Spaces tabs off.
+  Settings > App > Room / Channel list can merge Rooms and People into one
+  Chats list and switch the Favs and Spaces tabs off.
 - **Room rows** show the picture with the unread count, an "@" while a
   mention waits, one to three lines of the last message and its age.
 - **Status icons** on the rows: a star for favourites, a stop sign for
@@ -215,8 +215,8 @@ the tabs searches every setting and takes you to it.
 - **A tap on the bell** rolls out the list. A tap on an item jumps to the
   message or opens the invitation. Read items leave by themselves.
 - **Mentions in encrypted rooms** are found on the phone.
-- **Mentions off:** Settings > App > Appearance > "Mentions in the inbox".
-  Invitations and requests always stay.
+- **Mentions off:** Settings > App > Room / Channel list > "Mentions in
+  the inbox". Invitations and requests always stay.
 - **Search all rooms:** "Search" in the main pulley. Results are grouped by
   room with the matches lit, and a tap opens the room at the message.
 - **Search in this room** on the room's page: by text, sender name or user
@@ -236,9 +236,9 @@ the tabs searches every setting and takes you to it.
 - **Video** is a switch on the call page of any direct call, with the front
   or back camera. The sound moves to the loudspeaker while video shows.
 - **Full-screen ringing** as in the phone app: with Rustrx closed, behind
-  other apps and over the lock screen, answered without unlocking.
-  Off switch: Settings > App > Behaviour > "Force Call UI in front on
-  incoming calls".
+  other apps and over the lock screen, answered without unlocking. Off
+  switch: Settings > App > General appearance & behaviour > "Force Call UI
+  in front on incoming calls".
 - **Ring me in this room** on each room's page. On, a call rings; off, it is
   a quiet notification with Answer and Decline. On by default in rooms of
   two, off in groups.
@@ -249,7 +249,8 @@ the tabs searches every setting and takes you to it.
   other side never sees your phone's address. Settings > Privacy > "Calls
   only through a relay".
 - **Music pauses** while a call rings or runs, and plays again after it:
-  Settings > App > Behaviour > "Pause music during calls".
+  Settings > App > General appearance & behaviour > "Pause music during
+  calls".
 - **Element group call** in the pulley of a room's page: Element Call in a
   web view. Incoming calls ring, and a running call shows in the room and
   the list.
@@ -282,8 +283,8 @@ the tabs searches every setting and takes you to it.
   stops it, and it ends by itself.
 - **Pictures go out upright and scaled down**, with the message text as
   caption, and show in the room at once with their upload progress.
-- **Smaller pictures and videos:** Settings > App > Behaviour > "Send
-  smaller pictures" and "Send smaller videos" (WebM).
+- **Smaller pictures and videos:** Settings > App > Storage & bandwidth >
+  "Send smaller pictures" and "Send smaller videos" (WebM).
 - **Location and camera data left out** when sending: Settings > Privacy >
   "Leave out when sending".
 - **Media and files** on the room's page: pictures and videos in a grid,
@@ -292,17 +293,17 @@ the tabs searches every setting and takes you to it.
   its push-up menu.
 - **Videos** play full screen; a tap pauses, a swipe up or down leaves.
 - **Blurred previews** (blurhash) while pictures and videos load.
-- **Load pictures and videos automatically:** Settings > App > Behaviour
+- **Load pictures and videos automatically:** Settings > App > Chat view
   (Always, In private rooms only, or Never).
-- **GIFs** move while on screen: Settings > App > Behaviour > "Play GIFs in
+- **GIFs** move while on screen: Settings > App > Chat view > "Play GIFs in
   the chat" and "Loop GIFs".
 - **Save** puts a file where it belongs: Pictures, Videos, Music, Documents
   or Downloads.
 - **Too large files:** a file the server refuses says so.
-- **Clear pictures and files:** Settings > App > Storage. They are
-  fetched again when needed.
-- **Save received media**, opt in: Settings > App > Behaviour, or per room
-  on the room's page. Files up to 20 MB from others.
+- **Clear pictures and files:** Settings > App > Storage & bandwidth. They
+  are fetched again when needed.
+- **Save received media**, opt in: Settings > App > Storage & bandwidth,
+  or per room on the room's page. Files up to 20 MB from others.
 - **The share sheet:** "Send to a room" from the gallery, the browser and
   other apps, with a look at what goes where before it goes.
 
@@ -371,7 +372,7 @@ the tabs searches every setting and takes you to it.
 - **Several accounts:** "Log in to another account" in the pulley of
   Settings > Account. The account picture beside the tabs switches
   between them.
-- **All accounts in one list:** Settings > App > Appearance (off by
+- **All accounts in one list:** Settings > App > Room / Channel list (off by
   default). Each account's rooms carry its colour.
 - **Every account** syncs and notifies at once, through push too, and a tap
   opens the right one.
@@ -415,7 +416,7 @@ the tabs searches every setting and takes you to it.
 
 ### Appearance
 
-- **Chat text size:** Settings > App > Appearance, nine steps from
+- **Chat text size:** Settings > App > Chat view, nine steps from
   Microscopic to Gigantic. Large by default.
 - **Avatar corners** from square to round.
 - **Message preview** of one to three lines in the room list.
@@ -423,9 +424,10 @@ the tabs searches every setting and takes you to it.
 - **Highlight Favs with new messages** with a calm glow.
 - **Tabs:** "Separate People tab", "Favs tab" and "Spaces tab".
 - **Colour-coded accounts** with all accounts in one list.
-- **Portrait and landscape,** or Settings > App > Behaviour > "Lock to
-  portrait".
-- **Reopen the last chat** when Rustrx starts: Settings > App > Behaviour.
+- **Portrait and landscape,** or Settings > App > General appearance &
+  behaviour > "Lock to portrait".
+- **Reopen the last chat** when Rustrx starts: Settings > App > General
+  appearance & behaviour.
 - **The cover** shows unread counts and the connection state, with actions
   for search and the latest unread room. Low priority rooms count there
   only with their mentions. During a call, the call.

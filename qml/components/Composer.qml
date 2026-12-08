@@ -822,7 +822,7 @@ Column {
         edit(m.event_id, m.body || "")
     }
     // the slide-out keyboard's keys (src/ComposerKeys.h): which one sends
-    // (App > Behaviour), Up edits
+    // (App > Chat view), Up edits
     ComposerKeys {
         target: input._editor
         sendKey: app.settings.sendKey
@@ -951,7 +951,7 @@ Column {
         TextArea {
             id: input
             width: parent.width - emojiButton.width - sendButton.width
-            // the chat's text size (Settings > App > Appearance)
+            // the chat's text size (Settings > App > Chat view)
             font.pixelSize: Math.round(Theme.fontSizeMedium * app.chatScale)
             // the emoji button holds the page margin
             textLeftMargin: Theme.paddingSmall

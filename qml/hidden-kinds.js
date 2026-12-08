@@ -16,7 +16,7 @@
  */
 .pragma library
 
-// "Hide joins, leaves and changes" (Settings > App > Behaviour) by kind,
+// "Hide joins, leaves and changes" (Settings > App > Chat view) by kind,
 // and a room's own choice over it (its page): what open_room's `hide`
 // gets (the core's hidden_mask). Plain functions for tests/.
 

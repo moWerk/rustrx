@@ -5,7 +5,7 @@
 // spec of 12-01, after Android's): every word typed must begin a word of
 // the setting's name, its description, hints and choices, or its place
 // (tab, sub-page, section), in upper or lower case alike. "Priv" finds the
-// whole Privacy tab, "behav" all of App > Behaviour.
+// whole Privacy tab, "chat" all of App > Chat view.
 
 // the words of a text, split at spaces and punctuation (any script's
 // letters stay); a %1 and markup left out

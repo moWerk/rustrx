@@ -23,7 +23,7 @@
 #include <QString>
 
 // Other apps' music paused while a call rings or runs, and played again
-// after it ("Pause music during calls", Settings > App > Behaviour; the
+// after it ("Pause music during calls", Settings > App > General appearance & behaviour; the
 // author's ask, promised 2026-11-20). Through MPRIS on the session bus:
 // every org.mpris.MediaPlayer2.* name whose PlaybackStatus is "Playing"
 // gets Pause; at the end only those paused here and still "Paused" get

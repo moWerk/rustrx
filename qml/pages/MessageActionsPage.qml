@@ -20,7 +20,7 @@ import "../components"
 import "../menu-order.js" as MenuOrder
 
 // A message's entries that are not in its menu, behind "More…" there:
-// those below "More…" in the user's order (Settings > App > Behaviour,
+// those below "More…" in the user's order (Settings > App > Chat view,
 // menu-order.js) and those the menu had no room for. Above them the message
 // as the chat shows it: a MessageDelegate of its own over the chat's model,
 // on that one row, that takes no taps. The entries work from a copy of the

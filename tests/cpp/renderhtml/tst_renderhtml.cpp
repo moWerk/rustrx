@@ -920,6 +920,21 @@ private slots:
         QCOMPARE(t.row({ { "type", "text" }, { "body", "limit" }, { "server_notice", true } }, "server_notice").toBool(), true);
     }
 
+    // the devices a refused send names reach QML as a list of maps (the
+    // failed message's Block, the author's 12-08).
+    // Planted-bug: leave "send_error_devices" out of the role names.
+    void sendErrorDevicesRole()
+    {
+        QVERIFY(t.role("send_error_devices") >= 0);
+        const QVariantList devices { QVariantMap { { "user_id", "@bob:x" }, { "device_id", "DEV" } } };
+        const QVariantList got = t.row({ { "type", "text" }, { "body", "hi" }, { "send_state", "failed" },
+                                         { "send_error", "unsigned_device" }, { "send_error_devices", devices } },
+                                       "send_error_devices").toList();
+        QCOMPARE(got.size(), 1);
+        QCOMPARE(got.at(0).toMap().value("device_id").toString(), QStringLiteral("DEV"));
+        QCOMPARE(got.at(0).toMap().value("user_id").toString(), QStringLiteral("@bob:x"));
+    }
+
     // "Show formatting" off: the html role is empty, so the row shows its
     // plain body; on again, the HTML is back. Planted-bug: ignore
     // m_plainText in data().

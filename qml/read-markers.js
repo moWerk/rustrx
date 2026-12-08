@@ -16,7 +16,7 @@
  */
 .pragma library
 
-// Read by markers (Settings > App > Behaviour): who has read up to a
+// Read by markers (Settings > App > Chat view): who has read up to a
 // message, as the names in its time line, as pictures beside its bubble
 // (Element's read markers), or both. "Show who has read a message"
 // (Privacy) off shows neither. Plain functions, so tests/ can run them

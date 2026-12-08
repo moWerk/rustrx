@@ -1516,7 +1516,7 @@ def test_details_turn_like_jolla_messages_and_only_then_animate():
     inside = s[s.index("id: timeSlot"):s.index("readonly property real markSize")]
     assert "x: parent.width - width" not in inside[inside.index("id: detailsLoader"):]
     block = s[s.index("id: detailsBlock"):s.index("id: reactionPills")]
-    # the chat's text size on Theme's (Settings > App > Appearance)
+    # the chat's text size on Theme's (Settings > App > Chat view)
     sizes = set(re.findall(r"font\.pixelSize: ([\w.]+)", block))
     assert sizes == {"fontExtraSmall"}, sizes
     # the read-by names wrap, under the same setting as the time line
@@ -2297,3 +2297,62 @@ def test_a_direct_chats_header_opens_the_person():
     h = h[:h.index("        Icon {")]
     assert "page.roomInfo.is_dm === true" in h and "dm_user" in h
     assert 'Qt.resolvedUrl("UserPage.qml")' in h and "pageStack.navigateForward()" in h
+
+
+def test_the_app_tab_is_sorted_by_where_a_setting_acts():
+    """Settings > App in the author's sorting (12-08,
+    reports/rustrx-app-settings-sorting.md): Notifications, Chat view,
+    Room / Channel list, General appearance & behaviour, Storage &
+    bandwidth, each in his order. Planted-bug: one control in the wrong
+    section, two swapped, or a section moved."""
+    t = code(ROOT / "qml/pages/settings/AppTab.qml")
+    got, section = {}, None
+    for m in re.finditer(r'SectionHeader \{ text: qsTrId\("([^"]+)"\) \}|objectName: "([^"]+)"', t):
+        if m.group(1):
+            section = m.group(1)
+            got[section] = []
+        else:
+            got[section].append(m.group(2))
+    want = {
+        "rustrx-se-notifications": ["closed-mode", "notify-reply", "notify-reactions", "notify-emoji",
+                                    "notify-joins", "background-line"],
+        "rustrx-se-chat-view": ["avatar-corners", "chat-text-size", "formatted-messages", "typing-above-input",
+                                "read-markers", "hide-changes", "hide-joins", "hide-invites", "hide-knocks",
+                                "hide-profiles", "hide-room", "chat-effects", "gif-autoplay", "gif-loop",
+                                "media-autoload", "twemoji", "double-tap-react", "emoji-replace", "send-markdown",
+                                "send-key", "menu-order"],
+        "rustrx-se-room-list": ["preview-lines", "highlight-favs", "separate-lists", "separate-favs",
+                                "separate-spaces", "inbox-mentions", "merged-view", "colour-accounts"],
+        "rustrx-se-general": ["reopen-last", "portrait-only", "force-call-ui", "pause-music"],
+        "rustrx-se-storage-bandwidth": ["downscale", "video-tier", "auto-save", "clear-media"],
+    }
+    assert list(got) == list(want)
+    assert got == want
+    # the old titles are gone from the tab and the translations
+    ts = read("translations/harbour-rustrx.ts")
+    for old in ("rustrx-se-appearance", "rustrx-se-behaviour", '"rustrx-se-storage"'):
+        assert old not in t and old not in ts, old
+    assert "<source>General appearance &amp; behaviour</source>" in ts
+    assert "<source>Storage &amp; bandwidth</source>" in ts
+
+
+def test_a_message_refused_for_unsigned_devices_offers_block():
+    """The author, 12-08: a send refused because someone verified has a
+    device they did not verify offers to block those devices in its menu,
+    after a remorse, with the person page's set_device_blocked; one's own
+    devices are left out (the core refuses them). Planted-bugs: Block
+    without the remorse, the own devices offered, the item not counted
+    in the menu's room, or the role missing in the model."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    b = d[d.index("readonly property var blockable"):d.index("readonly property bool uploading")]
+    assert "model.send_error_devices" in b and "all[i].user_id !== model.sender" in b
+    assert 'msg.remorseAction(qsTrId("rustrx-re-block-devices", devices.length)' in b
+    assert b.index("msg.remorseAction") < b.index('cmd: "set_device_blocked"')
+    assert "blocked: true" in b and "room_id: room" in b
+    at = d.index('qsTrId("rustrx-me-block-unverified-devices"')
+    item = d[d.rindex("MenuItem {", 0, at):]
+    item = item[:item.index("}") + 1]
+    assert "visible: msg.blockable.length > 0" in item and "onClicked: msg.blockDevices()" in item
+    assert "+ (blockable.length ? 1 : 0)" in d
+    assert '"send_error_devices"' in code(ROOT / "src/TimelineModel.cpp")
+    assert 'qsTrId("rustrx-la-not-sent-unsigned-device2")' in d

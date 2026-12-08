@@ -102,7 +102,7 @@ ListItem {
         return m && m.othersReadFrom !== undefined ? m.othersReadFrom : -1
     }
 
-    // the chat's text size (Settings > App > Appearance, app.chatScale) on
+    // the chat's text size (Settings > App > Chat view, app.chatScale) on
     // Theme's sizes, for every text in the bubble and its details
     readonly property int fontTiny: Math.round(Theme.fontSizeTiny * app.chatScale)
     readonly property int fontExtraSmall: Math.round(Theme.fontSizeExtraSmall * app.chatScale)
@@ -352,6 +352,29 @@ ListItem {
     readonly property bool unsignedDevice: failed && model.send_error === "unsigned_device"
     readonly property string refusedFor: (identityChanged || unsignedDevice) && model.send_error_users && model.send_error_users.length
                                          ? model.send_error_users[0] : ""
+    // those unsigned devices ({user_id, device_id}, the core's send_problem)
+    // the menu's Block offers; one's own left out: the core blocks no own
+    // device (they are removed on Settings > Account > Devices)
+    readonly property var blockable: {
+        var out = [], all = unsignedDevice && model.send_error_devices ? model.send_error_devices : []
+        for (var i = 0; i < all.length; i++)
+            if (all[i].user_id && all[i].device_id && all[i].user_id !== model.sender) out.push(all[i])
+        return out
+    }
+    // Block on the failed message (the author, 12-08): each device as the
+    // person page's Block this device, after the row's remorse; the message
+    // then goes with Send again
+    function blockDevices() {
+        var devices = blockable, room = roomId, core = rustrx
+        if (!devices.length) return
+        //: remorse on a message not sent: the devices it names get no keys to your messages from now on
+        //% "Blocking %n devices"
+        msg.remorseAction(qsTrId("rustrx-re-block-devices", devices.length), function () {
+            for (var i = 0; i < devices.length; i++)
+                core.command({ cmd: "set_device_blocked", user_id: devices[i].user_id, device_id: devices[i].device_id,
+                               blocked: true, room_id: room })
+        })
+    }
     // a picture or file on its way: the share of it the server has (0..1)
     readonly property bool uploading: model.send_state === "sending" && model.upload_total > 0
     readonly property real uploadFraction: uploading ? Math.min(1, model.upload_done / model.upload_total) : 0
@@ -1771,6 +1794,10 @@ ListItem {
                                           //: a message not sent: someone the user verified has new encryption keys; the message's menu opens their page (verify again or withdraw the verification)
                                           //% "Not sent: someone you verified has a new identity. Open their page from this message's menu, verify them again or withdraw the verification, then send again."
                                           ? qsTrId("rustrx-la-not-sent-identity")
+                                          : msg.unsignedDevice && msg.blockable.length
+                                          //: a message not sent: someone the user verified has a device they did not verify themselves; the message's menu blocks it, or they verify or remove it
+                                          //% "Not sent: someone you verified has a device they did not verify. Block it from this message's menu and send again, or send again once they verify or remove it."
+                                          ? qsTrId("rustrx-la-not-sent-unsigned-device2")
                                           : msg.unsignedDevice
                                           //: a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it
                                           //% "Not sent: someone you verified has a device they did not verify. Messages here go out again once they verify or remove it."
@@ -2300,9 +2327,10 @@ ListItem {
                 var rows = info.rows
                 entries = MenuOrder.split(MenuOrder.parse(app.settings.messageMenuOrder),
                                           function (k) { return rows[k] || 0 },
-                                          // the reactions' line, Cancel upload, Send again, Discard
+                                          // the reactions' line, Cancel upload, Send again, Open their page, Block, Discard
                                           msg.menuRoom((reactionRow.shown ? 1 : 0) + (cancellable ? 1 : 0)
-                                                       + (failed ? (tooLarge ? 1 : 2) : 0) + (refusedFor.length ? 1 : 0)))
+                                                       + (failed ? (tooLarge ? 1 : 2) : 0) + (refusedFor.length ? 1 : 0)
+                                                       + (blockable.length ? 1 : 0)))
             }
             // the reactions first: the five most used at a tap, the menu
             // closes after one; "more" opens the emoji picker for this message
@@ -2381,6 +2409,15 @@ ListItem {
                 //% "Open their page"
                 text: qsTrId("rustrx-me-open-their-page")
                 onClicked: pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: msg.refusedFor, roomId: roomId })
+            }
+            // refused for devices someone verified did not verify: block them
+            // (the person page's Block this device), then Send again
+            MenuItem {
+                visible: msg.blockable.length > 0
+                //: a message not sent because someone verified has a device they did not verify: blocks that device (it gets no keys to your messages); %n the devices
+                //% "Block the %n unverified devices"
+                text: qsTrId("rustrx-me-block-unverified-devices", msg.blockable.length)
+                onClicked: msg.blockDevices()
             }
             MenuItem {
                 visible: failed

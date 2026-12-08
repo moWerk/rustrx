@@ -182,7 +182,7 @@ ApplicationWindow {
     property alias avatarCorners: cfg.avatarCorners
     // the avatars' corner radius as a share of the side (RoundMask)
     readonly property real avatarRadius: cfg.avatarCorners / 100
-    // the chat's text size (Settings > App > Appearance): one factor on
+    // the chat's text size (Settings > App > Chat view): one factor on
     // Theme's sizes for the messages' text, names, time lines, quotes,
     // bubble padding and emoji, and the composer's text; a stored value
     // outside the slider's steps is taken as the nearest
@@ -593,7 +593,7 @@ ApplicationWindow {
         onTriggered: ringback.item.play()
     }
 
-    // "Pause music during calls" (App > Behaviour, the author's ask): other
+    // "Pause music during calls" (App > General appearance & behaviour, the author's ask): other
     // apps' players pause while a call rings (as the phone app and Element
     // do) or runs, and play again after it (src/OtherPlayers). A ring that
     // makes no sound (a room whose ring is off) pauses nothing. Element
@@ -1777,7 +1777,7 @@ ApplicationWindow {
     }
 
     // the kinds of change a room's timeline leaves out (open_room's hide):
-    // Settings > App > Behaviour, unless the room's page chose for it
+    // Settings > App > Chat view, unless the room's page chose for it
     function hiddenKinds(roomId) {
         return HiddenKinds.forRoom(cfg.hideChanges, cfg.hideKinds, HiddenKinds.roomChoice(cfg.roomHideChanges, roomId))
     }

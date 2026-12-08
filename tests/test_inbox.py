@@ -104,7 +104,7 @@ def test_parts_lists_the_kinds_there_are():
 
 
 def test_switched_off_only_mentions_leave():
-    """Settings > App > Appearance > "Mentions in the inbox" (on by default):
+    """Settings > App > Room / Channel list > "Mentions in the inbox" (on by default):
     off, the mentions leave the inbox; invitations and requests to join
     always stay. The bell stands at the right, under the filter icon.
     Planted-bug: drop the requests too, or ignore the switch."""

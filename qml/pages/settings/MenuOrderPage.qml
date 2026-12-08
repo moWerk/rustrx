@@ -19,7 +19,7 @@ import Sailfish.Silica 1.0
 import "../../components"
 import "../../menu-order.js" as MenuOrder
 
-// The order of a message's long-press menu (App > Behaviour, the author's
+// The order of a message's long-press menu (App > Chat view, the author's
 // ask, 0.8.5): its entries and a "More…" line, moved by press and hold,
 // then drag. Those above "More…" are in the menu, the rest on its More…
 // page; a message skips those it has not. Each row looks as it will

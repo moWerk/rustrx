@@ -123,8 +123,10 @@ def keys_for(query, items):
 def test_a_tab_or_section_name_finds_all_it_holds():
     items = shown()
     assert set(keys_for("Priv", items)) >= {i["key"] for i in items if i["tab"] == "privacy"}
-    behaviour = {i["key"] for i in items if i["place"] == ["App", "Behaviour"]}
-    assert "reopen-last" in behaviour and set(keys_for("behav", items)) >= behaviour
+    general = {i["key"] for i in items if i["place"] == ["App", "General appearance & behaviour"]}
+    assert "reopen-last" in general and set(keys_for("behav", items)) >= general
+    chat = {i["key"] for i in items if i["place"] == ["App", "Chat view"]}
+    assert "read-markers" in chat and set(keys_for("chat view", items)) >= chat
     assert set(keys_for("encryption", items)) >= {"restore", "reset-identity", "keys-file"}
 
 

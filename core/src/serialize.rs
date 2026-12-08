@@ -1028,10 +1028,14 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                     put(&mut o, "send_error", "too_large");
                 } else if send_error_encryption(error) {
                     put(&mut o, "send_error", "encryption");
-                } else if let Some((kind, users)) = send_problem(error) {
-                    // refused by the room-key strategy (session.rs): who it is about
+                } else if let Some((kind, users, devices)) = send_problem(error) {
+                    // refused by the room-key strategy (session.rs): who it is
+                    // about, and for unsigned devices which (the message's Block)
                     put(&mut o, "send_error", kind);
                     put(&mut o, "send_error_users", users);
+                    if !devices.is_empty() {
+                        put(&mut o, "send_error_devices", devices);
+                    }
                 }
             }
             let (state, local) = send_state(e.send_state());
@@ -1912,13 +1916,21 @@ pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
 /// session.rs), with the people it is about: "identity", a person we
 /// verified has a new identity (Element X's "verified user changed
 /// identity"); "unsigned_device", a person we verified has a device they
-/// did not verify themselves. The error as the send queue keeps it, or as
-/// the encryption step raised it.
-pub(crate) fn send_problem(error: &matrix_sdk::Error) -> Option<(&'static str, Vec<String>)> {
+/// did not verify themselves, with those devices ({user_id, device_id}
+/// each: blocking them lets the message go, the strategy withholds the
+/// keys from a blocked device). The error as the send queue keeps it, or
+/// as the encryption step raised it.
+pub(crate) fn send_problem(error: &matrix_sdk::Error) -> Option<(&'static str, Vec<String>, Vec<Value>)> {
     match matrix_sdk::QueueWedgeError::from(error) {
-        matrix_sdk::QueueWedgeError::IdentityViolations { users } => Some(("identity", users.iter().map(|u| u.to_string()).collect())),
+        matrix_sdk::QueueWedgeError::IdentityViolations { users } => {
+            Some(("identity", users.iter().map(|u| u.to_string()).collect(), Vec::new()))
+        }
         matrix_sdk::QueueWedgeError::InsecureDevices { user_device_map } => {
-            Some(("unsigned_device", user_device_map.keys().map(|u| u.to_string()).collect()))
+            let devices = user_device_map
+                .iter()
+                .flat_map(|(u, ds)| ds.iter().map(move |d| json!({"user_id": u.as_str(), "device_id": d.as_str()})))
+                .collect();
+            Some(("unsigned_device", user_device_map.keys().map(|u| u.to_string()).collect(), devices))
         }
         _ => None,
     }
@@ -1945,16 +1957,30 @@ mod send_error_tests {
         use std::collections::BTreeMap;
         let bob = OwnedUserId::try_from("@bob:x").unwrap();
         let kept = matrix_sdk::Error::SendQueueWedgeError(Box::new(matrix_sdk::QueueWedgeError::IdentityViolations { users: vec![bob.clone()] }));
-        assert_eq!(send_problem(&kept), Some(("identity", vec!["@bob:x".to_owned()])));
+        assert_eq!(send_problem(&kept), Some(("identity", vec!["@bob:x".to_owned()], vec![])));
         let raised = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(
             SessionRecipientCollectionError::VerifiedUserChangedIdentity(vec![bob.clone()]),
         )));
-        assert_eq!(send_problem(&raised), Some(("identity", vec!["@bob:x".to_owned()])));
-        let devices = BTreeMap::from([(bob.clone(), vec![OwnedDeviceId::from("DEV")])]);
+        assert_eq!(send_problem(&raised), Some(("identity", vec!["@bob:x".to_owned()], vec![])));
+        // each unsigned device by its person and id, for the message's Block
+        // (planted bug: only the people, or one device per person)
+        let carol = OwnedUserId::try_from("@carol:x").unwrap();
+        let devices = BTreeMap::from([
+            (bob.clone(), vec![OwnedDeviceId::from("DEV"), OwnedDeviceId::from("DEV2")]),
+            (carol.clone(), vec![OwnedDeviceId::from("PHONE")]),
+        ]);
+        let want = vec![
+            serde_json::json!({"user_id": "@bob:x", "device_id": "DEV"}),
+            serde_json::json!({"user_id": "@bob:x", "device_id": "DEV2"}),
+            serde_json::json!({"user_id": "@carol:x", "device_id": "PHONE"}),
+        ];
+        let people = vec!["@bob:x".to_owned(), "@carol:x".to_owned()];
         let insecure = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(
-            SessionRecipientCollectionError::VerifiedUserHasUnsignedDevice(devices),
+            SessionRecipientCollectionError::VerifiedUserHasUnsignedDevice(devices.clone()),
         )));
-        assert_eq!(send_problem(&insecure), Some(("unsigned_device", vec!["@bob:x".to_owned()])));
+        assert_eq!(send_problem(&insecure), Some(("unsigned_device", people.clone(), want.clone())));
+        let queued = matrix_sdk::Error::SendQueueWedgeError(Box::new(matrix_sdk::QueueWedgeError::InsecureDevices { user_device_map: devices }));
+        assert_eq!(send_problem(&queued), Some(("unsigned_device", people, want)));
         assert_eq!(send_problem(&matrix_sdk::Error::NoOlmMachine), None);
     }
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """qml/menu-order.js, the order of a message's long-press entries (Settings
-> App > Behaviour > Longpress option order), run under node (skipped
+> App > Chat view > Longpress option order), run under node (skipped
 without it): a stored order made whole, and one message's entries split
 into the menu and its More… page.
 

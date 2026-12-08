@@ -710,8 +710,8 @@
         <source>Try an address like #room:server or @name:server.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-se-appearance">
-        <source>Appearance</source>
+    <message id="rustrx-se-chat-view">
+        <source>Chat view</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-chat-text-size">
@@ -779,8 +779,8 @@
         <source>Show who has read a message</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-show-read-by-hint">
-        <source>Each person shows at the last message they have read: as names, pictures or both (Settings &gt; App &gt; Behaviour, Read by markers).</source>
+    <message id="rustrx-la-show-read-by-hint2">
+        <source>Each person shows at the last message they have read: as names, pictures or both (Settings &gt; App &gt; Chat view, Read by markers).</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-session-expired">
@@ -3601,8 +3601,12 @@
         <source>For servers whose fast sync leaves rooms out (Beeper shows only some). Slower to start; the account reconnects when you switch.</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-se-behaviour">
-        <source>Behaviour</source>
+    <message id="rustrx-se-room-list">
+        <source>Room / Channel list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-se-general">
+        <source>General appearance &amp; behaviour</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-se-custom-emoji">
@@ -3621,8 +3625,8 @@
         <source>Security status</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-se-storage">
-        <source>Storage</source>
+    <message id="rustrx-se-storage-bandwidth">
+        <source>Storage &amp; bandwidth</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-room-id">
@@ -6047,10 +6051,23 @@
         <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-not-sent-unsigned-device2">
+        <source>Not sent: someone you verified has a device they did not verify. Block it from this message&apos;s menu and send again, or send again once they verify or remove it.</source>
+        <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; the message&apos;s menu blocks it, or they verify or remove it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-me-open-their-page">
         <source>Open their page</source>
         <extracomment>a message not sent because of someone&apos;s identity or device: opens that person&apos;s page</extracomment>
         <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-block-unverified-devices" numerus="yes">
+        <source>Block the %n unverified devices</source>
+        <extracomment>a message not sent because someone verified has a device they did not verify: blocks that device (it gets no keys to your messages); %n the devices</extracomment>
+        <translation>
+            <numerusform>Block the unverified device</numerusform>
+            <numerusform>Block the %n unverified devices</numerusform>
+        </translation>
     </message>
     <message id="rustrx-la-act-block-device">
         <source>Changing the device&apos;s trust</source>
@@ -6071,6 +6088,14 @@
         <source>Blocking the device</source>
         <extracomment>remorse on a person&apos;s device: it gets no keys to your messages from now on</extracomment>
         <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-block-devices" numerus="yes">
+        <source>Blocking %n devices</source>
+        <extracomment>remorse on a message not sent: the devices it names get no keys to your messages from now on</extracomment>
+        <translation>
+            <numerusform>Blocking the device</numerusform>
+            <numerusform>Blocking %n devices</numerusform>
+        </translation>
     </message>
     <message id="rustrx-me-unblock-device">
         <source>Unblock this device</source>
