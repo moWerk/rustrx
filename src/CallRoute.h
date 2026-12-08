@@ -32,7 +32,6 @@ struct pa_context;
 struct pa_operation;
 struct pa_time_event;
 struct pa_sink_input_info;
-struct pa_source_output_info;
 struct pa_mainloop_api;
 struct pa_card_info;
 struct pa_sink_info;
@@ -50,9 +49,7 @@ struct timeval;
 // policy leaves them there, until the app's first Qt Multimedia sound
 // (the ringback) puts all its streams in "player" (docs/CALLS.md "The
 // earpiece"): the moves below hold in either group. A phone without a communication mode (the
-// mainline Pro¹-X) keeps its own profiles for earpiece and loudspeaker,
-// and a Bluetooth device in hands-free has a sink and a source of its own
-// there: the call's streams and its microphone streams move to them.
+// mainline Pro¹-X) keeps its own profiles for earpiece and loudspeaker.
 // The choices are in CallRoutePlan.h.
 //
 // Where the call belongs: on what is connected besides the phone, a USB-C
@@ -151,8 +148,7 @@ signals:
 private:
     enum class Op { Activate, Apply, Restore, Follow };
     enum class Step { Idle, Connecting, Cards, Profile, Sinks, Sources, BtProfile, Port, InPort, CallSink, CallInputs, Move,
-                      RestoreProfile, RestoreSinks, RestorePort, RestoreSources, RestoreInPort, RestoreBt,
-                      CallSource, CallOutputs, MoveOutput };
+                      RestoreProfile, RestoreSinks, RestorePort, RestoreSources, RestoreInPort, RestoreBt };
     struct Job {
         Job(Op o = Op::Activate) : op(o) {}
         Op op;
@@ -181,10 +177,6 @@ private:
     void setInPort();
     void listCallSink();
     void moveNextInput();
-    // mainline: the call's microphone streams to the call's source
-    void listCallSource();
-    void moveNextOutput();
-    void streamsDone();
     void fastOut(bool on);
     void restoreProfile();
     void restorePort();
@@ -196,7 +188,6 @@ private:
     void dropContext();
     void track(pa_operation *op);
     bool ours(const pa_sink_input_info *info) const;
-    bool ours(const pa_source_output_info *info) const;
 
     static void onKick(pa_mainloop_api *api, void *self);
     static void onState(pa_context *ctx, void *self);
@@ -208,8 +199,6 @@ private:
     static void onSuccess(pa_context *ctx, int success, void *self);
     static void onCallSink(pa_context *ctx, const pa_sink_info *info, int eol, void *self);
     static void onCallInput(pa_context *ctx, const pa_sink_input_info *info, int eol, void *self);
-    static void onCallSource(pa_context *ctx, const pa_source_info *info, int eol, void *self);
-    static void onCallOutput(pa_context *ctx, const pa_source_output_info *info, int eol, void *self);
     static void onTimeout(pa_mainloop_api *api, pa_time_event *e, const struct timeval *tv, void *self);
 
     // the GUI thread's view
@@ -259,11 +248,6 @@ private:
     QString m_callSinkName;
     QList<uint32_t> m_inputs;          // our call streams still to move
     QList<uint32_t> m_known;           // our call streams seen this call
-    // mainline: the call's microphone streams and the source they record from
-    QList<CallRoutePlan::Input> m_sources;
-    uint32_t m_callSource = uint32_t(-1);
-    QString m_callSourceName;
-    QList<uint32_t> m_micStreams;      // our microphone streams still to move
     QStringList m_clients;             // followClient's names
     int m_moves = 0;                   // moves since the route last changed (a policy that keeps moving them back)
     bool m_saidNoSink = false;         // logged once a route

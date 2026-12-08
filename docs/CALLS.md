@@ -200,22 +200,8 @@ works, as Android App Support does it:
    the button), the variant with the phone's own microphone ("Mic") where
    the card also lists one with the headset microphone ("Headset", listed
    first: with nothing plugged in, the far end heard nothing, 2026-12-06).
-   Headphones on before the call keep their profile. Bluetooth (0.9.3):
-   PulseAudio's bluez5 there runs with oFono's backend (`headset=ofono`,
-   the Pro¹-X's /etc/pulse), so a device in hands-free
-   (`handsfree_head_unit`) is a sink and a source of its own card, not a
-   port of the phone's: the call's pass lists the Bluetooth devices as on
-   droid (the route button too), switches the device's card to hands-free
-   and moves the call's streams to its sink and the call's microphone
-   streams (source outputs, role `phone`, ours by PID) to its source
-   (`CallRoutePlan::route(..., ucm)`, `callSource`); music mode plays on
-   its sink with the phone's microphone; the loudspeaker button goes over
-   it; afterwards the device goes back to its profile. Only another
-   card's changes start a pass there (the call's own profile switches
-   change the phone's card), and a new microphone stream (a native call
-   opens its own late) follows. Not tried on the phone yet: on 2026-12-08
-   the Prawn's Bluetooth was switched off (rfkill) and the earbuds not
-   connected.
+   Headphones on before the call keep their profile. Bluetooth is not
+   followed there yet.
 3. The call's own streams play through the card's low-latency output
    (`sink.fast`, property `droid.output.low_latency`), not the media
    output the policy gives the group (`sink_class_voip =
@@ -639,8 +625,8 @@ native call needs neither.
   Moondrop Ultra 2: a test tone from the other side heard in the earbuds,
   the far end hearing the earbuds' microphone). In music mode the streams
   go to the device's own A2DP sink and the phone's microphone stays on.
-  Mainline (the Pro¹-X) moves them to the device's own sink and source
-  in hands-free (above, "The earpiece", 2; 0.9.3, not tried on the phone).
+  Mainline (the Pro¹-X) follows no Bluetooth yet: the call stays on the
+  earpiece profile (a 0.9.3 attempt was dropped by the author, 12-09).
 - **WebRTC's own audio device, tried and left (2026-12-04/05).** On
   2026-12-04 the own path was heard with half a second of delay, and
   WebRTC's Linux audio device (LiveKit's `PlatformAudio`: libwebrtc opens
