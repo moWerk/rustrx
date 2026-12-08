@@ -186,7 +186,9 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `recovery_enable`, `recovery_reset` | `passphrase?` (opens the backup too, beside the recovery key; `recovery_recover` takes it as its `recovery_key`) | `recovery_key` |
 | `identity_reset` | | `identity_reset_approval` and `open_url` (where the server asks for approval in the browser), then `recovery_key` |
 | `export_keys` / `import_keys` | `path`, `passphrase` | `keys_exported` / `keys_imported` |
-| `export_chat` | `folder` (Documents), `room_name`, `day` (YYYY-MM-DD), `text` (the UI's transcript of the loaded messages) | `chat_exported`; a new file `rustrx-chat-<room>-<day>.txt` (the name cleaned as a saved file's, cut to 60 characters; `-2`, `-3`, ... when a file has it), mode 0600, never through a link |
+| `export_chat_full` | `room_id`, `folder` (Documents), `room_name`, `day`, `media` (bool), `ask` (a number naming this export) | `chat_export_progress` after each page of history, then `chat_exported` (or `chat_export_stopped`); a new folder `rustrx-chat-<room>-<day>` (mode 0700; `-2`, ... when taken) with `chat.txt`, `chat.html`, `chat.json` and, with `media`, `media/NNNN-<file name>` (mode 0600). At most 200 000 events, a file of at most 100 MB, 2 GB of files in all |
+| `export_chat_stop` | `ask` | the export `ask` stops between pages and its folder goes: `chat_export_stopped` |
+| `export_and_wipe` | `folder` (Documents), `day`, `passphrase` | `session_exported` (`keys_path`, `note_path`, `keys`), then `logged_out` with reason `session_exported`; nothing is removed unless the keys file reads back as written and opens with the passphrase |
 
 ### Account and devices
 | cmd | fields | answered by |
@@ -380,7 +382,9 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `knock_requests` | `room_id`, `room_name`, `is_space`, `requests` (`event_id`, `user_id`, `name`, `reason`, `ts`, `seen`), for rooms and spaces with the knock join rule where we may invite |
 | `event_source` | `event_id`, `json` (as received), `edit` (its latest edit, or null) |
 | `edit_history` | `event_id`, `versions` (newest first, the message as sent last: `{ts, body}`, the body of a picture, video or file its caption or else its file name; `{ts, utd: true}` for an edit not decrypted; only the sender's own replacements of this event, removed ones left out), `more` (older edits than the pages asked were left out) |
-| `chat_exported` | `path` |
+| `chat_exported` | `path` (the folder) with `ask`, `room_id`, `messages`, `media`, `complete`: false when it stopped at the limit) |
+| `chat_export_progress` / `chat_export_stopped` | `ask`, `room_id`, `events`, `messages`, `media`, `oldest` (ms) / `ask`, `room_id` |
+| `session_exported` | `keys_path`, `note_path`, `keys` (how many room keys the file holds) |
 | `identity_reset_approval` | `url` (the account service's approval page) |
 | `pusher_set` | `endpoint` |
 | `pusher_checked` | `endpoint`, `present` (the homeserver still has our pusher) |

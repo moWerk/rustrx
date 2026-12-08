@@ -1072,6 +1072,41 @@
         <source>Passphrase</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-bt-export-wipe">
+        <source>Export keys and log out</source>
+        <extracomment>Settings, Account, Danger Zone: exports the room keys, then logs out and deletes the account's data on this phone</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-wipe-hint">
+        <source>Writes the keys to your encrypted messages and a note to Documents, then deletes everything of this account on this phone.</source>
+        <extracomment>under Export keys and log out</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-export-wipe-accept">
+        <source>Export and log out</source>
+        <extracomment>accept text of the dialog that exports the keys and logs out</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-wipe-intro">
+        <source>The keys to your encrypted messages go into Documents as a file protected by this passphrase, with a note beside it that says how to use them in another app. Then this phone logs out and deletes everything of this account. Nothing is deleted if the file cannot be read back.</source>
+        <extracomment>Export keys and log out: what happens</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-passphrase-again">
+        <source>Passphrase again</source>
+        <extracomment>Export keys and log out: the passphrase typed a second time</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-export-wipe">
+        <source>Exporting the keys and logging out</source>
+        <extracomment>undo bar after Export keys and log out was confirmed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-session-exported">
+        <source>The room keys and a note are in Documents, and this phone has forgotten the account.</source>
+        <extracomment>login page, after Export keys and log out</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-bt-export-keys">
         <source>Export to Documents</source>
         <translation type="unfinished"></translation>
@@ -4731,22 +4766,42 @@
     </message>
     <message id="rustrx-bt-export-chat">
         <source>Export chat</source>
-        <extracomment>room page line: exports the chat&apos;s loaded messages as a text file</extracomment>
+        <extracomment>room page line: exports the whole chat into a folder</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-export-chat-accept">
         <source>Export</source>
-        <extracomment>the accept button of the dialog that exports a chat as a text file</extracomment>
+        <extracomment>export chat page: starts the export</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-export-chat-whole">
-        <source>The whole chat is loaded and goes into the file, as plain text in Documents.</source>
-        <extracomment>export chat: the chat is loaded back to its first message</extracomment>
+    <message id="rustrx-la-export-chat-full">
+        <source>The whole chat, back to its first message, goes into a new folder in Documents: as plain text, as a web page and as JSON. Leaving this page stops it.</source>
+        <extracomment>export chat page: what the export does</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-export-chat-loaded">
-        <source>Only the messages loaded in the chat go into the file, from %1 on, as plain text in Documents. For older ones, scroll back in the chat first.</source>
-        <extracomment>export chat: %1 the day of the oldest loaded message, as the locale writes a long date</extracomment>
+    <message id="rustrx-la-export-chat-media">
+        <source>Pictures and files too</source>
+        <extracomment>export chat page: the pictures and files of the chat go into the folder too</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-chat-media-hint">
+        <source>They are downloaded again, which takes a while in a large chat.</source>
+        <extracomment>export chat page, under the switch</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-export-chat-stop">
+        <source>Stop</source>
+        <extracomment>export chat page: stops the running export, nothing is kept</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-chat-progress">
+        <source>%1 messages, %2 files, back to %3</source>
+        <extracomment>export chat page while it runs: %1 messages so far, %2 files so far, %3 the day of the oldest so far</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-export-chat-limit">
+        <source>It stops at %1: older messages are not in it.</source>
+        <extracomment>export chat: the export reached its limit; %1 the day of its oldest message</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-act-decline-block">

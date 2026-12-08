@@ -81,7 +81,7 @@ Page {
             id: item
             readonly property var request: modelData
             // whose request, while more than one account is logged in
-            readonly property string accountName: request.account !== undefined ? service.loggedInLabel(request.account) : ""
+            readonly property string accountName: request.account !== undefined ? app.loggedInAccountLabel(request.account) : ""
             contentHeight: column.height + 2 * Theme.paddingMedium
             menu: ContextMenu {
                 MenuItem {

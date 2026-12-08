@@ -953,6 +953,10 @@ signals:
     void editHistory(const QString &eventId, const QVariantList &versions, bool more);
     // an exported chat's file
     void chatExported(const QString &path);
+    // the whole-chat export (export_chat_full): after each page, and its
+    // end ("chat_exported" or "chat_export_stopped", the event as it came)
+    void chatExportProgress(const QVariantMap &ev);
+    void chatExportDone(const QVariantMap &ev);
     // sizes in bytes: store, media_files, and the SDK's per-store sizes
     void storageInfo(const QVariantMap &info);
     // a notification was tapped: show this room

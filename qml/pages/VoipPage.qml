@@ -145,7 +145,7 @@ Page {
     // the page goes; Answer has opened the room already
     Connections {
         target: page.ring ? service : null
-        onRingingChanged: if (page.ring && !service.ringing[page.ring.roomId]) page.leave()
+        onRingingChanged: if (page.ring && !serviceBridge.call("isRinging", [page.ring.roomId])) page.leave()
     }
 
     // the far end's picture over the whole page, behind the rest
@@ -171,7 +171,7 @@ Page {
     }
     function silenceRing() {
         if (page.callState !== "incoming" || !volumeKeys.acquired) return
-        service.silenceRing(page.ring ? page.ring.roomId : page.call.roomId)
+        serviceBridge.call("silenceRing", [page.ring ? page.ring.roomId : page.call.roomId])
     }
     focus: true
     Keys.onVolumeDownPressed: silenceRing()
@@ -199,7 +199,7 @@ Page {
                 // window (onRingingChanged)
                 page.ring = null
                 page.call = rustrx.rtc
-                service.stopRinging(r.roomId, false)
+                serviceBridge.call("stopRinging", [r.roomId, false])
                 rustrx.startNativeCall(r.roomId, r.name, true)
                 return
             }
@@ -208,7 +208,7 @@ Page {
             if (page.inCallWindow) page.closeRequested()
             else pageStack.pop(undefined, PageStackAction.Immediate)
             if (nativeAnswer) {
-                service.stopRinging(r.roomId, false)
+                serviceBridge.call("stopRinging", [r.roomId, false])
                 app.startNativeCall(r.roomId, r.name, true)
                 return
             }

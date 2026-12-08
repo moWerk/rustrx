@@ -60,8 +60,6 @@ Page {
     }
 
     property string notifyMode: ""
-    // Export chat was accepted here: the notice of its file is this page's
-    property bool exportAsked
     // whether one's own messages here are deleted after a while ("off",
     // "day", "week", "month"; the core's auto_delete), "" until known
     property string autoDelete: ""
@@ -138,13 +136,6 @@ Page {
             if (roomId !== page.roomId) return
             //% "Upgraded: the room's members are asked to follow to the new one"
             Notices.show(qsTrId("rustrx-no-room-upgraded"), Notice.Long)
-        }
-        // the chat's export (Export chat) is in Documents
-        // (by the page that asked: every room page has one of these)
-        onChatExported: {
-            if (!page.exportAsked) return
-            page.exportAsked = false
-            Notices.show(qsTrId("rustrx-no-saved").arg(path))
         }
         onNotificationMode: if (roomId === page.roomId) page.notifyMode = mode
         onRoomRing: if (roomId === page.roomId) page.ring = ring
@@ -334,23 +325,16 @@ Page {
                     text: qsTrId("rustrx-bt-media-files")
                     onClicked: pageStack.push(Qt.resolvedUrl("MediaPage.qml"), { roomId: roomId, roomName: info.name || "" })
                 }
-                // the loaded messages as text into Documents; the dialog
-                // says that only they go (the room's own timeline only)
+                // the whole chat into a folder in Documents (ExportChatPage)
                 LinkRow {
                     visible: !page.isSpace
                     height: Theme.itemSizeMedium
                     icon: "image://theme/icon-m-document"
                     iconSize: Theme.iconSizeMedium
-                    enabled: rustrx.openRoomId === roomId
-                    //: room page line: exports the chat's loaded messages as a text file
+                    //: room page line: exports the whole chat into a folder
                     //% "Export chat"
                     text: qsTrId("rustrx-bt-export-chat")
-                    onClicked: {
-                        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === page.roomId })
-                        var d = pageStack.push(Qt.resolvedUrl("ExportChatDialog.qml"),
-                                               { roomName: info.name || "", atStart: !!r && r.atStart })
-                        d.accepted.connect(function () { page.exportAsked = true })
-                    }
+                    onClicked: pageStack.push(Qt.resolvedUrl("ExportChatPage.qml"), { roomId: roomId, roomName: info.name || "" })
                 }
                 // the room's polls, open and ended, with their votes
                 // (PollHistoryPage, polls.rs)
@@ -806,8 +790,8 @@ Page {
                 //: room page, Ringtone and Message sound: the sound chosen in Settings > App applies
                 //% "As in the settings"
                 defaultText: qsTrId("rustrx-la-tone-settings")
-                file: service.roomTone(rustrx.userId, roomId, "ring", app.settings.roomTones)
-                onChosen: service.setRoomTone(rustrx.userId, roomId, "ring", file)
+                file: (app.settings.roomTones, String(serviceBridge.call("roomTone", [rustrx.userId, roomId, "ring"]) || ""))
+                onChosen: serviceBridge.call("setRoomTone", [rustrx.userId, roomId, "ring", file])
             }
             ToneButton {
                 visible: !page.isSpace
@@ -815,8 +799,8 @@ Page {
                 //% "Message sound"
                 label: qsTrId("rustrx-la-room-message-tone")
                 defaultText: qsTrId("rustrx-la-tone-settings")
-                file: service.roomTone(rustrx.userId, roomId, "message", app.settings.roomTones)
-                onChosen: service.setRoomTone(rustrx.userId, roomId, "message", file)
+                file: (app.settings.roomTones, String(serviceBridge.call("roomTone", [rustrx.userId, roomId, "message"]) || ""))
+                onChosen: serviceBridge.call("setRoomTone", [rustrx.userId, roomId, "message", file])
             }
             // one's own messages here deleted once they are that old, as
             // nheko does: the earlier ones too, so a choice waits a moment

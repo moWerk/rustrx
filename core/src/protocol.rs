@@ -606,9 +606,17 @@ pub(crate) enum Command {
     IdentityReset,
     ExportKeys { path: String, passphrase: String },
     ImportKeys { path: String, passphrase: String },
-    /// The chat's loaded part as the UI made it into text, as a new file in
-    /// `folder` named after the room and the day: "chat_exported".
-    ExportChat { folder: String, room_name: String, day: String, text: String },
+    /// The whole chat, paged back from the server, into a new folder in
+    /// `folder` as text, a web page and JSON, its pictures and files beside
+    /// them when `media` (chat_export.rs): "chat_export_progress" after each
+    /// page, then "chat_exported" (or "chat_export_stopped").
+    ExportChatFull { room_id: String, folder: String, room_name: String, day: String, media: bool, ask: u64 },
+    /// Stops the export `ask` between two pages; its folder goes.
+    ExportChatStop { ask: u64 },
+    /// The room keys and a note into `folder`, read back, then a logout that
+    /// deletes the account's data here: "session_exported", "logged_out"
+    /// with reason "session_exported" (account.rs).
+    ExportAndWipe { folder: String, day: String, passphrase: String },
 
     // --- account and devices ---
     Devices,
@@ -788,7 +796,7 @@ mod tests {
         "verification_show_qr", "verification_scan_qr", "verification_qr_confirm", "identity_pin", "identity_withdraw", "room_trust",
         "verify_device", "set_device_blocked", "discard_room_key",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
-        "export_keys", "import_keys", "export_chat",
+        "export_keys", "import_keys", "export_chat_full", "export_chat_stop", "export_and_wipe",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
         "unignore_user", "storage_info", "clear_media", "account_options", "change_password", "deactivate_account",
         "delete_other_devices", "own_qr", "set_time_zone",
@@ -799,7 +807,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 292;
+    const REQUIRED_FIELDS: usize = 298;
 
 
     /// The names serde knows, from its own error for an unknown tag

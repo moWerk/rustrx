@@ -98,6 +98,48 @@ impl Core {
         Ok(())
     }
 
+    /// "Export keys and log out" (the Account tab's Danger Zone, 0.9.3
+    /// F3): the room keys as export_keys writes them and a note beside
+    /// them, both in `folder`; then the logout of "Log out now", which ends
+    /// the session on the server and deletes the account's data here. The
+    /// note is what another app needs besides the password: the Matrix ID,
+    /// the homeserver and how to import the keys. No token is exported: the
+    /// logout ends the session it belongs to. Nothing is removed unless
+    /// the keys file reads back as written and opens with the passphrase
+    /// (export_readable); any failure before that leaves the account as it
+    /// was.
+    pub(crate) async fn export_and_wipe(&'static self, folder: String, day: &str, passphrase: &str) -> Result<()> {
+        let client = self.client().await?;
+        let user = client.user_id().context("not logged in")?.to_string();
+        let device = client.device_id().map(|d| d.to_string()).unwrap_or_default();
+        let homeserver = client.homeserver().to_string();
+        let dir = PathBuf::from(folder);
+        let day = export_day(day);
+        let private = super::media_cache::temp_path(&self.data_dir.join("keys-export.txt"));
+        let written = async {
+            client.encryption().export_room_keys(private.clone(), passphrase, |_| true).await?;
+            let bytes = zeroize::Zeroizing::new(tokio::fs::read(&private).await?);
+            let names = numbered_names(&format!("rustrx-keys-{day}.txt"), KEY_EXPORT_NAMES);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let keys_path = super::timeline::export_new_file(&dir, &names, &bytes)?;
+            let (check, pass) = (keys_path.clone(), zeroize::Zeroizing::new(passphrase.to_owned()));
+            let count = tokio::task::spawn_blocking(move || export_readable(&check, &bytes, &pass)).await??;
+            let keys_name = keys_path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+            let note = session_note(&user, &homeserver, &device, &keys_name, count, &day);
+            let names = numbered_names(&format!("rustrx-session-{day}.txt"), KEY_EXPORT_NAMES);
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let note_path = super::timeline::export_new_file_mode(&dir, &names, note.as_bytes(), 0o600)?;
+            anyhow::Ok((keys_path, note_path, count))
+        }
+        .await;
+        tokio::fs::remove_file(&private).await.ok();
+        let (keys_path, note_path, count) = written?;
+        tracing::info!(keys = count, "export and wipe: keys written and read back, logging out");
+        self.emit(json!({"ev": "session_exported", "keys_path": keys_path.to_string_lossy(),
+                         "note_path": note_path.to_string_lossy(), "keys": count}));
+        self.log_out_here(true, Some("session_exported")).await
+    }
+
     pub(crate) async fn import_keys(&self, path: String, passphrase: &str) -> Result<()> {
         let client = self.client().await?;
         let result = client.encryption().import_room_keys(PathBuf::from(path), passphrase).await?;
@@ -667,6 +709,44 @@ pub(crate) fn user_link(user_id: &str) -> String {
 /// How many names a key export tries in one day (`name`, `name-2`, ...).
 const KEY_EXPORT_NAMES: usize = 99;
 
+/// A day for a file name, YYYY-MM-DD as the UI sends it; anything else
+/// becomes "export".
+pub(crate) fn export_day(day: &str) -> String {
+    let ok = day.len() == 10 && day.chars().all(|c| c.is_ascii_digit() || c == '-');
+    if ok { day.to_owned() } else { "export".to_owned() }
+}
+
+/// The exported keys file, read back from where it went: the very bytes
+/// written, not empty, and a key export that opens with the passphrase.
+/// How many keys it holds. Before a wipe, the only proof that the keys
+/// survive it.
+pub(crate) fn export_readable(path: &std::path::Path, written: &[u8], passphrase: &str) -> Result<usize> {
+    let back = zeroize::Zeroizing::new(std::fs::read(path).context("the exported keys could not be read back")?);
+    if back.is_empty() || back.as_slice() != written {
+        bail!("the exported keys file does not read back as written");
+    }
+    let keys = matrix_sdk_base::crypto::decrypt_room_key_export(std::io::Cursor::new(back.as_slice()), passphrase)
+        .map_err(|e| anyhow!("the exported keys do not open with the passphrase: {e}"))?;
+    Ok(keys.len())
+}
+
+/// The note beside the keys of "Export keys and log out": what logging in
+/// elsewhere needs besides the password. No password, no token.
+pub(crate) fn session_note(user: &str, homeserver: &str, device: &str, keys_file: &str, keys: usize, day: &str) -> String {
+    format!(
+        "Rustrx: exported session of {user}, {day}\n\
+         \n\
+         Matrix ID: {user}\n\
+         Homeserver: {homeserver}\n\
+         Logged out device: {device}\n\
+         Room keys: {keys_file} ({keys} keys), beside this note, protected by the passphrase you typed\n\
+         \n\
+         To read your encrypted messages in another app: log in there with your Matrix ID and password,\n\
+         then import the room keys file with the passphrase (in Rustrx: Settings, Account, Room keys).\n\
+         This note holds no password and no access token; the session it came from is logged out.\n"
+    )
+}
+
 /// `name`, then `stem-2.ext` up to `stem-<count>.ext`.
 pub(crate) fn numbered_names(name: &str, count: usize) -> Vec<String> {
     let (stem, ext) = match name.rfind('.') {
@@ -742,6 +822,43 @@ mod tests {
         assert_eq!(names.len(), KEY_EXPORT_NAMES);
         assert_eq!(numbered_names("keys", 3), vec!["keys", "keys-2", "keys-3"]);
         assert_eq!(numbered_names(".keys", 2), vec![".keys", ".keys-2"]);
+    }
+
+    /// Export and wipe deletes nothing unless the keys file reads back as
+    /// written and opens with the passphrase. Planted bugs: skip the
+    /// comparison (a cut file passes), skip the decryption (a wrong
+    /// passphrase passes), accept an empty file.
+    #[test]
+    fn the_wipe_waits_for_a_readable_export() {
+        let dir = std::env::temp_dir().join(format!("rustrx-export-wipe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("keys.txt");
+        let export = matrix_sdk_base::crypto::encrypt_room_key_export(&[], "correct horse", 1000).unwrap();
+        std::fs::write(&file, export.as_bytes()).unwrap();
+        assert_eq!(export_readable(&file, export.as_bytes(), "correct horse").unwrap(), 0);
+        assert!(export_readable(&file, export.as_bytes(), "wrong").is_err(), "another passphrase");
+        let cut = &export.as_bytes()[..export.len() / 2];
+        std::fs::write(&file, cut).unwrap();
+        assert!(export_readable(&file, export.as_bytes(), "correct horse").is_err(), "a cut file");
+        assert!(export_readable(&file, cut, "correct horse").is_err(), "cut, even when that was written");
+        std::fs::write(&file, b"").unwrap();
+        assert!(export_readable(&file, b"", "correct horse").is_err(), "an empty file");
+        std::fs::remove_file(&file).unwrap();
+        assert!(export_readable(&file, export.as_bytes(), "correct horse").is_err(), "no file");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The note names the account and the keys file and holds no secret.
+    /// Planted-bug: put the access token in.
+    #[test]
+    fn the_session_note_holds_no_secret() {
+        let note = session_note("@a:example.org", "https://matrix.example.org/", "ABCDEF", "rustrx-keys-2026-12-08.txt", 12, "2026-12-08");
+        assert!(note.contains("Matrix ID: @a:example.org"));
+        assert!(note.contains("Homeserver: https://matrix.example.org/"));
+        assert!(note.contains("rustrx-keys-2026-12-08.txt (12 keys)"));
+        assert!(!note.to_lowercase().contains("token:"), "{note}");
+        assert_eq!(export_day("2026-12-08"), "2026-12-08");
+        assert_eq!(export_day("../x"), "export");
     }
 
     /// The password is tried where a flow has its stage, in any of the

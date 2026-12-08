@@ -446,7 +446,7 @@ SilicaFlickable {
             EnterKey.iconSource: "image://theme/icon-m-enter-accept"
             // "" takes it away
             EnterKey.onClicked: {
-                rustrx.command({ cmd: "set_presence", presence: service.presenceNow(), status_msg: text.trim() })
+                rustrx.command({ cmd: "set_presence", presence: serviceBridge.call("presenceNow"), status_msg: text.trim() })
                 focus = false
             }
         }
@@ -497,7 +497,7 @@ SilicaFlickable {
             description: qsTrId("rustrx-la-notify-this-phone-hint").arg(rustrx.userId)
             checked: !silent
             automaticCheck: false
-            onClicked: service.setAccountSilent(rustrx.userId, !silent)
+            onClicked: serviceBridge.call("setAccountSilent", [rustrx.userId, !silent])
         }
 
         // the shown account's rules on its server, which its other apps
@@ -901,6 +901,19 @@ SilicaFlickable {
             onClicked: settings.logOut()
         }
         // apart from Log out, so its hint is not read as that one's
+        Item { width: 1; height: Theme.paddingLarge }
+        // the keys and a note to Documents, then a logout that forgets the
+        // account here (0.9.3; FluffyChat's "Export session and wipe device")
+        PageButton {
+            objectName: "export-wipe"
+            //: Settings, Account, Danger Zone: exports the room keys, then logs out and deletes the account's data on this phone
+            //% "Export keys and log out"
+            text: qsTrId("rustrx-bt-export-wipe")
+            //: under Export keys and log out
+            //% "Writes the keys to your encrypted messages and a note to Documents, then deletes everything of this account on this phone."
+            hint: qsTrId("rustrx-la-export-wipe-hint")
+            onClicked: settings.exportAndWipe()
+        }
         Item { width: 1; height: Theme.paddingLarge }
         // with a password here, or on the account service's page (its own
         // for it where it has one)

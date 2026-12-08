@@ -160,7 +160,7 @@ Page {
                 }
                 text: model.name || ""
                 // the account by name, so it also reads with the colours off
-                description: page.several ? service.accountLabel(row.account) : ""
+                description: page.several ? app.accountsLabel(row.account) : ""
                 highlighted: row.highlighted
             }
             // SelectPage's check, lit while chosen

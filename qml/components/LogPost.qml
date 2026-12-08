@@ -66,7 +66,7 @@ QtObject {
         onLogPosted: {
             if (!logPost.busy) return
             logPost.busy = false
-            service.notifyLogPosted(logPost.account, roomId)
+            serviceBridge.call("notifyLogPosted", [logPost.account, roomId])
         }
         onErrorOccurred: if (cmd === "post_log") logPost.busy = false
     }

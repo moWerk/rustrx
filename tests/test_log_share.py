@@ -112,7 +112,7 @@ def test_post_flow_wiring():
     assert "notifyLogPosted" not in post
     assert "if (!rustrx.loggedIn)" in post
     events = lp[lp.index("property Connections"):]
-    assert "onLogPosted:" in events and "service.notifyLogPosted(logPost.account, roomId)" in events
+    assert "onLogPosted:" in events and 'serviceBridge.call("notifyLogPosted", [logPost.account, roomId])' in events
     assert 'onErrorOccurred: if (cmd === "post_log") logPost.busy = false' in events
     assert "property LogPost logPost: LogPost { }" in code("qml/harbour-rustrx.qml")
     assert 'type == QLatin1String("log_posted")' in read("src/Rustrx.cpp")

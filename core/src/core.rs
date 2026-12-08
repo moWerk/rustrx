@@ -259,6 +259,8 @@ pub(crate) struct Core {
     /// the newest search across rooms (message_search.rs): an older one's
     /// scan of the phone's rooms stops
     search_ask: std::sync::atomic::AtomicU64,
+    /// the running whole-chat export (chat_export.rs): another number stops it
+    chat_export_ask: std::sync::atomic::AtomicU64,
     /// the live location shares this process started, per room (location.rs)
     live_shares: std::sync::Mutex<HashMap<OwnedRoomId, location::OwnShare>>,
     /// a registration between its steps, a password reset waiting for its
@@ -271,6 +273,7 @@ mod account;
 mod auto_delete;
 mod auto_save;
 mod call;
+mod chat_export;
 mod checks;
 mod commands;
 mod gallery;
@@ -327,7 +330,7 @@ impl Core {
                threads_read: tokio::sync::watch::channel(0).0, timeline_work: std::sync::Mutex::new(Vec::new()),
                timeline_rooms: std::sync::Mutex::new(std::collections::VecDeque::new()), cache_pins: std::sync::Mutex::new(Vec::new()),
                previews: std::sync::Mutex::new(link_preview::Previews::default()),
-               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0),
+               identity_warnings: std::sync::Mutex::new(HashMap::new()), search_ask: std::sync::atomic::AtomicU64::new(0), chat_export_ask: std::sync::atomic::AtomicU64::new(0),
                live_shares: std::sync::Mutex::new(HashMap::new()),
                registration: Mutex::new(None), reset: Mutex::new(None) }
     }

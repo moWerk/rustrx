@@ -58,7 +58,7 @@ ShortPage {
     property bool sending
     property string error
 
-    readonly property string accountName: service.accountLabel(account)
+    readonly property string accountName: app.accountsLabel(account)
     // a single shared picture is shown, more files by their names
     readonly property string sharedPicture: files.length === 1 && /\.(jpe?g|png|gif|webp|bmp)$/i.test(files[0]) ? files[0] : ""
     readonly property string shownPicture: picture.length ? picture : sharedPicture

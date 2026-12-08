@@ -214,7 +214,7 @@ def test_the_ring_check_comes_before_the_ring_page():
     assert "CallGate.ringForOpenCall(r, live ? app.elementCallPage.roomId : \"\", rustrx.accountKey)" in block
     check = block.index("CallGate.ringForOpenCall(")
     assert check < block.index("app.ringUp(r)")
-    assert "service.stopRinging(r.roomId, false)" in block[check:block.index("app.ringUp(r)")]
+    assert 'serviceBridge.call("stopRinging", [r.roomId, false])' in block[check:block.index("app.ringUp(r)")]
 
 
 def test_joining_answers_the_rooms_ring():
@@ -223,7 +223,7 @@ def test_joining_answers_the_rooms_ring():
     page = read("qml/pages/CallPage.qml")
     fn = page[page.index("function startCall()"):]
     fn = fn[:fn.index("\n    }\n")]
-    assert "service.stopRinging(roomId, false)" in fn
+    assert 'serviceBridge.call("stopRinging", [roomId, false])' in fn
     assert fn.index("stopRinging") < fn.index("web.url = page.url")
 
 

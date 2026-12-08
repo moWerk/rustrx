@@ -309,7 +309,7 @@ CoverBackground {
     // which is the usual case; otherwise what is wrong. With several
     // accounts, the shown one's name in its place, unless the merged view
     // counts them all (0.8 audit: the cover never said which account)
-    readonly property string accountName: locked ? "" : inChat || !rustrx.mergedView ? service.accountLabel(rustrx.accountKey) : ""
+    readonly property string accountName: locked ? "" : inChat || !rustrx.mergedView ? app.accountsLabel(rustrx.accountKey) : ""
     Label {
         id: chatState
         anchors {

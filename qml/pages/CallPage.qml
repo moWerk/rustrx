@@ -46,7 +46,7 @@ WebViewPage {
         if (started || !viewReady || status !== PageStatus.Active) return
         started = true
         // joined from the room while its ring was up: the ring is answered
-        if (service.ringing[roomId]) service.stopRinging(roomId, false)
+        if (serviceBridge.call("isRinging", [roomId])) serviceBridge.call("stopRinging", [roomId, false])
         web.url = page.url
     }
     onStatusChanged: {

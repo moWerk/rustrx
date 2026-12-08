@@ -173,7 +173,7 @@ Page {
     }
 
     function runFix(fix) {
-        if (fix === "phone") service.setAccountSilent(rustrx.userId, false)
+        if (fix === "phone") serviceBridge.call("setAccountSilent", [rustrx.userId, false])
         else if (fix === "server") rustrx.command({ cmd: "set_account_notifications", enabled: true })
         else if (fix === "pusher") rustrx.push.recheckPusher()
         else if (fix === "test") {

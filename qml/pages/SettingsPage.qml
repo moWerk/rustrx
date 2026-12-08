@@ -133,6 +133,22 @@ Page {
         Notices.show(qsTrId("rustrx-no-own-picture"), Notice.Short)
     }
 
+    // Danger Zone's "Export keys and log out": the passphrase twice in the
+    // dialog, then a short undo; the core writes and reads back the keys
+    // before it deletes anything (export_and_wipe)
+    function exportAndWipe() {
+        var d = pageStack.push(Qt.resolvedUrl("settings/ExportWipeDialog.qml"), { account: rustrx.userId })
+        d.accepted.connect(function () {
+            var pass = d.passphrase
+            var day = new Date().toISOString().slice(0, 10)
+            //: undo bar after Export keys and log out was confirmed
+            //% "Exporting the keys and logging out"
+            remorsePopup.execute(qsTrId("rustrx-re-export-wipe"), function () {
+                rustrx.command({ cmd: "export_and_wipe", folder: StandardPaths.documents, day: day, passphrase: pass })
+            })
+        })
+    }
+
     // with the recovery key on this phone, a short undo; without it the
     // dialog says what is lost first, and offers to set the key up
     function logOut() {

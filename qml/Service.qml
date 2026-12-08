@@ -502,6 +502,31 @@ Item {
     // quiet: a classic call in a room whose "Ring me in this room" is off,
     // its line with Answer and Decline as a message's, no ringtone, no page
     property var ringing: ({})
+    // The window reads the rings through these: isRinging and
+    // elementRingNow through serviceBridge (src/EngineBridge.h, which
+    // copies arguments and results), elementRinging as a typed property.
+    // No script value of this engine may reach the window's engine or back:
+    // a room id of the window's used as a key here went into this engine's
+    // identifier table, which then pointed into the window's freed heap
+    // when this engine was destroyed after it (the quit-time crash of
+    // 0.9.1). A var property or a function of this object read from the
+    // window hands over the value or the function itself.
+    function isRinging(roomId) { return !!ringing[roomId] }
+    readonly property bool elementRinging: {
+        var r = ringing
+        for (var id in r) if (r[id].ring && r[id].eventId !== "" && !r[id].quiet) return true
+        return false
+    }
+    // the Element Call ring that rings now, [account, roomId, eventId,
+    // senderName], or an empty list
+    function elementRingNow() {
+        for (var id in ringing) {
+            var n = ringing[id]
+            if (!n.ring || n.eventId === "") continue
+            return [String(n.account), String(id), String(n.eventId), String(n.senderName || "")]
+        }
+        return []
+    }
     function ringCall(account, roomId, roomName, senderName, ring, eventId, expiresMs, quiet) {
         takeOverOld()
         stopRinging(roomId)

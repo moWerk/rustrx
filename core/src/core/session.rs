@@ -834,6 +834,7 @@ impl Core {
         // the inbox's previews are message text
         std::fs::remove_file(self.data_dir.join(inbox::INBOX_FILE)).ok();
         std::fs::remove_file(self.data_dir.join(super::location::LIVE_KEPT_FILE)).ok();
+        super::chat_export::remove_spools(&self.data_dir);
         for dir in [MEDIA_DIR, AVATAR_DIR] {
             std::fs::remove_dir_all(self.data_dir.join(dir)).ok();
             std::fs::create_dir_all(self.data_dir.join(dir)).ok();

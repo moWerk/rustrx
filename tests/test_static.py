@@ -1374,7 +1374,7 @@ def test_several_accounts_act_and_show_as_their_own():
     account), or one of the three pages without app.actingAs()."""
     for page in ("StartChatDialog", "CreateRoomPage", "SearchPage"):
         assert "app.actingAs()" in code(ROOT / f"qml/pages/{page}.qml"), page
-    assert "service.loggedInLabel(rustrx.accountKey)" in code(ROOT / "qml/harbour-rustrx.qml")
+    assert 'serviceBridge.call("loggedInLabel", [rustrx.accountKey])' in code(ROOT / "qml/harbour-rustrx.qml")
     knocks = code(ROOT / "qml/pages/KnockPage.qml")
     assert "rustrx.mergedView ? rustrx.allKnockRequests : rustrx.knockRequests" in knocks
     assert "rustrx.commandTo(request.account, c)" in knocks

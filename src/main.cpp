@@ -30,6 +30,7 @@
 #include <QFile>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include "EngineBridge.h"
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QThread>
@@ -420,6 +421,9 @@ int main(int argc, char *argv[])
 
     // made before the window, so it outlives the window that reads it
     KeyboardSlide keyboardSlide;
+    // the window's calls into Service, copied across the two engines
+    // (EngineBridge.h: the quit-time crash of 0.9.1)
+    EngineBridge serviceBridge(service.data());
     // the window lives as long as the process (see Service.qml)
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     Perf::mark("view");
@@ -439,6 +443,7 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("voice"), &voice);
     view->rootContext()->setContextProperty(QStringLiteral("keyboardSlide"), &keyboardSlide);
     view->rootContext()->setContextProperty(QStringLiteral("service"), service.data());
+    view->rootContext()->setContextProperty(QStringLiteral("serviceBridge"), &serviceBridge);
     view->rootContext()->setContextProperty(QStringLiteral("appVersion"), QStringLiteral(APP_VERSION));
     view->engine()->addImageProvider(QStringLiteral("rxavatar"), new AvatarProvider);
     view->engine()->addImageProvider(QStringLiteral("rxblur"), new BlurProvider);

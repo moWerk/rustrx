@@ -40,6 +40,7 @@ var entries = [
     { key: "share-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-bt-share-log-other", texts: [], when: "" },
     { key: "clear-log", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-debug-log"], label: "rustrx-bt-clear-log", texts: [], when: "" },
     { key: "log-out-now", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-danger-zone"], label: "rustrx-bt-log-out-now", texts: [], when: "" },
+    { key: "export-wipe", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-danger-zone"], label: "rustrx-bt-export-wipe", texts: ["rustrx-la-export-wipe-hint"], when: "" },
     { key: "deactivate", file: "AccountTab.qml", tab: "account", place: ["rustrx-he-settings-account", "rustrx-se-danger-zone"], label: "rustrx-bt-deactivate", texts: ["rustrx-la-deactivate-hint-page", "rustrx-la-deactivate-hint"], when: "" },
     { key: "send-receipts", file: "PrivacyTab.qml", tab: "privacy", place: ["rustrx-he-settings-privacy", "rustrx-se-receipts"], label: "rustrx-la-send-receipts", texts: ["rustrx-la-send-receipts-hint"], when: "" },
     { key: "read-when-shown", file: "PrivacyTab.qml", tab: "privacy", place: ["rustrx-he-settings-privacy", "rustrx-se-receipts"], label: "rustrx-la-read-when-shown", texts: ["rustrx-la-read-as-shown-hint"], when: "" },

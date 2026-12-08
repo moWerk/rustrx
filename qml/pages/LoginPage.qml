@@ -56,6 +56,10 @@ Page {
         } else if (rustrx.logoutReason === "session_expired") {
             //% "The server no longer accepts the saved session. Log in again."
             errorText = qsTrId("rustrx-la-session-expired")
+        } else if (rustrx.logoutReason === "session_exported") {
+            //: login page, after Export keys and log out
+            //% "The room keys and a note are in Documents, and this phone has forgotten the account."
+            errorText = qsTrId("rustrx-la-session-exported")
         } else if (rustrx.logoutReason === "deactivated") {
             //: login page, after the account was deactivated from Settings
             //% "The account is closed, and this phone has forgotten it."

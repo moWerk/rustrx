@@ -62,6 +62,7 @@ HEADERS += src/Rustrx.h \
     src/FrameStats.h \
     src/ComposerKeys.h \
     src/KeyboardSlide.h \
+    src/EngineBridge.h \
     src/CallState.h \
     src/OtherPlayers.h \
     src/Voip.h \

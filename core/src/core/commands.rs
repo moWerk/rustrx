@@ -361,7 +361,14 @@ impl Core {
             IdentityReset => self.identity_reset().await,
             ExportKeys { path, passphrase } => self.export_keys(path, &passphrase).await,
             ImportKeys { path, passphrase } => self.import_keys(path, &passphrase).await,
-            ExportChat { folder, room_name, day, text } => self.export_chat(folder, &room_name, &day, text).await,
+            ExportChatFull { room_id, folder, room_name, day, media, ask } => {
+                self.export_chat_full(&room_id, folder, &room_name, &day, media, ask).await
+            }
+            ExportChatStop { ask } => {
+                self.export_chat_stop(ask);
+                Ok(())
+            }
+            ExportAndWipe { folder, day, passphrase } => self.export_and_wipe(folder, &day, &passphrase).await,
 
             // --- account and devices (account.rs, sync.rs) ---
             Devices => self.devices().await,

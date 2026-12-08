@@ -2473,6 +2473,15 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         emit editHistory(ev.value("event_id").toString(), ev.value("versions").toList(), ev.value("more").toBool());
     } else if (type == QLatin1String("chat_exported")) {
         emit chatExported(ev.value("path").toString());
+        emit chatExportDone(ev);
+    } else if (type == QLatin1String("chat_export_stopped")) {
+        emit chatExportDone(ev);
+    } else if (type == QLatin1String("chat_export_progress")) {
+        emit chatExportProgress(ev);
+    } else if (type == QLatin1String("session_exported")) {
+        // Export keys and log out: the logout follows, and the login page
+        // says where the keys are (logoutReason "session_exported")
+        qInfo() << "account: keys exported before the logout," << ev.value("keys").toInt() << "keys";
     }
 }
 

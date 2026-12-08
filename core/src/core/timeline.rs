@@ -1077,26 +1077,6 @@ impl Core {
         Ok(())
     }
 
-    /// The loaded part of a chat as text (the UI's transcript) into
-    /// `folder` (Documents): "rustrx-chat-<room>-<day>.txt", `-2`, `-3`
-    /// before the extension when a file has that name, new only and never
-    /// through a link (export_new_file), readable by its owner only.
-    /// Straight from memory: no copy of it is left anywhere else.
-    pub(crate) async fn export_chat(&self, folder: String, room_name: &str, day: &str, text: String) -> Result<()> {
-        let dir = PathBuf::from(folder);
-        let names = chat_export_names(room_name, day);
-        let mut bytes = text.into_bytes();
-        if bytes.last() != Some(&b'\n') {
-            bytes.push(b'\n');
-        }
-        let out = tokio::task::spawn_blocking(move || {
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
-            export_new_file_mode(&dir, &names, &bytes, 0o600)
-        })
-        .await??;
-        self.emit(json!({"ev": "chat_exported", "path": out.to_string_lossy()}));
-        Ok(())
-    }
 
     /// A message sent again into another room of this account (matrix-sdk
     /// has no helper for it): the content as it reads now, its latest edit
@@ -2212,24 +2192,6 @@ fn edit_versions(original: &Value, edits: &[Value]) -> Vec<Value> {
     versions
 }
 
-/// An exported chat's file names: "rustrx-chat-<room>-<day>.txt" with the
-/// room's name cleaned as a saved file's is (export_name) and cut short,
-/// "rustrx-chat-<day>.txt" when nothing of it is left; then the same with
-/// `-2`, `-3`, ... A day that is not YYYY-MM-DD is left out.
-fn chat_export_names(room_name: &str, day: &str) -> Vec<String> {
-    let day = Some(day).filter(|d| d.len() == 10 && d.chars().all(|c| c.is_ascii_digit() || c == '-'));
-    let short: String = room_name.chars().take(CHAT_EXPORT_NAME_CHARS).collect();
-    let mut name = String::from("rustrx-chat");
-    for part in [export_name(&short).map(|n| n.replace(' ', "-")), day.map(str::to_owned)].into_iter().flatten() {
-        name.push('-');
-        name.push_str(&part);
-    }
-    name.push_str(".txt");
-    super::account::numbered_names(&name, CHAT_EXPORT_FILES)
-}
-
-/// How many same-day exports of one chat get a name of their own.
-const CHAT_EXPORT_FILES: usize = 99;
 
 /// The addresses of a message's file and of its thumbnail (encrypted or
 /// not), from its content as JSON.
@@ -2917,33 +2879,16 @@ mod tests {
         assert!(same_media_after_edit(Some(&encrypted), Some(&enc_edit)));
     }
 
-    /// An exported chat's names: after the room, cleaned as a saved file's
-    /// name, cut short, numbered on; a hostile name cannot leave the folder
-    /// or hide its extension. Planted-bugs: use the room's name as given
-    /// (a "/" in it leads out of Documents); skip the numbering.
-    #[test]
-    fn chat_export_names_are_safe_and_numbered() {
-        let n = chat_export_names("Sailfish OS", "2026-11-30");
-        assert_eq!(n[0], "rustrx-chat-Sailfish-OS-2026-11-30.txt");
-        assert_eq!(n[1], "rustrx-chat-Sailfish-OS-2026-11-30-2.txt");
-        assert_eq!(n.len(), CHAT_EXPORT_FILES);
-        assert_eq!(chat_export_names("../../.local/x", "2026-11-30")[0], "rustrx-chat-.._.._.local_x-2026-11-30.txt");
-        assert_eq!(chat_export_names("evil\u{202E}txt.exe", "2026-11-30")[0], "rustrx-chat-eviltxt.exe-2026-11-30.txt");
-        assert_eq!(chat_export_names("...", "2026-11-30")[0], "rustrx-chat-2026-11-30.txt");
-        assert_eq!(chat_export_names("x", "../etc")[0], "rustrx-chat-x.txt");
-        let long = chat_export_names(&"y".repeat(500), "2026-11-30");
-        assert_eq!(long[0].len(), "rustrx-chat--2026-11-30.txt".len() + CHAT_EXPORT_NAME_CHARS);
-        assert!(n.iter().all(|f| !f.contains('/')));
-    }
 
-    /// An exported chat is readable by its owner only, and never replaces
-    /// a file. Planted-bug: write it with export_new_file's 0o666.
+    /// A private export (the session note) is readable by its owner only,
+    /// and never replaces a file. Planted-bug: write it with
+    /// export_new_file's 0o666.
     #[test]
-    fn an_exported_chat_is_private() {
+    fn a_private_export_is_private() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("rustrx-chat-export-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let names = chat_export_names("Room", "2026-11-30");
+        let names = super::super::account::numbered_names("rustrx-session-2026-11-30.txt", 3);
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let first = export_new_file_mode(&dir, &names, b"one", 0o600).unwrap();
         let second = export_new_file_mode(&dir, &names, b"two", 0o600).unwrap();

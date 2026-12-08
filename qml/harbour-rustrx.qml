@@ -177,7 +177,7 @@ ApplicationWindow {
     Settings {
         id: cfg
         // the emoji used most: the picker's top row and a message's reactions
-        onEmojiCountsChanged: app.favouriteEmoji = service.favouriteEmoji()
+        onEmojiCountsChanged: app.favouriteEmoji = serviceBridge.call("favouriteEmoji")
     }
     // appearance, shared by every page and delegate
     property alias avatarCorners: cfg.avatarCorners
@@ -432,15 +432,19 @@ ApplicationWindow {
     Timer { id: favBreatheAgain; interval: 0; onTriggered: app.breatheFavs() }
     // the emoji used most: Service.qml's list, which the notifications'
     // buttons use too (read again when the counts change)
-    property var favouriteEmoji: service.favouriteEmoji()
+    // Service's labels of an account, as bindings: the call through the
+    // bridge records no dependency, so the accounts are read here
+    function accountsLabel(key) { return rustrx.accounts.length < 2 ? "" : String(serviceBridge.call("accountLabel", [key]) || "") }
+    function loggedInAccountLabel(key) { return rustrx.accounts.length < 2 ? "" : String(serviceBridge.call("loggedInLabel", [key]) || "") }
+    property var favouriteEmoji: serviceBridge.call("favouriteEmoji")
     function countEmoji(emoji) {
-        service.countEmoji(emoji)
+        serviceBridge.call("countEmoji", [emoji])
     }
     property bool reopenTried
 
     // the receipt as the privacy switch has it (Service.qml, one place)
     function markRead(roomId, shown, eventId, account) {
-        service.markRead(roomId, shown, eventId, account)
+        serviceBridge.call("markRead", [roomId, shown, eventId, account])
     }
 
     // an account's colour in the merged view (Tunables.accountColours)
@@ -644,11 +648,8 @@ ApplicationWindow {
     // ends the ring before the call page comes, does not play the music
     // between the two.
     property int elementCallPages: 0
-    readonly property bool elementRinging: {
-        var r = service.ringing
-        for (var id in r) if (r[id].ring && r[id].eventId !== "" && !r[id].quiet) return true
-        return false
-    }
+    // Service's rings only through its functions and plain properties (Service.qml, isRinging)
+    readonly property bool elementRinging: service.elementRinging
     readonly property bool callSounding: (app.call.state !== "idle" && !(app.call.state === "incoming" && app.call.quiet))
                                          || elementRinging || elementCallPages > 0
     readonly property bool holdMusic: cfg.pauseMusicInCalls && callSounding
@@ -734,13 +735,10 @@ ApplicationWindow {
     // the Element Call ring that rings now ({ account, roomId, eventId,
     // name }), from Service's rings (a classic call's has no event), or null
     function elementRing() {
-        for (var id in service.ringing) {
-            var n = service.ringing[id]
-            if (!n.ring || n.eventId === "") continue
-            return { account: n.account, roomId: id, eventId: n.eventId,
-                     name: n.senderName || rustrx.roomInfoIn(n.account, id).name || "" }
-        }
-        return null
+        var n = serviceBridge.call("elementRingNow")
+        if (!n || n.length < 4) return null
+        return { account: n[0], roomId: n[1], eventId: n[2],
+                 name: n[3] || rustrx.roomInfoIn(n[0], n[1]).name || "" }
     }
     // the room whose Element Call ring has its page up already
     property string ringShown
@@ -754,7 +752,7 @@ ApplicationWindow {
             // or ended under its chat lets a new ring through
             var live = app.elementCallPage && app.elementCallPage.started && !app.elementCallPage.ended
             if (CallGate.ringForOpenCall(r, live ? app.elementCallPage.roomId : "", rustrx.accountKey)) {
-                service.stopRinging(r.roomId, false)
+                serviceBridge.call("stopRinging", [r.roomId, false])
                 return
             }
             if (r.roomId === app.ringShown || app.call.state !== "idle") return
@@ -981,7 +979,7 @@ ApplicationWindow {
         // one verification page at a time: the notification stays for later
         if (pageStack.find(function (p) { return p.objectName === "verification" })) return
         delete pendingVerifications[flowId]
-        service.closeVerification(flowId)
+        serviceBridge.call("closeVerification", [flowId])
         showVerification(data)
     }
 
@@ -1003,12 +1001,12 @@ ApplicationWindow {
                     showVerification(data)
                 } else {
                     pendingVerifications[data.flow_id] = data
-                    service.notifyVerification(data)
+                    serviceBridge.call("notifyVerification", [data])
                 }
             }
             if (data.state === "cancelled" || data.state === "done") {
                 delete pendingVerifications[data.flow_id]
-                service.closeVerification(data.flow_id)
+                serviceBridge.call("closeVerification", [data.flow_id])
             }
         }
         onVerificationRequested: openPendingVerification(flowId)
@@ -1019,7 +1017,7 @@ ApplicationWindow {
             // the pages that sent these show their errors in place: settings
             // (recovery), keys, message source, devices, the login's server
             if (["recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
-                 "export_keys", "import_keys", "event_source", "edit_history", "devices", "probe_server",
+                 "export_keys", "import_keys", "export_chat_full", "export_and_wipe", "event_source", "edit_history", "devices", "probe_server",
                  "join_by_id_or_alias", "knock", "knock_withdraw", "room_preview", "search_rooms",
                  // who reacted: the ids stand in for the names
                  "member_names",
@@ -1053,7 +1051,7 @@ ApplicationWindow {
         onOpenRoomRequested: {
             if (!rustrx.takePendingRoom().length) return
             app.activate()
-            service.closeNotification(rustrx.accountKey, roomId)
+            serviceBridge.call("closeNotification", [rustrx.accountKey, roomId])
             app.showRoom(roomId)
             // Answer on a call while its room is open already: join now
             // (a room opened anew starts it itself, RoomPage)
@@ -1153,7 +1151,7 @@ ApplicationWindow {
         //% "Loading the edit history"
         case "edit_history": return qsTrId("rustrx-la-act-edit-history")
         //% "Exporting the chat"
-        case "export_chat": return qsTrId("rustrx-la-act-export-chat")
+        case "export_chat": case "export_chat_full": return qsTrId("rustrx-la-act-export-chat")
         //% "Asking to join"
         case "knock": return qsTrId("rustrx-la-act-knock")
         //: what was tried, in an error's lead-in (the join page's Withdraw request)
@@ -1164,7 +1162,7 @@ ApplicationWindow {
         //% "Searching for rooms"
         case "search_rooms": return qsTrId("rustrx-la-act-search-rooms")
         //% "Saving the keys"
-        case "export_keys": return qsTrId("rustrx-la-act-export-keys")
+        case "export_keys": case "export_and_wipe": return qsTrId("rustrx-la-act-export-keys")
         //% "Reading the keys"
         case "import_keys": return qsTrId("rustrx-la-act-import-keys")
         //% "Restoring with the recovery key"
@@ -1609,6 +1607,13 @@ ApplicationWindow {
                     var main = pageStack.find(function (p) { return p.objectName === "main" })
                     if (main) { pageStack.pop(main, PageStackAction.Immediate); main.sortOpen = true }
                 }
+            } else if (request.ui === "export_chat") {
+                // TEST ONLY: the room's Export chat page, started as its
+                // button starts it; "on": false without the pictures and files
+                app.activate()
+                var exportPage = pageStack.push(Qt.resolvedUrl("pages/ExportChatPage.qml"),
+                                                { roomId: request.room_id, roomName: rustrx.roomInfo(request.room_id).name || "" })
+                if (exportPage) { exportPage.withMediaChecked = request.on !== false; exportPage.start() }
             } else if (request.ui === "live_location") {
                 // TEST ONLY: the room's live location page; with "minutes"
                 // the share starts as its Share button starts it
@@ -1865,7 +1870,7 @@ ApplicationWindow {
     // "as <account>" on the pages that start a chat, a room or a join,
     // while more than one account is logged in; "" otherwise
     function actingAs() {
-        var label = service.loggedInLabel(rustrx.accountKey)
+        var label = serviceBridge.call("loggedInLabel", [rustrx.accountKey])
         //: under the title of the pages that start a chat or a room or join one, with several accounts: %1 the account that does it (its name, or its Matrix id)
         //% "as %1"
         return label.length ? qsTrId("rustrx-la-acting-as").arg(label) : ""
