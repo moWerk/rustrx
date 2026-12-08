@@ -17,6 +17,8 @@ members = ["rtc-backend"]
 matrix-sdk = { version = "0.20.0", default-features = false, features = [
     "e2e-encryption", "automatic-room-key-forwarding", "bundled-sqlite",
     "qrcode", "sso-login", "rustls-aws-lc-rs", "markdown", "experimental-widgets",
+    # the encrypted search index per room (search_index.rs)
+    "experimental-search",
 ] }
 matrix-sdk-ui = { version = "0.20.0", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
@@ -48,6 +50,10 @@ matrix-sdk-sqlite = { version = "=0.20.0", default-features = false }
 zeroize = "1"
 # cache file names from remote ids (in the tree through the SDK)
 sha2 = "0.10"
+# the search index's key, an HKDF of the store's key (search_index.rs; both
+# in the tree through matrix-sdk-store-encryption)
+hkdf = "0.13"
+sha2_11 = { package = "sha2", version = "0.11" }
 # openat for the export into Downloads (in the tree through tokio and others)
 libc = "0.2"
 # Native calls (MatrixRTC without the WebView, docs/CALLS.md "Native calls"):
@@ -89,3 +95,8 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 panic = "unwind"
+
+[dev-dependencies]
+# the search index's size and speed measured on its own (search_index.rs,
+# the ignored index_size_and_speed; in the tree through matrix-sdk)
+matrix-sdk-search = "=0.20.0"

@@ -2324,7 +2324,7 @@ def test_the_app_tab_is_sorted_by_where_a_setting_acts():
         "rustrx-se-room-list": ["preview-lines", "highlight-favs", "separate-lists", "separate-favs",
                                 "separate-spaces", "inbox-mentions", "merged-view", "colour-accounts"],
         "rustrx-se-general": ["reopen-last", "portrait-only", "force-call-ui", "pause-music"],
-        "rustrx-se-storage-bandwidth": ["downscale", "video-tier", "auto-save", "clear-media"],
+        "rustrx-se-storage-bandwidth": ["downscale", "video-tier", "auto-save", "search-index", "clear-media"],
     }
     assert list(got) == list(want)
     assert got == want

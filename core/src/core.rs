@@ -286,6 +286,7 @@ mod qrlink;
 pub(crate) mod rooms;
 mod rtc;
 mod rtc_audio;
+mod search_index;
 mod session;
 mod session_file;
 mod spaces;

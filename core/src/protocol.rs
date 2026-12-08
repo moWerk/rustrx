@@ -441,6 +441,9 @@ pub(crate) enum Command {
     /// "message_search" events carrying `ask`. With `next_batch`, the
     /// server's next page only.
     SearchMessages { term: String, ask: u64, next_batch: Option<String> },
+    /// The search index's backfill on (`true`) or off for this account
+    /// (search_index.rs); none: unchanged. Answered by "storage".
+    SearchIndex { backfill: Option<bool> },
     RefreshRooms,
     /// The UI lost track of the room list's stream: "rooms" in full.
     RoomsResync,
@@ -714,7 +717,7 @@ mod tests {
         "join_room", "leave_room", "left_rooms", "forget_room", "forget_rooms", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "knock_withdraw", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "refresh_rooms", "rooms_resync", "ignored_users", "invite_rules", "set_invite_rules", "user_info", "avatar_full", "shared_rooms", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "search_index", "refresh_rooms", "rooms_resync", "ignored_users", "invite_rules", "set_invite_rules", "user_info", "avatar_full", "shared_rooms", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",

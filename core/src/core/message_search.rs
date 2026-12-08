@@ -281,9 +281,14 @@ impl Core {
         if first && !words.is_empty() {
             let t = std::time::Instant::now();
             let (hits, rooms, events) = self.device_hits(&client, &words, ask).await;
-            local = hits;
-            tracing::debug!(target: "rustrx::perf", ask, rooms, events, hits = local.len(),
+            tracing::debug!(target: "rustrx::perf", ask, rooms, events, hits = hits.len(),
                             ms = t.elapsed().as_millis() as u64, "search_device");
+            // beside the scan, the search index's finds (search_index.rs)
+            let t = std::time::Instant::now();
+            let (found, read) = self.index_hits(&client, &words, ask).await;
+            tracing::debug!(target: "rustrx::perf", ask, read, hits = found.len(),
+                            ms = t.elapsed().as_millis() as u64, "search_index");
+            local = super::search_index::merge_phone(hits, found);
             self.emit(json!({"ev": "message_search", "ask": ask, "source": "device",
                              "hits": self.hits_json(&client, &local).await, "rooms": rooms}));
         }
@@ -335,7 +340,7 @@ impl Core {
             let store = match &state {
                 MappedCrossProcessLockState::Clean(s) | MappedCrossProcessLockState::Dirty(s) => s,
             };
-            let mut budget = SEARCH_ROOM_EVENTS.min(total);
+            let mut budget = super::search_index::scan_room_events().min(total);
             let before = budget;
             hits.extend(scan_store_room(&**store, room.room_id(), words, &mut budget).await);
             drop(state);

@@ -233,14 +233,18 @@ impl Core {
             st.sync_service = Some(service);
             st.login_tasks.push(state_task);
         }
-        let enc = self.rt.spawn(self.encryption_task(client));
+        let enc = self.rt.spawn(self.encryption_task(client.clone()));
+        // the encrypted rooms' history into the search index (search_index.rs)
+        let backfill = self.rt.spawn(self.search_backfill(client));
         let mut st = self.state.lock().await;
         if st.generation != generation {
             drop(st);
             enc.abort();
+            backfill.abort();
             return Ok(());
         }
         st.login_tasks.push(enc);
+        st.login_tasks.push(backfill);
         Ok(())
     }
 
@@ -710,7 +714,7 @@ impl Core {
             (dir_size(&dir.join(STORE_DIR)), dir_size(&dir.join(MEDIA_DIR)) + dir_size(&dir.join(AVATAR_DIR)))
         })
         .await?;
-        self.emit(json!({
+        let mut ev = json!({
             "ev": "storage",
             "store": store,
             "media_files": media,
@@ -718,7 +722,15 @@ impl Core {
             "state": sizes.state_store,
             "event_cache": sizes.event_cache_store,
             "media_cache": sizes.media_store,
-        }));
+        });
+        // the search index (in the store's folder) on a line of its own
+        let index = self.index_storage(&client).await;
+        let index_size = index["search_index"].as_u64().unwrap_or(0);
+        ev["store"] = json!(store.saturating_sub(index_size));
+        if let (Some(ev), Some(index)) = (ev.as_object_mut(), index.as_object()) {
+            ev.extend(index.clone());
+        }
+        self.emit(ev);
         Ok(())
     }
 }

@@ -423,7 +423,8 @@ impl Core {
     fn store_passphrase(&self) -> Result<Option<Zeroizing<String>>> {
         let dir = self.data_dir.join(STORE_DIR);
         let marker = dir.join(ENCRYPTED_MARKER);
-        let existing = std::fs::read_dir(&dir).map(|mut d| d.next().is_some()).unwrap_or(false);
+        // the search index's folder alone is no store (search_index.rs)
+        let existing = super::search_index::store_in_use(&dir);
         let key = crate::store_key();
         if existing {
             let Ok(mark) = std::fs::read_to_string(&marker) else {
@@ -471,7 +472,7 @@ impl Core {
             return "no_secrets";
         }
         let dir = self.data_dir.join(STORE_DIR);
-        let existing = std::fs::read_dir(&dir).map(|mut d| d.next().is_some()).unwrap_or(false);
+        let existing = super::search_index::store_in_use(&dir);
         if existing && !dir.join(ENCRYPTED_MARKER).exists() {
             "unencrypted"
         } else {
@@ -490,6 +491,10 @@ impl Core {
             }
         }
         let unmarked = if secret.is_some() { key_based_unmarked(&store_dir, &STORE_DBS) } else { Vec::new() };
+        // the search index, encrypted in the store's folder (search_index.rs);
+        // a process woken for one push has no event cache to feed it
+        let index = (with_store && !push::push_wake())
+            .then(|| super::search_index::store_kind(&store_dir, secret.as_ref().and(crate::store_key())));
         let make = |version: VersionBuilder| {
             let mut b = Client::builder()
                 .sliding_sync_version_builder(version)
@@ -524,6 +529,9 @@ impl Core {
                 // (REQUEST_TIMEOUT); a server check (no store) keeps 30 s
                 b = b.request_config(matrix_sdk::config::RequestConfig::new().timeout(REQUEST_TIMEOUT));
                 b = b.sqlite_store_with_config_and_cache_path(store_config(&store_dir, secret.as_ref()), None::<&std::path::Path>);
+            }
+            if let Some(kind) = &index {
+                b = b.search_index_store(kind.clone());
             }
             if server.starts_with("http://") || server.starts_with("https://") {
                 b.homeserver_url(server)
@@ -1404,7 +1412,8 @@ impl Core {
             (teardown, st.generation)
         };
         // the server's side, bounded: the SDK retries for up to 15 minutes
-        if let Some(client) = teardown.stop().await.filter(|_| server) {
+        let stopped = teardown.stop().await;
+        if let Some(client) = stopped.as_ref().filter(|_| server) {
             match tokio::time::timeout(LOGOUT_SERVER_TIMEOUT, client.logout()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => tracing::warn!("logout: {e}"),
@@ -1416,6 +1425,11 @@ impl Core {
         if self.state.lock().await.generation != generation {
             tracing::warn!("logout: a newer login or logout came first, nothing removed");
             return Ok(());
+        }
+        // the search index's commit in flight finishes before its files go,
+        // and the client goes before them, as before
+        if let Some(client) = stopped {
+            client.search_index().clear().await.ok();
         }
         self.remove_session();
         self.wipe_local_data();

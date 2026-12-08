@@ -313,6 +313,7 @@ impl Core {
             Search { term } => self.search(&term).await,
             SearchRooms { term, server } => self.search_rooms(&term, given(&server)).await,
             SearchMessages { term, ask, next_batch } => self.search_messages(&term, ask, given(&next_batch)).await,
+            SearchIndex { backfill } => self.search_index_config(backfill).await,
             RefreshRooms => self.refresh_rooms().await,
             RoomsResync => {
                 self.rooms_resync();

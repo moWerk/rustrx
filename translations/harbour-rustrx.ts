@@ -1258,6 +1258,36 @@
         <source>Pictures and files</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-search-index">
+        <source>Index older encrypted messages</source>
+        <extracomment>settings switch: older messages of encrypted rooms are loaded into the search index while charging on Wi-Fi</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-search-index-hint">
+        <source>While the phone charges on Wi-Fi, older messages of encrypted rooms are loaded and added to an encrypted index on this phone, so the search finds them. New messages are indexed as they come. The search finds whole words in the index.</source>
+        <extracomment>under the switch Index older encrypted messages</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-storage-index">
+        <source>Search index</source>
+        <extracomment>Settings, Storage: the size of the search index on this phone</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-storage-index-back">
+        <source>Indexed back to</source>
+        <extracomment>Settings, Storage: the date back to which every encrypted room&apos;s messages are in the search index</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-storage-index-all">
+        <source>The first message</source>
+        <extracomment>Settings, Storage, Indexed back to: every encrypted room&apos;s whole history is in the index</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-storage-index-none">
+        <source>Not yet</source>
+        <extracomment>Settings, Storage, Indexed back to: no older message indexed yet</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-bt-clear-media">
         <source>Clear pictures and files</source>
         <translation type="unfinished"></translation>

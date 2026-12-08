@@ -766,6 +766,24 @@ SilicaFlickable {
             onClicked: app.settings.autoSave = !app.settings.autoSave
         }
 
+        // the core's search index (search_index.rs): new messages always,
+        // older ones of encrypted rooms by the backfill this switch turns
+        // off, per account (kept in its store); none without the store's
+        // key (an index of one run, no backfill)
+        TextSwitch {
+            objectName: "search-index"
+            visible: settings.storage.index_on_disk === true
+            //: settings switch: older messages of encrypted rooms are loaded into the search index while charging on Wi-Fi
+            //% "Index older encrypted messages"
+            text: qsTrId("rustrx-la-search-index")
+            //: under the switch Index older encrypted messages
+            //% "While the phone charges on Wi-Fi, older messages of encrypted rooms are loaded and added to an encrypted index on this phone, so the search finds them. New messages are indexed as they come. The search finds whole words in the index."
+            description: qsTrId("rustrx-la-search-index-hint")
+            checked: settings.storage.index_backfill !== false
+            automaticCheck: false
+            onClicked: rustrx.command({ cmd: "search_index", backfill: !checked })
+        }
+
         DetailItem {
             //% "Messages and keys"
             label: qsTrId("rustrx-la-storage-store")
@@ -776,6 +794,27 @@ SilicaFlickable {
             label: qsTrId("rustrx-la-storage-media")
             value: settings.storage.media_files !== undefined
                    ? Format.formatFileSize(settings.storage.media_files + (settings.storage.media_cache || 0)) : "…"
+        }
+        DetailItem {
+            //: Settings, Storage: the size of the search index on this phone
+            //% "Search index"
+            label: qsTrId("rustrx-la-storage-index")
+            value: settings.storage.search_index !== undefined ? Format.formatFileSize(settings.storage.search_index) : "…"
+        }
+        DetailItem {
+            visible: settings.storage.index_on_disk === true
+            //: Settings, Storage: the date back to which every encrypted room's messages are in the search index
+            //% "Indexed back to"
+            label: qsTrId("rustrx-la-storage-index-back")
+            //: Settings, Storage, Indexed back to: every encrypted room's whole history is in the index
+            //% "The first message"
+            readonly property string allText: qsTrId("rustrx-la-storage-index-all")
+            //: Settings, Storage, Indexed back to: no older message indexed yet
+            //% "Not yet"
+            readonly property string noneText: qsTrId("rustrx-la-storage-index-none")
+            value: settings.storage.index_all === true ? allText
+                   : settings.storage.index_back_to ? Format.formatDate(new Date(settings.storage.index_back_to), Formatter.DateMedium)
+                   : noneText
         }
         PageButton {
             objectName: "clear-media"
