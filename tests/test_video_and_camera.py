@@ -85,7 +85,7 @@ def test_video_page_picks_the_decoder_first_and_says_a_stall():
     button = block(v, "Button {")
     assert "visible: playError.visible" in button
     assert 'qsTrId("rustrx-bt-video-open-elsewhere")' in button
-    assert "rustrx.exportMedia(page.roomId, page.eventId)" in button
+    assert "rustrx.exportMedia(page.roomId, page.eventId, page.index)" in button
     assert "app.openSavedFile(path)" in v
 
 

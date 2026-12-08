@@ -49,7 +49,9 @@ def account_colour(key_js):
     fn = re.search(r"\n    function accountColour\(key\) \{.*?\n    \}\n", app, re.S).group(0)
     tunables = (ROOT / "qml/singletons/Tunables.qml").read_text(encoding="utf-8")
     colours = re.search(r"accountColours: (\[[^\]]*\])", tunables).group(1)
-    return run("var Tunables = { accountColours: %s };\n%s" % (colours, fn), "accountColour(%s)" % key_js), json.loads(colours)
+    # monochrome off (0.9.3 I3; tests/test_sender_colours.py has it on)
+    return run("var Tunables = { accountColours: %s };\nvar monochrome = false, monoShades = [];\n%s" % (colours, fn),
+               "accountColour(%s)" % key_js), json.loads(colours)
 
 
 @needs_node

@@ -70,9 +70,16 @@ public:
     // it could not be applied and the core is to send everything again
     // (timeline_resync), asked once until that comes
     bool applyTimeline(const QVariantMap &ev);
+    // eventId: an event's id, or a gallery item's key (galleryKey)
     void setMediaPath(const QString &eventId, bool thumb, const QString &path);
+    // the key a gallery message's item has its paths under (MSC4274): the
+    // event id, "|" and the item's index; eventOfKey and indexOfKey take
+    // it apart again (the event id itself for any other key, index -1)
+    static QString galleryKey(const QString &eventId, int index);
+    static QString eventOfKey(const QString &key);
+    static int indexOfKey(const QString &key);
     // the media folder was emptied: the paths forgotten; returns the rows'
-    // pictures that had one (event id, thumbnail or not), to ask again
+    // pictures that had one (event id or gallery key, thumbnail or not), to ask again
     QVector<QPair<QString, bool>> clearMediaPaths();
     // a custom emoji's picture arrived in the cache
     void setEmotePath(const QString &mxc, const QString &path);
@@ -171,6 +178,16 @@ public:
     // its box (qml/code-blocks.js). Inline code comes as a bare <code>.
     static constexpr const char *kCodeOpen = "<rustrx-code>";
     static constexpr const char *kCodeClose = "</rustrx-code>";
+    // right after kCodeOpen, where the block names its language (a fence's
+    // info string, a <code class="language-x">): kCodeLangOpen, one name
+    // of codeLanguage's list, kCodeLangClose (the highlighter's colours)
+    static constexpr const char *kCodeLangOpen = "<rustrx-lang>";
+    static constexpr const char *kCodeLangClose = "</rustrx-lang>";
+    // a language as the sender named it, as one of the names the
+    // highlighter knows (qml/code-blocks.js), "" for any other
+    static QString codeLanguage(const QString &named);
+    // kCodeOpen, the language mark where there is one
+    static QString codeOpen(const QString &language);
     // a plain body's ``` fences as code blocks, the rest linkified
     static QString fencedBody(const QString &body, int emojiHeight);
     // the most characters a message may draw. Qt 5.6's StyledText indents
@@ -182,6 +199,8 @@ public:
     static const int kMaxEmotesPerItem = 64;
     // the cached full file for an event, or an empty string
     Q_INVOKABLE QString mediaPath(const QString &eventId) const { return m_media.value(eventId); }
+    // a gallery item's (key: galleryKey) cached thumbnail, or an empty string
+    Q_INVOKABLE QString thumbPathOf(const QString &key) const { return m_thumbs.value(key); }
 
 signals:
     void countChanged();
@@ -258,6 +277,9 @@ private:
     QHash<int, QString> m_keys;
     QHash<QString, int> m_roleOf;
     int m_htmlRole, m_reactionsRole, m_replyRole, m_emotesRole, m_mediaRole, m_thumbRole, m_blurRole;
+    // a gallery row's items' paths, in the items' order ("" for one not here)
+    int m_galleryMediaRole, m_galleryThumbsRole;
+    QStringList galleryPaths(const QVariantMap &item, bool thumb) const;
     int m_bodyHtmlRole, m_captionHtmlRole, m_threadHtmlRole;
     mutable QHash<QString, Rendered> m_rendered;
     mutable QSet<QString> m_spoilersOpen;   // event ids whose spoilers the reader opened

@@ -197,6 +197,16 @@ pub(crate) const GALLERY_PAGE_ITEMS: usize = 30;
 /// asks no further page beyond them.
 pub(crate) const GALLERY_MAX_ITEMS: usize = 1000;
 
+/// A gallery message (MSC4274) with more items than this is shown as its
+/// text, not as a grid (each item is one picture to fetch and draw); and
+/// one sent from here has at most this many (the pickers' choice is split).
+pub(crate) const GALLERY_MESSAGE_MAX_ITEMS: usize = 20;
+
+/// How long send_gallery waits for its items' send_file commands (which
+/// run beside it, each preparing a picture or video) before it sends what
+/// has come.
+pub(crate) const GALLERY_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 // A room's poll history (polls.rs); its pages are of the gallery's size
 // (GALLERY_BATCH_EVENTS)
 

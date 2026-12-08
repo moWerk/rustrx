@@ -43,7 +43,7 @@ bool onlyOwnTags(const QString &out, QString *bad)
         "|<br>"
         "|</a>|<a href=\"(?:https?|ftp|mailto|magnet|matrix):[^\"<>]*\">|<a href=\"rustrx:spoiler\">"
         "|</font>|<font color=\"#[0-9a-fA-F]{6}\">"
-        "|</?rustrx-code>|</?code>"
+        "|</?rustrx-code>|</?rustrx-lang>|</?code>"
         "|<img src=\"file://[^\"<>]*\" width=\"\\d+\" height=\"\\d+\" align=\"middle\">)"),
         QRegularExpression::CaseInsensitiveOption);
     for (int i = out.indexOf(QLatin1Char('<')); i >= 0; i = out.indexOf(QLatin1Char('<'), i + 1)) {
@@ -889,7 +889,7 @@ private slots:
         QTest::addColumn<QString>("out");
         QTest::newRow("text, block, text")
                 << U("<p>a</p>\n<pre><code class=\"language-rust\">fn x() {\n    1 &lt; 2\n}\n</code></pre>\n<p>b</p>")
-                << U("<p>a</p>\n<rustrx-code>fn x() {\n    1 &lt; 2\n}</rustrx-code>\n<p>b</p>");
+                << U("<p>a</p>\n<rustrx-code><rustrx-lang>rust</rustrx-lang>fn x() {\n    1 &lt; 2\n}</rustrx-code>\n<p>b</p>");
         QTest::newRow("two blocks") << U("<pre>a</pre>x<pre>b</pre>")
                                     << U("<rustrx-code>a</rustrx-code>x<rustrx-code>b</rustrx-code>");
         QTest::newRow("open tags closed and opened again")
@@ -915,6 +915,24 @@ private slots:
         QTest::newRow("inline in a block is the block's") << U("<pre><code>x</code></pre>")
                                                           << U("<rustrx-code>x</rustrx-code>");
         QTest::newRow("inline in a spoiler covered") << U("<span data-mx-spoiler><code>ab</code></span>") << spoiler(2);
+        // 0.9.3 B2: the language as one of the highlighter's names, the
+        // sender's word never as it was. Planted-bugs: the class put out
+        // as sent (a tag or quote in the mark), an alias not mapped, a
+        // second <code> in the block naming another language
+        QTest::newRow("alias mapped") << U("<pre><code class=\"language-py\">x</code></pre>")
+                                      << U("<rustrx-code><rustrx-lang>python</rustrx-lang>x</rustrx-code>");
+        QTest::newRow("other classes beside it") << U("<pre><code class=\"hljs language-JS other\">x</code></pre>")
+                                                 << U("<rustrx-code><rustrx-lang>js</rustrx-lang>x</rustrx-code>");
+        QTest::newRow("unknown language: none") << U("<pre><code class=\"language-brainfuck\">x</code></pre>")
+                                                << U("<rustrx-code>x</rustrx-code>");
+        QTest::newRow("markup in the class: none")
+                << U("<pre><code class=\"language-rust&quot;&gt;&lt;b&gt;\">x</code></pre>") << U("<rustrx-code>x</rustrx-code>");
+        QTest::newRow("the first code's language")
+                << U("<pre><code class=\"language-rust\">a</code><code class=\"language-sh\">b</code></pre>")
+                << U("<rustrx-code><rustrx-lang>rust</rustrx-lang>ab</rustrx-code>");
+        QTest::newRow("each block its own")
+                << U("<pre><code class=\"language-rust\">a</code></pre><pre>b</pre>")
+                << U("<rustrx-code><rustrx-lang>rust</rustrx-lang>a</rustrx-code><rustrx-code>b</rustrx-code>");
     }
     void codeBlocks()
     {
@@ -959,7 +977,7 @@ private slots:
         QTest::addColumn<QString>("in");
         QTest::addColumn<QString>("out");
         QTest::newRow("text, block, text") << U("look:\n\n```rust\nfn x() {\n\tlet a = 1 < 2; // https://e.org\n}\n```\nthere")
-                                           << U("look:<rustrx-code>fn x() {\n\tlet a = 1 &lt; 2; // https://e.org\n}</rustrx-code>there");
+                                           << U("look:<rustrx-code><rustrx-lang>rust</rustrx-lang>fn x() {\n\tlet a = 1 &lt; 2; // https://e.org\n}</rustrx-code>there");
         QTest::newRow("two blocks") << U("```\na\n```\nb\n```\nc\n```")
                                     << U("<rustrx-code>a</rustrx-code>b<rustrx-code>c</rustrx-code>");
         QTest::newRow("longer fence holds a shorter one") << U("````\n```\nx\n````")
@@ -969,6 +987,9 @@ private slots:
         QTest::newRow("four spaces are no fence") << U("    ```\nx") << U("    ```<br>x");
         QTest::newRow("inline backticks are no fence") << U("use ```x``` here") << U("use ```x``` here");
         QTest::newRow("info string with a backtick") << U("```a`b\nx") << U("```a`b<br>x");
+        // 0.9.3 B2: the info string's first word, mapped; unknown: none
+        QTest::newRow("info string") << U("``` Python extra\nx\n```") << U("<rustrx-code><rustrx-lang>python</rustrx-lang>x</rustrx-code>");
+        QTest::newRow("unknown info string") << U("```<b>\nx\n```") << U("<rustrx-code>x</rustrx-code>");
         QTest::newRow("no fence: linkified as before") << U("see https://e.org\nok") << U("see <a href=\"https://e.org\">https://e.org</a><br>ok");
     }
     void plainBodyFences()

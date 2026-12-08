@@ -117,6 +117,23 @@ function palette(r, g, b, light, n) {
     return out
 }
 
+// monochrome (Settings > App, 0.9.3 I3): n shades of the highlight
+// itself, its hue and saturation, the lightness in even steps across a
+// band readable on the ambience (lighter ones on a dark ambience, darker
+// on a light one)
+var monoShades = 4
+var monoDark = [0.55, 0.85]
+var monoLight = [0.22, 0.46]
+function shades(r, g, b, light, n) {
+    n = n || monoShades
+    var hsl = rgbToHsl(r, g, b)
+    var band = light ? monoLight : monoDark
+    var out = []
+    for (var k = 0; k < n; k++)
+        out.push(hslToHex(hsl[0], hsl[1], band[0] + (band[1] - band[0]) * (n > 1 ? k / (n - 1) : 0)))
+    return out
+}
+
 // the colour of a person: their slot in the palette; none without an ID
 function colourOf(userId, colours) {
     return userId && colours && colours.length ? colours[slotOf(userId, colours.length)] : ""

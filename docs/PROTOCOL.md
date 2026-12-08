@@ -73,7 +73,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `open_thread` | `room_id`, `thread_root` | `draft` (with `thread_root`), then `thread_timeline` (live until `close_thread`) |
 | `close_thread` | | |
 | `retry_send` | `room_id`, `txn_id` (a message the server did not take) | `timeline` |
-| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?`, `spoiler?` (a picture or video covered until tapped: `page.codeberg.everypizza.msc4193.spoiler: true` in the content, as Cinny sends it; ignored for other files), `reply_to?` (an answer to that message: a voice message recorded while replying) | `timeline` |
+| `send_file` | `room_id`, `path`, `mime?`, `caption?`, `w?`, `h?`, `thumb_path?`, `thumb_w?`, `thumb_h?`, `blurhash?` (a picture's or video's, MSC2448, made from the thumbnail; an invalid one is dropped), `voice?`, `duration_ms?` (a voice message's or a video's length), `thread_root?`, `spoiler?` (a picture or video covered until tapped: `page.codeberg.everypizza.msc4193.spoiler: true` in the content, as Cinny sends it; ignored for other files), `reply_to?` (an answer to that message: a voice message recorded while replying), `gallery?` (a picture or video kept as an item of the gallery message of this id, MSC4274, until `send_gallery`; at most 20 per gallery; anything else goes as a message of its own), `gallery_index?` (its place in that gallery) | `timeline` |
+| `send_gallery` | `room_id`, `gallery` (the id the items came under), `caption?`, `thread_root?`, `count?` (how many items were sent for it: commands run side by side, so it waits until that many have come, prepared or failed, at most two minutes; a failed one is left out) (the items, in their `gallery_index` order, as one gallery message, `dm.filament.gallery`, with the caption; one item alone goes as a picture or video of its own; none: an error) | `timeline` |
 | `react` | `room_id`, `event_id`, `key` (toggles; on a state row of the open room too: sent to the room, or our own reaction there redacted) | `timeline` |
 | `redact` | `room_id`, `event_id?` or `txn_id?` (discards a local echo), `reason?` | `timeline` |
 | `edit` | `room_id`, `event_id?` or `txn_id?`, `body`, `emotes?`, `mentions?`, `rooms?` (as for `send_text`; the message's own pills, room links and custom emoji stay where the new body still has the name or shortcode; a sent picture, video, audio or file gets the body as its new caption, its file staying as it is) | `timeline` |
@@ -88,7 +89,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `typing` | `room_id`, `typing?` | |
 | `set_presence` | `presence` (`online`, `unavailable`, `offline`; offline is set at every login, before the first sync), `status_msg?` (absent keeps the server's, `""` removes it; one line, at most 200 characters), `immediate?` (true; false changes only what later sync requests carry, the status message untouched) | `presence` (one's own, when immediate) |
 | `get_presence` | `user_id` | `presence` (sliding sync brings none; the classic sync sends changes by itself) |
-| `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps: the UI's staging folder, from where `place_saved` puts it into the folder for its kind) | `media` |
+| `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps: the UI's staging folder, from where `place_saved` puts it into the folder for its kind), `index?` (that item of a `gallery` row: fetched, cached and exported as that picture or video alone) | `media` |
 | `place_saved` | `path` (a staged file: in a folder of its own under the staging folder `auto_save_config` named), `dest_dir`, `event_id`, `auto?` (a new file in `dest_dir` under the staged name or, taken, with the event id before it; the staged copy goes either way, auto_save.rs; `auto`: one saved by itself, whose failure is only logged) | `media_placed` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
 | `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
@@ -202,6 +203,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `ignore_user` / `unignore_user` | `user_id` | `ignored_users` |
 | `ignored_users` | | `ignored_users` |
 | `invite_rules` | (the server's invite rule, MSC4380 `m.invite_permission_config`) | `invite_rules` |
+| `set_media_preview_config` | the account's media preview setting (MSC4278 account data, the unstable `io.element.msc4278.media_preview_config`; the stable `m.media_preview_config` is read too): `media_previews` ("on", "private", "off"), `invite_avatars` ("on", "off"); either may be absent and then stays as it is; written as the unstable type, as the SDK does | `media_preview_config` |
 | `set_invite_rules` | `block` (true: the server turns every invitation away, `default_action` block; false: the rule taken off; refused where the server does not name `org.matrix.msc4380.stable`) | `invite_rules` |
 | `account_options` | | `account_options` |
 | `change_password` | `password` (the current one), `new_password` (the server logs the other devices out) | `password_changed`; a server without a password stage is said in `error` |
@@ -302,7 +304,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `reply_sent` | `room_id` (a `notification_reply` the server took) |
 | `reply_failed` | `room_id`, `kept` (its text was added to the room's draft), `message` |
 | `typing` | `room_id`, `names` (others typing), `user_ids` (theirs, in the same order) |
-| `media` | `room_id`, `event_id`, `thumb`, `exported`, `voice` (a voice message), `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned, and is staged for `place_saved`) |
+| `media` | `room_id`, `event_id`, `index` (a gallery item's, else null), `thumb`, `exported`, `voice` (a voice message), `path` (a thumbnail, picture or sticker that is no JPEG, PNG, GIF or WebP by its bytes is named `.bin`; an export is named after the message's `filename`, cleaned, and is staged for `place_saved`) |
 | `emote` | `mxc`, `path` |
 | `url_preview` | `link`; and where the server has a preview: `title` (one line, at most 160 characters, may be empty), `site` (the link's host), `image_path?` (a 128 px thumbnail in the media folder, JPEG, PNG, GIF or WebP, at most 256 KiB). Without `site`: no preview |
 | `room_polls` | `room_id`, `polls` (the room's polls, newest first, as timeline items with their answers and votes; local echoes left out), `loading`, `more` (as `room_media`) |
@@ -357,6 +359,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `device_deleted` | `device_id` (`""`: every other device, `delete_other_devices`) |
 | `device_confirm_page` | `device_id`, `url` (the homeserver's single sign-on fallback page for this removal, built by the core), `session` (the interactive-auth session, for `delete_device` once back) |
 | `ignored_users` | `users`: `{user_id, name}` (name where the server gives a profile) |
+| `media_preview_config` | `media_previews` ("on", "private", "off"; null: the account has none), `invite_avatars` ("on", "off"; null: none). Unknown values come as "off" (MSC4278). Sent at each login and on every change from any device |
 | `invite_rules` | `supported` (the server names `org.matrix.msc4380.stable`), `block` (its rule turns every invitation away) |
 | `member_names` | `room_id`, `names` (`{user id: name}`: the display name in the room, else the id's localpart) |
 | `presence` | `user_id`, `presence` (`online`, `unavailable`, `offline`), `status_msg` (or null), `last_active_ago` (ms, or null), `currently_active` (or null), `fetched` (true: asked for, not kept up to date by the sync) |
@@ -462,7 +465,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 `thread_root`, `edited`, and by `type`:
 `text`, `notice`, `emote` (`body`, `html`; a `text` that is a server notice (m.server_notice, from the homeserver itself) also `server_notice` true; a `text` of a msgtype outside the spec's also `msgtype`: Element's six chat effects, e.g. `nic.custom.confetti`, the only custom msgtypes the timeline keeps as rows (`row_filter`), which the UI plays: qml/effects.js), `image`, `video`, `audio`, `file`
 (`caption`, `mime`, `size`, `w`, `h`, `has_thumb`, `filename`, `duration`; `image` and `video` also `blurhash`, from the event's `xyz.amorgan.blurhash` or `blurhash` (MSC2448), only a well-formed one of at most 166 characters; `image` and `video` also `spoiler` (true where the content or an edit's new content marks it, MSC4193 under Cinny's name or `m.spoiler`); an `audio`
-recorded as a voice message `voice`: true),
+recorded as a voice message `voice`: true), `gallery` (several pictures or videos in one message, MSC4274's `dm.filament.gallery`: `caption` (its body, when not empty), `html`, `items`, each with the fields of an `image` or `video` row and its `type`; `spoiler` when any item is marked; a gallery with another kind of item, none, or more than 20 is a `text` row with its body),
 `sticker`, `location` (`geo_uri`; a live location share (MSC3489) also `live_until`, its end in ms since the epoch, `live`, false once stopped or its time was up when the row was made, and with its newest position `geo_uri` and `located_at`, that position's time; no `geo_uri` before the first), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
 `membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).

@@ -212,7 +212,8 @@ TimelineModel::TimelineModel(QObject *parent)
                             "caption", "shield", "shared_by", "shared_by_name", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
                             "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo",
-                            "live", "live_until", "located_at", "spoiler", "send_error_users", "server_notice", "send_error_devices" };
+                            "live", "live_until", "located_at", "spoiler", "send_error_users", "server_notice", "send_error_devices",
+                            "items", "gallery_media", "gallery_thumbs" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));
@@ -226,6 +227,8 @@ TimelineModel::TimelineModel(QObject *parent)
     m_emotesRole = m_roleOf.value(QStringLiteral("emotes"));
     m_mediaRole = m_roleOf.value(QStringLiteral("media_path"));
     m_thumbRole = m_roleOf.value(QStringLiteral("thumb_path"));
+    m_galleryMediaRole = m_roleOf.value(QStringLiteral("gallery_media"));
+    m_galleryThumbsRole = m_roleOf.value(QStringLiteral("gallery_thumbs"));
     m_blurRole = m_roleOf.value(QStringLiteral("blur_url"));
     m_bodyHtmlRole = m_roleOf.value(QStringLiteral("body_html"));
     m_captionHtmlRole = m_roleOf.value(QStringLiteral("caption_html"));
@@ -246,6 +249,8 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
         return m_media.value(item.value(QStringLiteral("event_id")).toString());
     if (role == m_thumbRole)
         return m_thumbs.value(item.value(QStringLiteral("event_id")).toString());
+    if (role == m_galleryMediaRole || role == m_galleryThumbsRole)
+        return galleryPaths(item, role == m_galleryThumbsRole);
     if (role == m_htmlRole)
         return m_plainText ? QString() : cachedHtml(item);
     if (role == m_reactionsRole)
@@ -344,6 +349,42 @@ QString TimelineModel::cachedBody(const QVariantMap &item) const
     return r.body;
 }
 
+// The languages the highlighter knows (qml/code-blocks.js), by the names
+// senders give them (a fence's info string, Markdown's "language-x"
+// class): only one of these reaches the html role, whatever was sent.
+QString TimelineModel::codeLanguage(const QString &named)
+{
+    static const QHash<QString, QString> names {
+        { "rust", "rust" }, { "rs", "rust" },
+        { "c", "c" }, { "h", "c" },
+        { "cpp", "cpp" }, { "c++", "cpp" }, { "cc", "cpp" }, { "cxx", "cpp" }, { "hpp", "cpp" },
+        { "python", "python" }, { "py", "python" }, { "python3", "python" },
+        { "javascript", "js" }, { "js", "js" }, { "jsx", "js" }, { "mjs", "js" },
+        { "typescript", "ts" }, { "ts", "ts" }, { "tsx", "ts" },
+        { "qml", "qml" },
+        { "java", "java" }, { "kotlin", "kotlin" }, { "kt", "kotlin" },
+        { "go", "go" }, { "golang", "go" },
+        { "csharp", "csharp" }, { "cs", "csharp" }, { "c#", "csharp" },
+        { "swift", "swift" },
+        { "sh", "sh" }, { "bash", "sh" }, { "shell", "sh" }, { "zsh", "sh" }, { "console", "sh" },
+        { "fish", "sh" },
+        { "json", "json" }, { "yaml", "yaml" }, { "yml", "yaml" }, { "toml", "toml" }, { "ini", "toml" },
+        { "sql", "sql" }, { "lua", "lua" }, { "ruby", "ruby" }, { "rb", "ruby" },
+        { "php", "php" }, { "html", "xml" }, { "xml", "xml" }, { "svg", "xml" },
+        { "css", "css" }, { "diff", "diff" }, { "patch", "diff" },
+        { "nix", "nix" }, { "dockerfile", "sh" }, { "makefile", "sh" }, { "cmake", "sh" },
+    };
+    return names.value(named.trimmed().toLower().left(16));
+}
+
+QString TimelineModel::codeOpen(const QString &language)
+{
+    QString open = QLatin1String(kCodeOpen);
+    if (!language.isEmpty())
+        open += QLatin1String(kCodeLangOpen) + language + QLatin1String(kCodeLangClose);
+    return open;
+}
+
 // A plain body (a client that sent no HTML) with its ``` fences as code
 // blocks, as CommonMark has them: a line of three or more backticks, at
 // most three spaces in front and no backtick after them, opens one; a
@@ -352,12 +393,13 @@ QString TimelineModel::cachedBody(const QVariantMap &item) const
 // Empty when there is no block.
 QString TimelineModel::fencedBody(const QString &body, int emojiHeight)
 {
-    static const QRegularExpression open(QStringLiteral("^ {0,3}(`{3,})[^`]*$"));
+    static const QRegularExpression open(QStringLiteral("^ {0,3}(`{3,})[ \\t]*([^`\\s]*)[^`]*$"));
     static const QRegularExpression close(QStringLiteral("^ {0,3}(`{3,})[ \\t]*$"));
     QString out;
     QStringList run;      // the lines since the last fence
     int fence = 0;        // the open fence's backticks, 0 outside a block
     bool any = false;
+    QString language;     // the open block's (its fence's info string)
     // the text between blocks, without the empty lines next to them
     auto text = [&]() {
         while (!run.isEmpty() && run.first().trimmed().isEmpty())
@@ -369,7 +411,7 @@ QString TimelineModel::fencedBody(const QString &body, int emojiHeight)
         run.clear();
     };
     auto block = [&]() {
-        out += QLatin1String(kCodeOpen) + StyledText::escaped(run.join(QLatin1Char('\n'))) + QLatin1String(kCodeClose);
+        out += codeOpen(language) + StyledText::escaped(run.join(QLatin1Char('\n'))) + QLatin1String(kCodeClose);
         run.clear();
         any = true;
     };
@@ -379,6 +421,7 @@ QString TimelineModel::fencedBody(const QString &body, int emojiHeight)
             if (m.hasMatch()) {
                 text();
                 fence = m.capturedLength(1);
+                language = codeLanguage(m.captured(2));
                 continue;
             }
         } else {
@@ -459,10 +502,15 @@ QVector<int> TimelineModel::changedRoles(const QVariantMap &from, const QVariant
             add(m_threadHtmlRole);
         if (key == QLatin1String("blurhash"))
             add(m_blurRole);
-        // the media are looked up by the event's id
+        // the media are looked up by the event's id (a gallery's items by
+        // it and their index)
         if (key == QLatin1String("event_id")) {
             add(m_mediaRole);
             add(m_thumbRole);
+        }
+        if (key == QLatin1String("event_id") || key == QLatin1String("items")) {
+            add(m_galleryMediaRole);
+            add(m_galleryThumbsRole);
         }
     };
     for (auto it = from.constBegin(); it != from.constEnd(); ++it)
@@ -479,6 +527,10 @@ QVariantMap TimelineModel::withMedia(QVariantMap item) const
     const QString id = item.value("event_id").toString();
     item.insert("media_path", m_media.value(id));
     item.insert("thumb_path", m_thumbs.value(id));
+    if (item.contains("items")) {
+        item.insert("gallery_media", galleryPaths(item, false));
+        item.insert("gallery_thumbs", galleryPaths(item, true));
+    }
     if (item.contains("html"))
         item.insert("html", cachedHtml(item));
     if (item.contains("reactions"))
@@ -589,6 +641,7 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
     bool inCode = false;   // inside a code block: its text goes to codeText
     int codeHidden = 0;    // inside a spoiler inside it
     QString codeText;
+    QString codeLang;      // the block's language (<code class="language-x">)
     // text in a code block: as escaped, no Twemoji; a spoiler's covered
     // character by character, its lines kept
     auto codeAdd = [&](const QString &s) {
@@ -700,7 +753,8 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
                 codeText.remove(0, 1);
             if (codeText.endsWith(QLatin1Char('\n')))
                 codeText.chop(1);
-            out += QLatin1String(kCodeOpen) + codeText + QLatin1String(kCodeClose);
+            out += codeOpen(codeLang) + codeText + QLatin1String(kCodeClose);
+            codeLang.clear();
             ++drawn;
             codeText.clear();
             inCode = false;
@@ -757,6 +811,14 @@ QString TimelineModel::renderHtml(const QString &html, int emojiHeight, bool spo
                     alt = attribute(tag, QStringLiteral("title"));
                 codeAdd(StyledText::escaped(alt));
             } else {
+                // the language, from the <code> in it (CommonMark's class)
+                if (name == QLatin1String("code") && codeLang.isEmpty()) {
+                    const QString cls = attribute(tag, QStringLiteral("class"));
+                    static const QRegularExpression langRe(QStringLiteral("(?:^|\\s)language-(\\S+)"));
+                    const QRegularExpressionMatch lm = langRe.match(cls);
+                    if (lm.hasMatch())
+                        codeLang = codeLanguage(lm.captured(1));
+                }
                 const bool spoiler = !spoilersShown && (name == QLatin1String("span") || name == QLatin1String("font"))
                                      && hasAttribute(tag, QStringLiteral("data-mx-spoiler"));
                 if (spoiler)
@@ -1617,25 +1679,72 @@ void TimelineModel::setMediaPath(const QString &eventId, bool thumb, const QStri
 {
     (thumb ? m_thumbs : m_media).insert(eventId, path);
     emit mediaChanged(eventId);
-    const int row = rowOfEvent(eventId);
+    const bool item = indexOfKey(eventId) >= 0;
+    const int row = rowOfEvent(eventOfKey(eventId));
     if (row >= 0)
-        emit dataChanged(index(row), index(row), { m_mediaRole, m_thumbRole });
+        emit dataChanged(index(row), index(row), item ? QVector<int>{ m_galleryMediaRole, m_galleryThumbsRole }
+                                                      : QVector<int>{ m_mediaRole, m_thumbRole });
+}
+
+QString TimelineModel::galleryKey(const QString &eventId, int index)
+{
+    return eventId + QLatin1Char('|') + QString::number(index);
+}
+
+// the last "|" and a number after it: an event id may hold a "|" itself
+// (a room of version 1 or 2), never one with only digits after it here,
+// as only galleryKey adds them
+QString TimelineModel::eventOfKey(const QString &key)
+{
+    return indexOfKey(key) >= 0 ? key.left(key.lastIndexOf(QLatin1Char('|'))) : key;
+}
+
+int TimelineModel::indexOfKey(const QString &key)
+{
+    const int bar = key.lastIndexOf(QLatin1Char('|'));
+    if (bar < 0)
+        return -1;
+    bool ok = false;
+    const int i = key.midRef(bar + 1).toInt(&ok);
+    return ok && i >= 0 && bar + 1 < key.size() && key.at(bar + 1).isDigit() ? i : -1;
+}
+
+QStringList TimelineModel::galleryPaths(const QVariantMap &item, bool thumb) const
+{
+    QStringList out;
+    const int n = item.value(QStringLiteral("items")).toList().size();
+    if (n == 0)
+        return out;
+    const QString id = item.value(QStringLiteral("event_id")).toString();
+    const QHash<QString, QString> &paths = thumb ? m_thumbs : m_media;
+    for (int i = 0; i < n; ++i)
+        out << (id.isEmpty() ? QString() : paths.value(galleryKey(id, i)));
+    return out;
 }
 
 QVector<QPair<QString, bool>> TimelineModel::clearMediaPaths()
 {
     QVector<QPair<QString, bool>> shown;
     for (const QVariant &v : m_items) {
-        const QString id = v.toMap().value(QStringLiteral("event_id")).toString();
-        if (m_thumbs.contains(id))
-            shown.append(qMakePair(id, true));
-        else if (m_media.contains(id))
-            shown.append(qMakePair(id, false));
+        const QVariantMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("event_id")).toString();
+        // a gallery's items each by their key
+        QStringList keys{ id };
+        const int n = m.value(QStringLiteral("items")).toList().size();
+        for (int i = 0; i < n; ++i)
+            keys << galleryKey(id, i);
+        for (const QString &key : keys) {
+            if (m_thumbs.contains(key))
+                shown.append(qMakePair(key, true));
+            else if (m_media.contains(key))
+                shown.append(qMakePair(key, false));
+        }
     }
     m_media.clear();
     m_thumbs.clear();
     if (!m_items.isEmpty())
-        emit dataChanged(index(0), index(m_items.size() - 1), { m_mediaRole, m_thumbRole });
+        emit dataChanged(index(0), index(m_items.size() - 1),
+                         { m_mediaRole, m_thumbRole, m_galleryMediaRole, m_galleryThumbsRole });
     return shown;
 }
 

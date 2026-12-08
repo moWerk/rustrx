@@ -305,6 +305,20 @@ SilicaFlickable {
             onClicked: app.strangerInvites = !app.strangerInvites
         }
 
+        // MSC4278 invite_avatars, shared with other clients through the
+        // account data: off, the core does not fetch them (sync.rs)
+        TextSwitch {
+            objectName: "invite-avatars"
+            //: settings switch: the pictures of invited rooms and people
+            //% "Pictures in invitations"
+            text: qsTrId("rustrx-la-invite-avatars")
+            //% "The picture of a room or person that invites you. Off: it is not loaded. Shared with your other devices."
+            description: qsTrId("rustrx-la-invite-avatars-hint")
+            checked: app.inviteAvatars
+            automaticCheck: false
+            onClicked: app.setInviteAvatars(!app.inviteAvatars)
+        }
+
         // every invitation turned away by the server itself, before any
         // device sees it (m.invite_permission_config "block")
         TextSwitch {

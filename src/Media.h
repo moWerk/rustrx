@@ -71,8 +71,16 @@ public:
 
     // account: another account's room (a share, Rustrx::shareTo); -1 the shown one's
     // spoiler: a picture or video covered until tapped (MSC4193)
+    // gallery: an item of the gallery message of that id (sendGallery), its
+    // place in it galleryIndex
     void sendFile(const QString &roomId, const QString &path, const QString &caption,
-                  const QString &threadRoot, int account = -1, bool spoiler = false);
+                  const QString &threadRoot, int account = -1, bool spoiler = false,
+                  const QString &gallery = QString(), int galleryIndex = -1);
+    // pictures and videos as one gallery message each kGalleryMaxItems
+    // (MSC4274), the caption on the first: each prepared as sendFile does,
+    // then "send_gallery" once they went to the core, in the same order
+    void sendGallery(const QString &roomId, const QStringList &paths, const QString &caption,
+                     const QString &threadRoot, int account = -1, bool spoiler = false);
     void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                    const QString &caption, const QString &replyTo = QString());
     void setRoomAvatar(const QString &roomId, const QString &path);
@@ -89,10 +97,11 @@ public:
     // whether the crop dialog's square decodes, read off the GUI thread
     // (a crop of a photo is megapixels); answered by emojiCropChecked
     void checkEmojiCrop(const QString &path);
-    void getMedia(const QString &roomId, const QString &eventId, bool thumb);
+    // index: a gallery message's item (-1 the event's own file)
+    void getMedia(const QString &roomId, const QString &eventId, bool thumb, int index = -1);
     // a copy for other apps: staged by the core (a folder of its own under
     // stagingRoot), then placed into the folder for its kind (placeSaved)
-    void exportMedia(const QString &roomId, const QString &eventId);
+    void exportMedia(const QString &roomId, const QString &eventId, int index = -1);
     // where saved files wait to be placed (the cache's kSaveStagingDir)
     static QString stagingRoot();
     // the core's `media` event of an export: the staged file placed
@@ -141,6 +150,7 @@ private:
     QList<Outgoing> m_outgoing;
     int m_lastStrip = 0;
     int m_lastVideo = 0;
+    int m_lastGallery = 0;
     // copying a video takes seconds; m_cancel stops a running one at quit
     // (~Media), whose wait is then one chunk's
     QThreadPool m_strips;

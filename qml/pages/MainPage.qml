@@ -555,6 +555,23 @@ Page {
                         sourceSize.width: side
                         sourceSize.height: side
                     }
+                    // monochrome (0.9.3 I3): the bell's shape drawn over it in
+                    // the highlight colour (LivePin's tint); clear otherwise,
+                    // so nothing ever hides the bell itself
+                    ShaderEffect {
+                        anchors.fill: bellImage
+                        property variant source: bellImage
+                        property color tint: app.monochrome ? Theme.highlightColor : "transparent"
+                        fragmentShader: "
+                            varying highp vec2 qt_TexCoord0;
+                            uniform sampler2D source;
+                            uniform lowp vec4 tint;
+                            uniform lowp float qt_Opacity;
+                            void main() {
+                                lowp float a = texture2D(source, qt_TexCoord0).a * tint.a * qt_Opacity;
+                                gl_FragColor = vec4(tint.rgb * a, a);
+                            }"
+                    }
                 }
                 // while a live location share of ours runs (or one an earlier
                 // run left on): the location marker at the left, its centre

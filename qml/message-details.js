@@ -64,7 +64,7 @@ function withYear(ts, now) {
 // only; a tap elsewhere on its row, its time line, shows the details as on
 // a text message (the author, 12-03). Sounds and places keep the whole row
 function splitsTaps(type) {
-    return type === "image" || type === "video" || type === "sticker" || type === "file"
+    return type === "image" || type === "video" || type === "sticker" || type === "file" || type === "gallery"
 }
 
 // the tap at x, y (the row's coordinates) on the rectangle r: { x, y, w, h }

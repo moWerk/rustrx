@@ -1561,7 +1561,7 @@ def test_picture_viewer_leaves_on_a_swipe_down_and_saves_from_below():
     assert "PullDownMenu" not in s and "FullscreenContentPage" not in s
     menu = s[s.index("PushUpMenu {"):]
     menu = menu[:menu.index("\n                }\n")]
-    assert 'qsTrId("rustrx-me-save")' in menu and "rustrx.exportMedia(page.roomId, slide.eventId)" in menu
+    assert 'qsTrId("rustrx-me-save")' in menu and "rustrx.exportMedia(page.roomId, slide.eventId, slide.itemNo)" in menu
     flick = s[s.index("SilicaFlickable {"):s.index("PushUpMenu {")]
     assert "topMargin: !slide.zoomed && !slide.pinching && !pushUp.active ? height : 0" in flick
     assert "transform" not in flick
@@ -1647,8 +1647,8 @@ def test_media_rows_open_on_their_content_and_show_details_below():
     branch = tapped[split:tapped.index("return", split)]
     assert "msg.openThread(model.thread_root, false)" in branch and "msg.turnDetails()" in branch
     assert "mouse." not in tapped
-    assert 'Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : msgType === "file" ? bodyRow : null }' in s
-    assert re.search(r"lineMax: Details\.lineMax\(msgType, innerMax,\s*\[mediaBox\.active \? mediaBox\.width : 0, "
+    assert 'Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : isGallery ? galleryBox.item : msgType === "file" ? bodyRow : null }' in s
+    assert re.search(r"lineMax: Details\.lineMax\(msgType, innerMax,\s*\[mediaBox\.active \? mediaBox\.width : 0, galleryBox\.active \? galleryBox\.width : 0, "
                      r'msgType === "file" \? bodyRow\.width : 0,\s*captionBox\.active \? captionBox\.width : 0, '
                      r"quoteBox\.active \? quoteBox\.width : 0\]\)", s)
     assert "readonly property real maxWidth: inner.lineMax" in s
@@ -2324,7 +2324,7 @@ def test_the_app_tab_is_sorted_by_where_a_setting_acts():
                                 "send-key", "menu-order"],
         "rustrx-se-room-list": ["preview-lines", "highlight-favs", "separate-lists", "separate-favs",
                                 "separate-spaces", "hidden-lists", "inbox-mentions", "merged-view", "colour-accounts"],
-        "rustrx-se-general": ["reopen-last", "portrait-only", "force-call-ui", "pause-music"],
+        "rustrx-se-general": ["reopen-last", "portrait-only", "force-call-ui", "pause-music", "monochrome"],
         "rustrx-se-storage-bandwidth": ["downscale", "video-tier", "auto-save", "search-index", "clear-media"],
     }
     assert list(got) == list(want)

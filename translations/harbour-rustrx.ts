@@ -1225,6 +1225,15 @@
         <source>A banner and the picture for invitations from people you share no room with. Off: they wait quietly in the list.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-invite-avatars">
+        <source>Pictures in invitations</source>
+        <extracomment>settings switch: the pictures of invited rooms and people</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-invite-avatars-hint">
+        <source>The picture of a room or person that invites you. Off: it is not loaded. Shared with your other devices.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-block-invites">
         <source>Block all invitations</source>
         <extracomment>Settings &gt; Privacy: the server turns away every invitation to this account (MSC4380)</extracomment>
@@ -2141,6 +2150,15 @@
     </message>
     <message id="rustrx-la-highlight-favs-hint">
         <source>A Fav with something unread glows calmly in the lists, its star with it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-monochrome">
+        <source>Monochrome</source>
+        <extracomment>settings switch: every accent colour in shades of the ambience&apos;s highlight colour</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-monochrome-hint">
+        <source>Names, accounts, checks and stars in shades of the ambience&apos;s highlight colour. Warnings and calls keep their colours.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-separate-lists">
@@ -5031,7 +5049,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-media-autoload-private-hint">
-        <source>Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video.</source>
+        <source>Direct chats and rooms that are not public. Elsewhere a tap loads a picture or video.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-autoload-shared">
+        <source>Shared with your other devices.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-media-autoload-never">
@@ -5758,6 +5780,16 @@
     <message id="rustrx-la-media-spoiler-hint">
         <source>Pictures and videos only. Others see them once they tap.</source>
         <extracomment>under Send as spoiler</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-media-gallery">
+        <source>Send as one gallery</source>
+        <extracomment>the attachment page: several pictures or videos chosen next go as one gallery message</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-media-gallery-hint">
+        <source>Several pictures or videos in one message. Some apps show only its text.</source>
+        <extracomment>under Send as one gallery</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-he-live-location">

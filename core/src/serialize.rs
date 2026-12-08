@@ -8,7 +8,7 @@ use matrix_sdk::latest_events::LatestEventValue;
 use matrix_sdk::notification_settings::{NotificationSettings, RoomNotificationMode};
 use matrix_sdk::ruma::events::poll::start::PollKind;
 use matrix_sdk::ruma::events::receipt::ReceiptThread;
-use matrix_sdk::ruma::events::room::message::{MessageFormat, MessageType};
+use matrix_sdk::ruma::events::room::message::{GalleryItemType, GalleryMessageEventContent, MessageFormat, MessageType};
 use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncTimelineEvent, StateEventType};
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedUserId, UserId};
 use matrix_sdk::{Room, RoomState};
@@ -264,6 +264,7 @@ fn message_preview(msg: &MessageType) -> String {
         MessageType::Emote(t) => format!("* {}", lines(&t.body)),
         MessageType::Image(_) => "Photo".to_owned(),
         MessageType::Video(_) => "Video".to_owned(),
+        MessageType::Gallery(g) if gallery_drawn(g) => "Photos".to_owned(),
         MessageType::Audio(_) => "Audio".to_owned(),
         MessageType::File(f) => format!("File: {}", f.filename.as_deref().unwrap_or(&f.body)),
         MessageType::Location(_) => "Location".to_owned(),
@@ -761,6 +762,21 @@ fn msgtype_json(o: &mut Map<String, Value>, msgtype: &MessageType) {
             put(o, "type", "location");
             put(o, "geo_uri", l.geo_uri.as_str());
         }
+        // several pictures or videos in one message (MSC4274): one row with
+        // its items, the gallery's text as the caption; a gallery with
+        // anything else in it (a file, an audio file, an unknown item) is
+        // its text, as before the flag (the UI's grid draws pictures only)
+        MessageType::Gallery(g) if gallery_drawn(g) => {
+            put(o, "type", "gallery");
+            if !g.body.trim().is_empty() {
+                put(o, "caption", g.body.as_str());
+            }
+            if let Some(f) = g.formatted.as_ref().filter(|f| f.format == MessageFormat::Html) {
+                put(o, "html", f.body.as_str());
+            }
+            let items: Vec<Value> = g.itemtypes.iter().map(gallery_item_json).collect();
+            put(o, "items", items);
+        }
         MessageType::VerificationRequest(_) => put(o, "type", "verification"),
         // from the homeserver itself (m.server_notice): a text the UI
         // marks, so no message can pass for one
@@ -775,6 +791,53 @@ fn msgtype_json(o: &mut Map<String, Value>, msgtype: &MessageType) {
             }
         }
     }
+}
+
+/// Whether a gallery is drawn as a grid: one to GALLERY_MESSAGE_MAX_ITEMS items,
+/// each a picture or a video.
+pub(crate) fn gallery_drawn(g: &GalleryMessageEventContent) -> bool {
+    !g.itemtypes.is_empty()
+        && g.itemtypes.len() <= crate::consts::GALLERY_MESSAGE_MAX_ITEMS
+        && g.itemtypes.iter().all(|i| matches!(i, GalleryItemType::Image(_) | GalleryItemType::Video(_)))
+}
+
+/// One item of a drawn gallery, as a picture's or video's row carries it.
+fn gallery_item_json(item: &GalleryItemType) -> Value {
+    let mut o = Map::new();
+    match item {
+        GalleryItemType::Image(c) => msgtype_json(&mut o, &MessageType::Image(c.clone())),
+        GalleryItemType::Video(c) => msgtype_json(&mut o, &MessageType::Video(c.clone())),
+        _ => {}
+    }
+    Value::Object(o)
+}
+
+/// A gallery's item as the message type it would be alone (its file is
+/// fetched, named and typed as that one's); None for an index outside it.
+pub(crate) fn gallery_item(msgtype: &MessageType, index: usize) -> Option<MessageType> {
+    let MessageType::Gallery(g) = msgtype else { return None };
+    match g.itemtypes.get(index)? {
+        GalleryItemType::Image(c) => Some(MessageType::Image(c.clone())),
+        GalleryItemType::Video(c) => Some(MessageType::Video(c.clone())),
+        GalleryItemType::File(c) => Some(MessageType::File(c.clone())),
+        GalleryItemType::Audio(c) => Some(MessageType::Audio(c.clone())),
+        _ => None,
+    }
+}
+
+/// Whether any item of a gallery is marked as a spoiler (raw_spoiler's
+/// names, on the item): the whole gallery is covered then.
+pub(crate) fn raw_gallery_spoiler(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> bool {
+    let Ok(Some(c)) = raw.get_field::<Value>("content") else { return false };
+    let marked = |c: &Value| {
+        c.get("itemtypes").and_then(Value::as_array).is_some_and(|items| {
+            items.iter().any(|i| {
+                i.get(SPOILER_KEY) == Some(&Value::Bool(true))
+                    || matches!(i.get("m.spoiler"), Some(Value::Bool(true) | Value::Object(_)))
+            })
+        })
+    };
+    marked(&c) || c.get("m.new_content").is_some_and(marked)
 }
 
 /// A message type the core shows as text: its msgtype when it is none of
@@ -1062,6 +1125,11 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
             // the original keeps it covered
             if matches!(o.get("type").and_then(Value::as_str), Some("image" | "video"))
                 && (e.original_json().is_some_and(raw_spoiler) || e.latest_json().is_some_and(raw_spoiler))
+            {
+                put(&mut o, "spoiler", true);
+            }
+            if o.get("type").and_then(Value::as_str) == Some("gallery")
+                && (e.original_json().is_some_and(raw_gallery_spoiler) || e.latest_json().is_some_and(raw_gallery_spoiler))
             {
                 put(&mut o, "spoiler", true);
             }
@@ -1722,6 +1790,69 @@ mod tests {
             msgtype_json(&mut o, &MessageType::new(t, "hi".into(), empty()).unwrap());
             assert!(!o.contains_key("server_notice"), "{t}");
         }
+    }
+
+    fn gallery(items: Value) -> MessageType {
+        serde_json::from_value(json!({"msgtype": "dm.filament.gallery", "body": "holiday", "itemtypes": items})).unwrap()
+    }
+
+    /// A gallery of pictures and videos is one row with its items, each
+    /// as that picture or video alone would be; its text the caption.
+    /// Planted-bug: drop the Gallery arm (it came as its text).
+    #[test]
+    fn a_gallery_is_one_row_with_its_items() {
+        let g = gallery(json!([
+            {"itemtype": "m.image", "body": "a.jpg", "url": "mxc://s/a", "info": {"w": 40, "h": 30, "mimetype": "image/jpeg", "size": 5}},
+            {"itemtype": "m.video", "body": "b.mp4", "url": "mxc://s/b", "info": {"duration": 2000}},
+        ]));
+        let mut o = Map::new();
+        msgtype_json(&mut o, &g);
+        assert_eq!(o.get("type"), Some(&json!("gallery")));
+        assert_eq!(o.get("caption"), Some(&json!("holiday")));
+        let items = o["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["type"], json!("image"));
+        assert_eq!(items[0]["w"], json!(40));
+        assert_eq!(items[0]["filename"], json!("a.jpg"));
+        assert_eq!(items[1]["type"], json!("video"));
+        assert_eq!(items[1]["duration"], json!(2000));
+        assert_eq!(message_preview(&g), "Photos");
+        // each item fetched as itself; none past the end
+        assert!(matches!(gallery_item(&g, 1), Some(MessageType::Video(_))));
+        assert!(gallery_item(&g, 2).is_none());
+    }
+
+    /// A gallery with a file in it, an empty one or one past the limit is
+    /// its text, as before the flag: the grid draws pictures and videos.
+    /// Planted-bug: make gallery_drawn true for every gallery.
+    #[test]
+    fn other_galleries_stay_text() {
+        let pic = json!({"itemtype": "m.image", "body": "a.jpg", "url": "mxc://s/a"});
+        let file = json!({"itemtype": "m.file", "body": "a.pdf", "url": "mxc://s/f"});
+        let many = Value::Array(vec![pic.clone(); crate::consts::GALLERY_MESSAGE_MAX_ITEMS + 1]);
+        for items in [json!([pic, file]), json!([]), many] {
+            let mut o = Map::new();
+            msgtype_json(&mut o, &gallery(items));
+            assert_eq!(o.get("type"), Some(&json!("text")));
+            assert!(!o.contains_key("items"));
+        }
+    }
+
+    /// A gallery is covered when any of its items is marked (both names).
+    /// Planted-bug: look for the mark on the gallery's content only.
+    #[test]
+    fn a_marked_item_covers_the_gallery() {
+        let item = |mark: Value| {
+            let mut i = json!({"itemtype": "m.image", "body": "a.jpg", "url": "mxc://s/a"});
+            if let Value::Object(m) = mark {
+                i.as_object_mut().unwrap().extend(m);
+            }
+            i
+        };
+        let ev = |items: Value| raw_event(json!({"msgtype": "dm.filament.gallery", "body": "g", "itemtypes": items}));
+        assert!(!raw_gallery_spoiler(&ev(json!([item(Value::Null), item(Value::Null)]))));
+        assert!(raw_gallery_spoiler(&ev(json!([item(Value::Null), item(json!({SPOILER_KEY: true}))]))));
+        assert!(raw_gallery_spoiler(&ev(json!([item(json!({"m.spoiler": {}}))]))));
     }
 
     /// A custom msgtype reaches the UI (a chat effect from Element), the

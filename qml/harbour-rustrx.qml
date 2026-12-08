@@ -23,6 +23,7 @@ import "call-gate.js" as CallGate
 import "app-lock.js" as AppLockRules
 import "components"
 import "sender-colours.js" as SenderColours
+import "media-previews.js" as MediaPreviews
 import "voice.js" as Voice
 import "roles.js" as Roles
 import "hidden-kinds.js" as HiddenKinds
@@ -189,8 +190,18 @@ ApplicationWindow {
     readonly property real chatScale: Math.max(40, Math.min(120, Math.round(cfg.chatTextSize / 10) * 10)) / 100
     // the senders' colours in group rooms (sender-colours.js): made from
     // the ambience's highlight, again by itself when the ambience changes
-    readonly property var senderColours: SenderColours.palette(Theme.highlightColor.r, Theme.highlightColor.g, Theme.highlightColor.b,
-                                                               Theme.colorScheme === Theme.DarkOnLight)
+    // (monochrome: shades of the highlight only, SenderColours.shades)
+    property alias monochrome: cfg.monochrome
+    readonly property var monoShades: SenderColours.shades(Theme.highlightColor.r, Theme.highlightColor.g, Theme.highlightColor.b,
+                                                           Theme.colorScheme === Theme.DarkOnLight)
+    readonly property var senderColours: monochrome ? monoShades
+                                         : SenderColours.palette(Theme.highlightColor.r, Theme.highlightColor.g, Theme.highlightColor.b,
+                                                                 Theme.colorScheme === Theme.DarkOnLight)
+    // the accents monochrome turns into the highlight: the green of a
+    // complete check (verified, read) and the favourites' yellow star
+    readonly property color okColour: monochrome ? Theme.highlightColor : Tunables.securityComplete
+    readonly property string favStarColour: monochrome ? String(Theme.highlightColor) : Tunables.favStarColor
+    readonly property string favSparkleColour: monochrome ? String(Theme.secondaryHighlightColor) : Tunables.favSparkleColor
     // a person's colour wherever their name shows ("" without an ID: the
     // place's own colour stays)
     function personColour(userId) { return SenderColours.colourOf(userId, senderColours) }
@@ -245,8 +256,39 @@ ApplicationWindow {
     // chat or an invite-only room. info: rustrx.roomInfo's row
     function mediaLoadsIn(info) {
         if (cfg.mediaAutoload === "never") return false
-        if (cfg.mediaAutoload === "private") return !!info && (info.is_dm === true || info.join_rule === "invite")
+        if (cfg.mediaAutoload === "private") return !!info && MediaPreviews.privateRoom(info.is_dm, info.join_rule)
         return true
+    }
+    // the two settings MSC4278 shares with other clients: the account data
+    // of every logged-in account follows a choice made here (only a choice:
+    // a value taken from the account data is not written back), and a
+    // value set on another device (or by another client) becomes the app's
+    property alias inviteAvatars: cfg.inviteAvatars
+    function setMediaAutoload(value) {
+        cfg.mediaAutoload = value
+        writePreviewConfig({ media_previews: MediaPreviews.previewsOf(value) })
+    }
+    function setInviteAvatars(on) {
+        cfg.inviteAvatars = on
+        writePreviewConfig({ invite_avatars: on ? "on" : "off" })
+    }
+    function writePreviewConfig(parts) {
+        var all = rustrx.accounts
+        for (var i = 0; i < all.length; i++) {
+            if (!all[i].logged_in) continue
+            var cmd = { cmd: "set_media_preview_config" }
+            for (var k in parts) cmd[k] = parts[k]
+            rustrx.commandTo(all[i].key, cmd)
+        }
+    }
+    Connections {
+        target: rustrx
+        onMediaPreviewConfig: {
+            var autoload = MediaPreviews.autoloadOf(config.media_previews)
+            if (autoload.length && autoload !== cfg.mediaAutoload) cfg.mediaAutoload = autoload
+            var avatars = MediaPreviews.avatarsOf(config.invite_avatars)
+            if (avatars !== null && avatars !== cfg.inviteAvatars) cfg.inviteAvatars = avatars
+        }
     }
     // whether a room's messages show link previews (Settings > Privacy,
     // "Link previews"); a room whose encryption is not known counts as
@@ -412,7 +454,7 @@ ApplicationWindow {
     // (none for a row without an account: the chip stays unpainted)
     function accountColour(key) {
         if (typeof key !== "number") return "transparent"
-        var c = Tunables.accountColours
+        var c = monochrome ? monoShades : Tunables.accountColours
         return c[((key % c.length) + c.length) % c.length]
     }
     // the merged view marks rows and accounts with their colour: it is on,
@@ -1037,7 +1079,7 @@ ApplicationWindow {
     function actionLabel(cmd) {
         switch (cmd) {
         //% "Sending"
-        case "send_text": case "send_file": case "send_sticker": case "retry_send": return qsTrId("rustrx-la-act-send")
+        case "send_text": case "send_file": case "send_gallery": case "send_sticker": case "retry_send": return qsTrId("rustrx-la-act-send")
         //% "Changing your name"
         case "set_display_name": case "set_own_room_name": return qsTrId("rustrx-la-act-name")
         //% "Reacting"
@@ -1965,6 +2007,13 @@ ApplicationWindow {
     readonly property bool codeScroll: debugCodeScroll.value === true
     DebugValue { id: debugCodeRich; name: "debugCodeRich"; defaultValue: true }
     readonly property bool codeRich: debugCodeRich.value !== false
+    // dconf debugCodeColours false: code blocks without syntax colours, for
+    // measuring (code-blocks.js highlight)
+    DebugValue { id: debugCodeColours; name: "debugCodeColours"; defaultValue: true }
+    readonly property bool codeColours: debugCodeColours.value !== false
+    readonly property var codePalette: ({ keyword: Tunables.codeKeyword, string: Tunables.codeString,
+                                          comment: Tunables.codeComment, number: Tunables.codeNumber,
+                                          added: Tunables.codeAdded, removed: Tunables.codeRemoved })
 
     Component.onCompleted: {
         rustrx.perf("qml_completed")

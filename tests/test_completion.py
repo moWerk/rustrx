@@ -207,3 +207,60 @@ def test_mention_at_the_cursor(text, cursor, out, at):
     list does. Planted-bug: no space before it after a word ("hiAnna"
     makes no mention), or the cursor left before the name."""
     assert run("mentionAt(%s, %d, \"Anna\")" % (json.dumps(text), cursor)) == {"text": out, "cursor": at}
+
+
+# ---- 0.9.3 B1: mention chips ----
+
+PICKED = '[{user_id: "@a:x", name: "Anna"}, {user_id: "@b:x", name: "Bob"}, {user_id: "@a:x", name: "Anna"}]'
+
+
+@needs_node
+def test_chips_once_per_person_still_in_the_text():
+    """One chip per person, in the order picked (planted-bug: Anna picked
+    twice showed two chips), none for a name taken out."""
+    assert run("chips('hi Anna and Bob', %s)" % PICKED) == [{"user_id": "@a:x", "name": "Anna"}, {"user_id": "@b:x", "name": "Bob"}]
+    assert run("chips('hi Bob', %s)" % PICKED) == [{"user_id": "@b:x", "name": "Bob"}]
+    assert run("chips('', %s)" % PICKED) == []
+
+
+@needs_node
+@pytest.mark.parametrize("old, new, want", [
+    # Backspace at the name's end: the whole name and the space after it
+    # (planted-bug: only the one letter went, "Ann" stayed as plain text)
+    ("hi Anna how", "hi Ann how", {"text": "hi how", "cursor": 3, "user_id": "@a:x", "name": "Anna"}),
+    # Delete at its start
+    ("Anna, hi", "nna, hi", {"text": ", hi", "cursor": 0, "user_id": "@a:x", "name": "Anna"}),
+    # outside the name: an ordinary delete
+    ("hi Anna how", "hi Annahow", None),
+    ("hi Anna how", "hi Anna ho", None),
+    # a word that only starts with the name is not the mention
+    # (planted-bug: "Annabel" lost whole)
+    ("Annabel", "Annabe", None),
+    # typing (longer) and a replaced word are no deletes
+    ("hi Anna", "hi Anna!", None),
+    ("hi Anna", "hi Emma", None),
+])
+def test_backspace_takes_a_mention_whole(old, new, want):
+    assert run("deletedInto(%s, %s, %s)" % (json.dumps(old), json.dumps(new), PICKED)) == want
+
+
+@needs_node
+def test_chip_x_takes_every_place_of_the_name():
+    """The chip's x: the name out wherever it stands as a mention, with its
+    space, the cursor kept in place (planted-bug: the cursor left past the
+    text's end)."""
+    assert run("removeMention('hi Anna and Anna x', 'Anna', 18)") == {"text": "hi and x", "cursor": 8}
+    assert run("removeMention('Annabel Anna', 'Anna', 0)") == {"text": "Annabel ", "cursor": 0}
+    assert run("removeMention('no one', 'Anna', 3)") == {"text": "no one", "cursor": 3}
+
+
+def test_composer_wires_the_chips():
+    """The chips come from the text and the picked people, a tap takes the
+    mention out, and every change of the text passes the Backspace check
+    first (planted-bug: the check after the draft save, a half name saved)."""
+    s = (ROOT / "qml/components/Composer.qml").read_text(encoding="utf-8")
+    assert "readonly property var mentionChips: Completion.chips(input.text, picked)" in s
+    assert "onClicked: composer.unmention(modelData.user_id, modelData.name)" in s
+    changed = s[s.index("onTextChanged: {"):]
+    assert changed.split("\n")[1].strip() == "composer.mentionEdited()"
+    assert "if (!picked.length || input.inputMethodComposing || restoring) return" in s

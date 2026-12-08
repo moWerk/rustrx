@@ -463,7 +463,7 @@ SilicaFlickable {
         }
 
         // pictures and videos fetched as they come into view, in direct
-        // chats and invite-only rooms only, or at a tap (the author's ask,
+        // chats and private rooms only (MSC4278's), or at a tap (the author's ask,
         // 0.8.7); one's own always show (MessageDelegate.held)
         ChoiceBox {
             objectName: "media-autoload"
@@ -478,7 +478,7 @@ SilicaFlickable {
             }, {
                 //% "In private rooms only"
                 value: "private", text: qsTrId("rustrx-me-media-autoload-private"),
-                //% "Direct chats and invite-only rooms. Elsewhere a tap loads a picture or video."
+                //% "Direct chats and rooms that are not public. Elsewhere a tap loads a picture or video."
                 hint: qsTrId("rustrx-la-media-autoload-private-hint")
             }, {
                 //% "Never"
@@ -486,7 +486,13 @@ SilicaFlickable {
                 //% "A tap loads a picture or video. Your own always show."
                 hint: qsTrId("rustrx-la-media-autoload-never-hint")
             }]
-            onChosen: app.settings.mediaAutoload = value
+            // the shown choice's hint, then that it is shared (the author, M8)
+            description: (currentIndex >= 0 && currentIndex < choices.length ? choices[currentIndex].hint + " " : "")
+                         //% "Shared with your other devices."
+                         + qsTrId("rustrx-la-media-autoload-shared")
+            // also the account data's MSC4278 media_previews, which other
+            // clients share (app.setMediaAutoload)
+            onChosen: app.setMediaAutoload(value)
         }
 
         // Cinny's switch: off, the phone's emoji font draws emoji (src/Twemoji)
@@ -741,6 +747,21 @@ SilicaFlickable {
             checked: app.settings.pauseMusicInCalls
             automaticCheck: false
             onClicked: app.settings.pauseMusicInCalls = !app.settings.pauseMusicInCalls
+        }
+
+        // Cinny's monochrome mode (0.9.3 I3): app.monochrome, the colours
+        // turn into shades of the highlight at their sources
+        // (app.senderColours, accountColour, okColour, favStarColour)
+        TextSwitch {
+            objectName: "monochrome"
+            //: settings switch: every accent colour in shades of the ambience's highlight colour
+            //% "Monochrome"
+            text: qsTrId("rustrx-la-monochrome")
+            //% "Names, accounts, checks and stars in shades of the ambience's highlight colour. Warnings and calls keep their colours."
+            description: qsTrId("rustrx-la-monochrome-hint")
+            checked: app.monochrome
+            automaticCheck: false
+            onClicked: app.monochrome = !app.monochrome
         }
 
         // what is sent and saved, and what Rustrx keeps on this phone

@@ -121,7 +121,7 @@ def test_only_pictures_videos_stickers_and_files_split_their_taps():
     their tap. Planted-bug: leave a kind out (its tap opens nothing or
     everything), or take in audio or a text (a text would lose its
     details tap's whole row)."""
-    for t in ("image", "video", "sticker", "file"):
+    for t in ("image", "video", "sticker", "file", "gallery"):
         assert run('splitsTaps("%s")' % t) is True, t
     for t in ("audio", "location", "text", "notice", "emote", "", "poll"):
         assert run('splitsTaps("%s")' % t) is False, t

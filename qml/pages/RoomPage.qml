@@ -621,7 +621,7 @@ Page {
             sourceSize.width: width
             sourceSize.height: height
             source: page.trust === "unsigned" ? "image://theme/icon-s-high-importance" : "image://theme/icon-m-acknowledge"
-            color: page.trust === "unsigned" ? Theme.errorColor : Tunables.securityComplete
+            color: page.trust === "unsigned" ? Theme.errorColor : app.okColour
         }
     }
 
@@ -1242,11 +1242,20 @@ Page {
     // place; what was chosen is sent, the composer's text the caption of a
     // single one
     // spoiler: covered for the others until tapped (the media page's switch)
-    function pickMedia(videos, spoiler) {
+    // gallery: several chosen go as one gallery message (MSC4274), the
+    // composer's text its caption (the media page's switch)
+    function pickMedia(videos, spoiler, gallery) {
         var picker = pageStack.replace(videos ? multiVideoPicker : multiImagePicker)
         picker.accepted.connect(function () {
-            var caption = picker.selectedContent.count === 1 ? page.takeCaption() : ""
-            for (var i = 0; i < picker.selectedContent.count; i++)
+            var n = picker.selectedContent.count
+            if (gallery === true && n > 1) {
+                var paths = []
+                for (var j = 0; j < n; j++) paths.push(picker.selectedContent.get(j).filePath)
+                rustrx.sendGallery(roomId, paths, page.takeCaption(), "", spoiler === true)
+                return
+            }
+            var caption = n === 1 ? page.takeCaption() : ""
+            for (var i = 0; i < n; i++)
                 rustrx.sendFile(roomId, picker.selectedContent.get(i).filePath, caption, "", spoiler === true)
         })
     }
@@ -1300,7 +1309,7 @@ Page {
                         onClicked: modelData.live ? pageStack.replace(Qt.resolvedUrl("LiveLocationPage.qml"), { roomId: page.roomId })
                                    : modelData.location ? pageStack.replace(Qt.resolvedUrl("LocationPage.qml"), { roomId: page.roomId })
                                    : modelData.file ? page.pickFile()
-                                   : page.pickMedia(modelData.videos, spoilerSwitch.checked)
+                                   : page.pickMedia(modelData.videos, spoilerSwitch.checked, gallerySwitch.checked)
                         Icon {
                             id: choiceIcon
                             x: Theme.horizontalPageMargin
@@ -1332,6 +1341,17 @@ Page {
                     //: under Send as spoiler
                     //% "Pictures and videos only. Others see them once they tap."
                     description: qsTrId("rustrx-la-media-spoiler-hint")
+                }
+                // several pictures or videos chosen next go as one message
+                // (MSC4274, Element X's gallery); off: one message each
+                TextSwitch {
+                    id: gallerySwitch
+                    //: the attachment page: several pictures or videos chosen next go as one gallery message
+                    //% "Send as one gallery"
+                    text: qsTrId("rustrx-sw-media-gallery")
+                    //: under Send as one gallery
+                    //% "Several pictures or videos in one message. Some apps show only its text."
+                    description: qsTrId("rustrx-la-media-gallery-hint")
                 }
             }
         }

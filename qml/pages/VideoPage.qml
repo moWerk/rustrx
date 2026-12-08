@@ -19,6 +19,7 @@ import QtMultimedia 5.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
+import "../gallery-grid.js" as GalleryKeys
 
 // A video, played from the cache once it has been fetched. Tap to pause.
 // H.264 the hardware decoder stalls on plays through GStreamer's own
@@ -31,6 +32,10 @@ FullscreenContentPage {
 
     property string roomId
     property string eventId
+    // a gallery message's item (MSC4274), -1 the event's own video; its
+    // paths come under its key, the event and the index
+    property int index: -1
+    readonly property string key: index >= 0 ? GalleryKeys.key(eventId, index) : eventId
     property string source
     // the video could not be fetched: said, instead of spinning on (0.8 audit)
     property string failure
@@ -50,7 +55,7 @@ FullscreenContentPage {
         stall.restart()
     }
     onSourceChanged: start()
-    Component.onCompleted: if (!source.length) rustrx.getMedia(roomId, eventId, false); else start()
+    Component.onCompleted: if (!source.length) rustrx.getMedia(roomId, eventId, false, index); else start()
     // the hardware decoder back for every other video
     Component.onDestruction: rustrx.decodeVideoFor("")
 
@@ -68,7 +73,7 @@ FullscreenContentPage {
     Connections {
         target: rustrx.timeline
         onMediaChanged: {
-            if (eventId !== page.eventId || page.source.length) return
+            if (eventId !== page.key || page.source.length) return
             page.source = rustrx.timeline.mediaPath(eventId)
             if (page.source.length) page.failure = ""
         }
@@ -138,7 +143,7 @@ FullscreenContentPage {
         text: qsTrId("rustrx-bt-video-open-elsewhere")
         onClicked: {
             page.exporting = true
-            rustrx.exportMedia(page.roomId, page.eventId)
+            rustrx.exportMedia(page.roomId, page.eventId, page.index)
         }
     }
     Connections {

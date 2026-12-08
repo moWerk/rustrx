@@ -176,6 +176,8 @@ ListItem {
     readonly property bool plainLine: msgType === "membership" || msgType === "state"
     readonly property bool isMedia: msgType === "image" || msgType === "video" || msgType === "sticker"
     readonly property bool isFile: msgType === "file" || msgType === "audio"
+    // several pictures or videos in one message (MSC4274): a grid (GalleryGrid)
+    readonly property bool isGallery: msgType === "gallery"
     // one text colour for every message, own ones and mentions too (the
     // author, 12-05); the highlight only while pressed
     readonly property color mainColor: highlighted ? Theme.highlightColor : Theme.primaryColor
@@ -535,6 +537,8 @@ ListItem {
     }
     onClicked: {
         tapOnContent = Details.inside(tapRect(), mouse.x, mouse.y)
+        tapX = mouse.x
+        tapY = mouse.y
         if (!tapsAtOnce) { singleTap.restart(); return }
         // the second tap of a double tap, or a tap while it still loads
         if (tapCalm.running || busy) return
@@ -555,6 +559,9 @@ ListItem {
     // 12-03). Taken where the tap landed, as the single tap acts later.
     property Item tapTarget: null
     property bool tapOnContent
+    // where it landed (the row's coordinates): a gallery's cell
+    property real tapX
+    property real tapY
     function tapRect() {
         if (!tapTarget || !tapTarget.visible) return null
         var p = tapTarget.mapToItem(msg, 0, 0)
@@ -580,7 +587,7 @@ ListItem {
         }
         // a reply in a thread, shown in the room's flow: on to its thread
         // (pictures, files, sounds and places still open themselves)
-        if (model.thread_root && !inThread && !isMedia && !isFile && msgType !== "audio" && msgType !== "location") {
+        if (model.thread_root && !inThread && !isMedia && !isGallery && !isFile && msgType !== "audio" && msgType !== "location") {
             msg.openThread(model.thread_root, false)
             return
         }
@@ -591,7 +598,7 @@ ListItem {
             return
         }
         // a picture, file or sound still on its way has nothing to open yet
-        if (!eventId.length && (isMedia || isFile || msgType === "audio")) return
+        if (!eventId.length && (isMedia || isGallery || isFile || msgType === "audio")) return
         if (msgType === "audio") {
             audioUsed = true
             if (!player) return
@@ -606,6 +613,8 @@ ListItem {
         } else if (held) {
             // not loaded by the setting: the tap loads it here
             loadHeld()
+        } else if (isGallery) {
+            openGalleryItem()
         } else if (msgType === "video") {
             pageStack.push(Qt.resolvedUrl("../pages/VideoPage.qml"), { roomId: roomId, eventId: eventId,
                            source: model.media_path || "" })
@@ -634,6 +643,30 @@ ListItem {
             // the rest has no tap of its own: its details
             msg.turnDetails()
         }
+    }
+
+    // a gallery's cell under the tap: a picture in the viewer, which swipes
+    // through the gallery's pictures; a video in the player
+    function openGalleryItem() {
+        // the grid is the tap's target (galleryBox is out of this scope)
+        var g = isGallery ? msg.tapTarget : null
+        if (!g || typeof g.cellAt !== "function") return
+        var p = g.mapFromItem(msg, tapX, tapY)
+        var i = g.cellAt(p.x, p.y)
+        if (i < 0) { msg.turnDetails(); return }
+        var it = model.items[i] || {}
+        var key = g.key(i)
+        var from = inThread ? rustrx.thread : rustrx.timeline
+        if (it.type === "video") {
+            pageStack.push(Qt.resolvedUrl("../pages/VideoPage.qml"), { roomId: roomId, eventId: eventId, index: i,
+                           source: from.mediaPath(key) })
+            return
+        }
+        var full = from.mediaPath(key)
+        if (!(full.length && rustrx.isPicture(full))) full = ""
+        pageStack.push(Qt.resolvedUrl("../pages/ImagePage.qml"), { roomId: roomId, eventId: eventId, mime: it.mime || "",
+                       source: full || g.shown(i), fullLoaded: full.length > 0,
+                       galleryItems: model.items, galleryIndex: i, itemsFrom: from, rows: null })
     }
 
     // a received file, saved: opened there (app.openSavedFile)
@@ -696,11 +729,12 @@ ListItem {
     // the room page's dconf debugPictureRounding)
     property string pictureRounding: "layer"
     property bool heldAsked
-    readonly property bool held: isMedia && !own && !mediaAutoload && !heldAsked
-                                 && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length)
+    readonly property bool held: (isMedia && !own && !mediaAutoload && !heldAsked
+                                  && !(model.thumb_path && model.thumb_path.length) && !(model.media_path && model.media_path.length))
+                                 || (isGallery && !own && !mediaAutoload && !heldAsked)
     // a picture or video sent as a spoiler, not yet tapped open (for the
     // rest of this run: app.spoilerMediaOpen)
-    readonly property bool spoilerCovered: model.spoiler === true && (msgType === "image" || msgType === "video")
+    readonly property bool spoilerCovered: model.spoiler === true && (msgType === "image" || msgType === "video" || isGallery)
                                            && !spoilerOpened && !app.spoilerMediaOpen[eventId]
     property bool spoilerOpened
     function loadHeld() {
@@ -993,9 +1027,9 @@ ListItem {
                     // never widens the message and moves the picture off its
                     // side (the author, 12-03); on the rest the bubble's
                     readonly property real lineMax: Details.lineMax(msgType, innerMax,
-                        [mediaBox.active ? mediaBox.width : 0, msgType === "file" ? bodyRow.width : 0,
+                        [mediaBox.active ? mediaBox.width : 0, galleryBox.active ? galleryBox.width : 0, msgType === "file" ? bodyRow.width : 0,
                          captionBox.active ? captionBox.width : 0, quoteBox.active ? quoteBox.width : 0])
-                    Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : msgType === "file" ? bodyRow : null }
+                    Binding { target: msg; property: "tapTarget"; value: isMedia ? mediaBox.item : isGallery ? galleryBox.item : msgType === "file" ? bodyRow : null }
 
                     Label {
                         id: senderName
@@ -1108,7 +1142,7 @@ ListItem {
                                                      + (markIcon.visible ? spacing + markIcon.width : 0)
                                                      + (kindIcon.active ? spacing + kindIcon.width : 0)
                                                      + (speedToggle.active ? spacing + speedToggle.width : 0)
-                        visible: !isMedia
+                        visible: !isMedia && !isGallery
                         // as wide as its parts: the text's own width on the
                         // text (a Row's width from it made a binding loop at
                         // each text size change, 0.8.9)
@@ -1560,6 +1594,28 @@ ListItem {
                         }
                     }
 
+                    // a gallery message's pictures and videos (MSC4274)
+                    Loader {
+                        id: galleryBox
+                        active: isGallery
+                        visible: active
+                        sourceComponent: Component {
+                            GalleryGrid {
+                                items: model.items || []
+                                thumbs: model.gallery_thumbs || []
+                                media: model.gallery_media || []
+                                roomId: msg.roomId
+                                eventId: msg.eventId
+                                held: msg.held
+                                covered: msg.spoilerCovered
+                                maxWidth: Math.min(innerMax, Math.min(msg.width, Screen.width) * Tunables.mediaMaxWidth)
+                                dimColor: msg.dimColor
+                                highlighted: msg.highlighted
+                                fontSize: fontSmall
+                            }
+                        }
+                    }
+
                     // a poll: one line per answer with its votes; a tap votes
                     // (or changes the vote, pollVote) while it is open
                     Loader {
@@ -1942,7 +1998,7 @@ ListItem {
                                     SendMark {
                                         state_: sendMark.state_
                                         size: Math.round(fontTiny * 0.7)
-                                        color: state_ === "read" ? Tunables.securityComplete : Theme.primaryColor
+                                        color: state_ === "read" ? app.okColour : Theme.primaryColor
                                     }
                                 }
                             }

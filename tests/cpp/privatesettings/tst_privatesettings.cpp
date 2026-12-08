@@ -87,6 +87,7 @@ private slots:
         QCOMPARE(s.showOnline(), false);
         QCOMPARE(s.chatDetails(), true);
         QCOMPARE(s.strangerInvites(), true);
+        QCOMPARE(s.inviteAvatars(), true);
         QCOMPARE(s.notifyText(), true);
         QCOMPARE(s.closedMode(), QString());
         QCOMPARE(s.reopenLast(), false);

@@ -47,6 +47,43 @@ private slots:
         QVERIFY(t.model.clearMediaPaths().isEmpty());
     }
 
+    // a gallery message's items (MSC4274) under their keys: the row's
+    // gallery roles give them in order and change with them; a cleared
+    // folder lists each item's key to ask again. Planted-bugs: find the
+    // row by the whole key (no gallery cell ever shows its picture), split
+    // at the first "|" (an event id with one of its own lost its row), a
+    // clear that lists only the event's own id.
+    void galleryItemsByKey()
+    {
+        Timeline t;
+        QVariantMap g = message("$g|x");
+        g.insert("type", "gallery");
+        g.insert("items", QVariantList{ QVariantMap{ { "type", "image" } }, QVariantMap{ { "type", "video" } } });
+        // rows newest first: the gallery is row 0
+        t.model.setItems({ message("$1"), g });
+        const QString key1 = TimelineModel::galleryKey("$g|x", 1);
+        QCOMPARE(key1, QStringLiteral("$g|x|1"));
+        QCOMPARE(TimelineModel::eventOfKey(key1), QStringLiteral("$g|x"));
+        QCOMPARE(TimelineModel::indexOfKey(key1), 1);
+        QCOMPARE(TimelineModel::indexOfKey("$g|x"), -1);
+        QCOMPARE(TimelineModel::eventOfKey("$g|x"), QStringLiteral("$g|x"));
+        QCOMPARE(TimelineModel::indexOfKey("$plain"), -1);
+        QSignalSpy changed(&t.model, &QAbstractItemModel::dataChanged);
+        t.model.setMediaPath(key1, true, "/m/g1-thumb.jpg");
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(changed.at(0).at(0).toModelIndex().row(), 0);
+        const int thumbs = t.role("gallery_thumbs");
+        QCOMPARE(t.model.data(t.model.index(0), thumbs).toStringList(),
+                 QStringList({ QString(), QStringLiteral("/m/g1-thumb.jpg") }));
+        QVERIFY(changed.at(0).at(2).value<QVector<int>>().contains(thumbs));
+        QCOMPARE(t.model.thumbPathOf(key1), QStringLiteral("/m/g1-thumb.jpg"));
+        // a plain row has none
+        QVERIFY(t.model.data(t.model.index(1), thumbs).toStringList().isEmpty());
+        const auto shown = t.model.clearMediaPaths();
+        QCOMPARE(shown.size(), 1);
+        QCOMPARE(shown.at(0), qMakePair(key1, true));
+    }
+
     // TimelineModel::pictureIds: what a swipe in the full-screen viewer
     // goes through (ImagePage). Planted-bug: videos taken (VideoPage
     // plays them, the viewer cannot). Planted-bug: a local echo taken (no

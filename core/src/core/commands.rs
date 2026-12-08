@@ -157,12 +157,16 @@ impl Core {
             PushRemove { endpoint } => self.push_remove(&endpoint).await,
             PushCheck { endpoint } => self.push_check(&endpoint).await,
             PushHandle { room_id, event_id } => self.push_handle(&room_id, &event_id).await,
-            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root, spoiler, reply_to } => {
+            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root, spoiler, reply_to, gallery, gallery_index } => {
                 let voice = voice.unwrap_or(false);
                 let blurhash = blurhash.filter(|b| crate::serialize::blurhash_ok(b));
                 self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root), spoiler.unwrap_or(false),
-                               given(&reply_to))
+                               given(&reply_to), given(&gallery).map(|g| (g, gallery_index.unwrap_or(0) as usize)))
                     .await
+            }
+            SendGallery { room_id, gallery, caption, thread_root, count } => {
+                let count = count.and_then(|c| usize::try_from(c).ok());
+                self.send_gallery(&room_id, &gallery, given(&caption), given(&thread_root), count).await
             }
             React { room_id, event_id, key } => self.react(&room_id, &event_id, &key).await,
             Redact { room_id, event_id, txn_id, reason } => self.redact(&room_id, event_id, txn_id, given(&reason)).await,
@@ -199,8 +203,9 @@ impl Core {
                 self.set_presence(&presence, status_msg.as_deref(), immediate.unwrap_or(true)).await
             }
             GetPresence { user_id } => self.get_presence(&user_id).await,
-            GetMedia { room_id, event_id, thumb, dest_dir } => {
-                self.get_media(&room_id, &event_id, thumb.unwrap_or(false), dest_dir).await
+            GetMedia { room_id, event_id, thumb, dest_dir, index } => {
+                let index = index.and_then(|i| usize::try_from(i).ok());
+                self.get_media(&room_id, &event_id, thumb.unwrap_or(false), dest_dir, index).await
             }
             FetchEmote { mxc } => self.fetch_emote(&mxc).await,
             UrlPreview { room_id, link, mode } => self.url_preview(&room_id, &link, &mode).await,
@@ -369,6 +374,9 @@ impl Core {
             IgnoredUsers => self.ignored_users().await,
             InviteRules => self.invite_rules().await,
             SetInviteRules { block } => self.set_invite_rules(block).await,
+            SetMediaPreviewConfig { media_previews, invite_avatars } => {
+                self.set_media_preview_config(media_previews.as_deref(), invite_avatars.as_deref()).await
+            }
             UserInfo { user_id, room_id } => self.user_info(&user_id, given(&room_id)).await,
             AvatarFull { user_id, room_id } => self.avatar_full(&user_id, given(&room_id)).await,
             SharedRooms { user_id } => self.shared_rooms(&user_id).await,

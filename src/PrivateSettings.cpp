@@ -46,6 +46,9 @@ static const QList<Entry> &entries()
         { "presenceMode", QStringLiteral("auto") },
         { "chatDetails", true },
         { "strangerInvites", true },
+        // invitations' pictures, fetched and shown (MSC4278 invite_avatars,
+        // kept in step with the account data by the window)
+        { "inviteAvatars", true },
         { "notifyText", true },
         { "closedMode", QString() },
         // whether push was on offer when closedMode was chosen: a stand-in

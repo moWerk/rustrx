@@ -2046,20 +2046,26 @@ void Rustrx::sendFile(const QString &roomId, const QString &path, const QString 
     m_media->sendFile(roomId, path, caption, threadRoot, m_cur->key, spoiler);
 }
 
+void Rustrx::sendGallery(const QString &roomId, const QStringList &paths, const QString &caption,
+                         const QString &threadRoot, bool spoiler)
+{
+    m_media->sendGallery(roomId, paths, caption, threadRoot, m_cur->key, spoiler);
+}
+
 void Rustrx::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption,
                        const QString &replyTo)
 {
     m_media->sendVoice(roomId, path, durationMs, caption, replyTo);
 }
 
-void Rustrx::getMedia(const QString &roomId, const QString &eventId, bool thumb)
+void Rustrx::getMedia(const QString &roomId, const QString &eventId, bool thumb, int index)
 {
-    m_media->getMedia(roomId, eventId, thumb);
+    m_media->getMedia(roomId, eventId, thumb, index);
 }
 
-void Rustrx::exportMedia(const QString &roomId, const QString &eventId)
+void Rustrx::exportMedia(const QString &roomId, const QString &eventId, int index)
 {
-    m_media->exportMedia(roomId, eventId);
+    m_media->exportMedia(roomId, eventId, index);
 }
 
 QString Rustrx::formatTime(const QVariant &ms) const
@@ -2217,15 +2223,17 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         if (ev.value("exported").toBool())
             m_media->exported(ev.value("event_id").toString(), ev.value("path").toString(), ev.value("voice").toBool());
         else {
-            m_timeline->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
-                                     ev.value("path").toString());
+            // a gallery message's item under its own key (TimelineModel::galleryKey)
+            const QVariant index = ev.value("index");
+            const QString key = index.isNull() || !index.isValid()
+                    ? ev.value("event_id").toString()
+                    : TimelineModel::galleryKey(ev.value("event_id").toString(), index.toInt());
+            m_timeline->setMediaPath(key, ev.value("thumb").toBool(), ev.value("path").toString());
             if (!m_threadRoot.isEmpty())
-                m_thread->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
-                                       ev.value("path").toString());
+                m_thread->setMediaPath(key, ev.value("thumb").toBool(), ev.value("path").toString());
             if (m_galleryRoomId == ev.value("room_id").toString())
                 for (TimelineModel *model : { m_galleryPictures, m_galleryFiles })
-                    model->setMediaPath(ev.value("event_id").toString(), ev.value("thumb").toBool(),
-                                        ev.value("path").toString());
+                    model->setMediaPath(key, ev.value("thumb").toBool(), ev.value("path").toString());
         }
     } else if (type == QLatin1String("emote")) {
         const QString mxc = ev.value("mxc").toString(), path = ev.value("path").toString();
@@ -2442,7 +2450,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
                 for (const auto &p : model->clearMediaPaths()) {
                     const QString key = p.first + (p.second ? QLatin1String("/t") : QLatin1String("/f"));
                     if (!asked.contains(key))
-                        m_media->getMedia(gallery ? m_galleryRoomId : m_openRoomId, p.first, p.second);
+                        m_media->getMedia(gallery ? m_galleryRoomId : m_openRoomId, TimelineModel::eventOfKey(p.first),
+                                          p.second, TimelineModel::indexOfKey(p.first));
                     asked.insert(key);
                 }
             }
@@ -2491,6 +2500,9 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         a->notificationRules.remove(QStringLiteral("ev"));
         if (shown)
             emit stateChanged();
+    } else if (type == QLatin1String("media_preview_config")) {
+        // every account's (MSC4278): the window keeps the app's settings in step
+        emit mediaPreviewConfig(a->key, ev);
     } else if (type == QLatin1String("server_features")) {
         a->deviceLogin = ev.value("device_login").toBool();
         a->qrRendezvous = ev.value("qr_rendezvous").toBool();

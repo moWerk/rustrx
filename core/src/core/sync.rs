@@ -305,6 +305,7 @@ impl Core {
         let (latest_tx, latest_rx) = mpsc::unbounded_channel::<Vec<OwnedRoomId>>();
         let _avatars = AbortOnDrop(self.rt.spawn(self.avatars_task(client.clone(), avatar_rx, pictures_tx)));
         let _latest = AbortOnDrop(self.rt.spawn(Self::latest_task(client.clone(), latest_rx)));
+        let _previews = AbortOnDrop(self.rt.spawn(self.media_preview_task(client.clone(), avatar_tx.clone())));
         Self::listen_latest(&client, &cache, &mut seen, &latest_tx);
         self.watch_knocks(&client, None, &mut seen).await;
         avatar_tx.send(None).ok();
@@ -506,6 +507,31 @@ impl Core {
         }
     }
 
+    /// The account's media preview setting (MSC4278): sent to the UI at
+    /// the start and on every change (another device's too); when
+    /// invitations' pictures come back on, the pictures are looked at
+    /// again (avatars_task leaves them out while they are off).
+    async fn media_preview_task(&'static self, client: Client, avatars: mpsc::UnboundedSender<Option<HashSet<OwnedRoomId>>>) {
+        let (initial, stream) = match client.account().observe_media_preview_config().await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::info!("media preview config: {e}");
+                return;
+            }
+        };
+        self.emit(super::account::media_preview_json(initial.as_ref()));
+        let mut shown = super::account::invite_avatars_shown(initial.as_ref());
+        let mut stream = std::pin::pin!(stream);
+        while let Some(config) = stream.next().await {
+            self.emit(super::account::media_preview_json(Some(&config)));
+            let now = super::account::invite_avatars_shown(Some(&config));
+            if now && !shown {
+                avatars.send(None).ok();
+            }
+            shown = now;
+        }
+    }
+
     /// Caches the avatars that are missing or changed (the picture's mxc
     /// address is kept beside it, "<room>.url"), once per picture, for the
     /// rooms it is asked about (None: every room), a few downloads at once;
@@ -533,6 +559,8 @@ impl Core {
             while let Ok(more) = rx.try_recv() {
                 only = join_asks(only, more);
             }
+            let invite_avatars = super::account::invite_avatars_shown(
+                client.account().get_media_preview_config_event_content().await.ok().flatten().as_ref());
             // (rooms whose row waits for it, picture, file, marker)
             let mut wanted: Vec<(Vec<OwnedRoomId>, OwnedMxcUri, PathBuf, Option<PathBuf>)> = Vec::new();
             // a sender's picture: its place in wanted, by mxc
@@ -554,6 +582,11 @@ impl Core {
                             wanted.push((vec![room.room_id().to_owned()], url, file, None));
                         }
                     }
+                }
+                // an invitation's picture only where the account shows them
+                // (MSC4278 invite_avatars): not fetched at all otherwise
+                if room.state() == RoomState::Invited && !invite_avatars {
+                    continue;
                 }
                 // Rooms without a known picture are looked at again next time:
                 // a DM's peer may only become known after a later sync.

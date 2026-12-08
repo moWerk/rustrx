@@ -484,6 +484,44 @@ impl Core {
         self.invite_rules().await
     }
 
+    /// The account's media preview setting (MSC4278) as the store holds
+    /// it: "media_preview_config" (also sent by sync.rs's
+    /// media_preview_task at each login and change). The UI keeps its own
+    /// copy (the media autoload setting, invitations' pictures) in step.
+    pub(crate) async fn media_preview_config(&self) -> Result<()> {
+        let client = self.client().await?;
+        let config = client.account().get_media_preview_config_event_content().await?;
+        self.emit(media_preview_json(config.as_ref()));
+        Ok(())
+    }
+
+    /// Writes the setting to the account data (the SDK writes the
+    /// unstable type), only the parts given; "media_preview_config" after.
+    pub(crate) async fn set_media_preview_config(&self, media_previews: Option<&str>, invite_avatars: Option<&str>) -> Result<()> {
+        use matrix_sdk::ruma::events::media_preview_config::{InviteAvatars, MediaPreviews};
+        let client = self.client().await?;
+        let account = client.account();
+        if let Some(p) = media_previews {
+            let policy = match p {
+                "on" => MediaPreviews::On,
+                "private" => MediaPreviews::Private,
+                "off" => MediaPreviews::Off,
+                _ => bail!("media_previews: on, private or off"),
+            };
+            account.set_media_previews_display_policy(policy).await?;
+        }
+        if let Some(a) = invite_avatars {
+            let policy = match a {
+                "on" => InviteAvatars::On,
+                "off" => InviteAvatars::Off,
+                _ => bail!("invite_avatars: on or off"),
+            };
+            account.set_invite_avatars_display_policy(policy).await?;
+        }
+        tracing::info!(media_previews, invite_avatars, "media preview config set");
+        self.media_preview_config().await
+    }
+
     /// The decrypted copies this app keeps, and the SDK's media cache;
     /// answered with the new sizes ("storage").
     pub(crate) async fn clear_media(&self) -> Result<()> {
@@ -504,6 +542,24 @@ impl Core {
         restored?;
         self.storage_info().await
     }
+}
+
+/// The "media_preview_config" event: each value as MSC4278 names it, an
+/// unknown one "off" (the MSC's rule), null where the account has none.
+pub(crate) fn media_preview_json(c: Option<&matrix_sdk::ruma::events::media_preview_config::MediaPreviewConfigEventContent>) -> Value {
+    let previews = c.and_then(|c| c.media_previews.as_ref()).map(|p| match p.as_str() {
+        "on" => "on",
+        "private" => "private",
+        _ => "off",
+    });
+    let avatars = c.and_then(|c| c.invite_avatars.as_ref()).map(|a| if a.as_str() == "on" { "on" } else { "off" });
+    json!({"ev": "media_preview_config", "media_previews": previews, "invite_avatars": avatars})
+}
+
+/// Whether invitations' pictures are fetched: yes unless the account's
+/// setting says otherwise (MSC4278: on by default, an unknown value off).
+pub(crate) fn invite_avatars_shown(c: Option<&matrix_sdk::ruma::events::media_preview_config::MediaPreviewConfigEventContent>) -> bool {
+    c.and_then(|c| c.invite_avatars.as_ref()).is_none_or(|a| a.as_str() == "on")
 }
 
 /// The policy for clearing the SDK's media cache: everything the policy
@@ -629,6 +685,34 @@ fn device_name(name: &str) -> Option<&str> {
 mod tests {
     use super::*;
     use matrix_sdk::media::MediaRetentionPolicy;
+
+    #[test]
+    fn media_preview_config_as_the_ui_gets_it() {
+        use matrix_sdk::ruma::events::media_preview_config::{InviteAvatars, MediaPreviewConfigEventContent, MediaPreviews};
+        let none = media_preview_json(None);
+        assert!(none["media_previews"].is_null() && none["invite_avatars"].is_null());
+        assert!(invite_avatars_shown(None));
+        let c = MediaPreviewConfigEventContent::new()
+            .media_previews(Some(MediaPreviews::Private))
+            .invite_avatars(Some(InviteAvatars::Off));
+        let v = media_preview_json(Some(&c));
+        assert_eq!(v["media_previews"], "private");
+        assert_eq!(v["invite_avatars"], "off");
+        assert!(!invite_avatars_shown(Some(&c)));
+        // an unknown value counts as off (MSC4278)
+        let odd = MediaPreviewConfigEventContent::new()
+            .media_previews(Some(MediaPreviews::from("sometimes")))
+            .invite_avatars(Some(InviteAvatars::from("maybe")));
+        let v = media_preview_json(Some(&odd));
+        assert_eq!(v["media_previews"], "off");
+        assert_eq!(v["invite_avatars"], "off");
+        assert!(!invite_avatars_shown(Some(&odd)));
+        let on = MediaPreviewConfigEventContent::new().invite_avatars(Some(InviteAvatars::On));
+        assert!(invite_avatars_shown(Some(&on)));
+        // set but without invite_avatars: shown
+        let previews_only = MediaPreviewConfigEventContent::new().media_previews(Some(MediaPreviews::Off));
+        assert!(invite_avatars_shown(Some(&previews_only)));
+    }
 
     #[test]
     fn clear_media_sweeps_everything_and_puts_the_policy_back() {

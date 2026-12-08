@@ -85,7 +85,7 @@ BackgroundItem {
             font.pixelSize: Theme.fontSizeSmall
             color: row.highlighted ? Theme.highlightColor
                  : row.missing ? Theme.primaryColor
-                 : row.complete ? Tunables.securityComplete
+                 : row.complete ? app.okColour
                  : row.status === "ok" ? Theme.highlightColor
                  : Theme.secondaryHighlightColor
             Behavior on color { ColorAnimation { duration: 200 } }

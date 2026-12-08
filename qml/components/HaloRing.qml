@@ -62,7 +62,7 @@ Item {
     function arcColor(status) {
         return status === "risk" ? Theme.errorColor
              : status === "unknown" ? Theme.rgba(Theme.highlightColor, Theme.opacityLow)
-             : complete ? Tunables.securityComplete : Theme.highlightColor
+             : complete ? app.okColour : Theme.highlightColor
     }
     function startOf(i) {
         var s = 0
@@ -138,7 +138,7 @@ Item {
         sourceSize.height: Theme.iconSizeLarge
         source: (ring.storeAtRisk ? "image://theme/icon-m-warning?" : "image://theme/icon-m-device-lock?")
                 + (ring.storeAtRisk ? Theme.errorColor
-                   : ring.complete ? Tunables.securityComplete
+                   : ring.complete ? app.okColour
                    : ring.anyRisk ? Theme.secondaryHighlightColor
                    : Theme.highlightColor)
     }

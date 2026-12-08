@@ -645,6 +645,9 @@ public:
     // spoiler: a picture or video covered until tapped (MSC4193)
     Q_INVOKABLE void sendFile(const QString &roomId, const QString &path, const QString &caption = QString(),
                               const QString &threadRoot = QString(), bool spoiler = false);
+    // pictures and videos as one gallery message (MSC4274; Media::sendGallery)
+    Q_INVOKABLE void sendGallery(const QString &roomId, const QStringList &paths, const QString &caption = QString(),
+                                 const QString &threadRoot = QString(), bool spoiler = false);
     // a picture from the phone as the room's picture: upright, at most 512 px
     Q_INVOKABLE void setRoomAvatar(const QString &roomId, const QString &path);
     // a picture from the phone as one's own picture, prepared the same way
@@ -663,11 +666,12 @@ public:
     // replyTo: the message it answers (recorded while replying), or ""
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
                                const QString &caption = QString(), const QString &replyTo = QString());
-    Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
+    // index: a gallery message's item (MSC4274); -1 the event's own file
+    Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb, int index = -1);
     // a copy in the folder for its kind (Pictures, Videos, Music,
     // Documents, else Downloads; SaveFolder.h), where other apps may read
     // it; answered by mediaExported
-    Q_INVOKABLE void exportMedia(const QString &roomId, const QString &eventId);
+    Q_INVOKABLE void exportMedia(const QString &roomId, const QString &eventId, int index = -1);
     Q_INVOKABLE QVariantMap roomInfo(const QString &roomId) const;
     // the most recent room with unread messages, for the cover: {room_id,
     // account}, from the lists the tabs show (the merged view's across all
@@ -883,6 +887,9 @@ signals:
     void roomPolls(const QVariantMap &list);
     // the account's invite rule on its server (invite_rules): supported, block
     void inviteRules(const QVariantMap &rules);
+    // an account's media preview setting (MSC4278, media_preview_config):
+    // media_previews, invite_avatars; at its login and on every change
+    void mediaPreviewConfig(int account, const QVariantMap &config);
     // the joined rooms a person is in too (shared_rooms)
     void sharedRooms(const QString &userId, const QVariantList &rooms);
     // an invitation held back: no profile found for the person

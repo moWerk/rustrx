@@ -37,6 +37,9 @@ QtObject {
     // names), "avatars" (pictures beside the bubble) or "both"
     property alias readMarkers: look.readMarkers
     property alias highlightFavs: look.highlightFavs
+    // monochrome (0.9.3 I3): people's and accounts' colours, the green
+    // checks and the yellow stars in shades of the ambience's highlight
+    property alias monochrome: look.monochrome
     // full-screen effects for /confetti and the like (RoomPage, ChatEffect)
     property alias chatEffects: look.chatEffects
     // how many lines of the last message the room list shows (1 to 3)
@@ -121,6 +124,9 @@ QtObject {
     // invitations from people we share no room with: a banner and their
     // picture; off: quiet in the list, no picture
     property alias strangerInvites: own.strangerInvites
+    // invitations' pictures (Privacy); off: not fetched, not shown. In step
+    // with the account data's MSC4278 invite_avatars (harbour-rustrx.qml)
+    property alias inviteAvatars: own.inviteAvatars
     // pictures and videos fetched by themselves in a chat: "always",
     // "private" (direct chats and invite-only rooms), "never" (a tap
     // fetches one); App > Chat view, app.mediaLoadsIn
@@ -189,6 +195,7 @@ QtObject {
         property bool showReadBy: true
         property string readMarkers: "both"
         property bool highlightFavs: true
+        property bool monochrome: false
         property bool chatEffects: true
         property int previewLines: 1
         property bool separateLists: true

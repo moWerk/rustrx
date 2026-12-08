@@ -171,7 +171,7 @@ Page {
                         rightMargin: presenceDot.visible || role.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
                         verticalCenter: parent.verticalCenter
                     }
-                    source: visible ? "image://theme/icon-s-accept?" + Tunables.securityComplete : ""
+                    source: visible ? "image://theme/icon-s-accept?" + app.okColour : ""
                     sourceSize.width: Theme.iconSizeSmall
                     sourceSize.height: Theme.iconSizeSmall
                 }

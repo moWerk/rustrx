@@ -44,7 +44,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         sourceSize.width: Theme.iconSizeExtraLarge * 1.5
         sourceSize.height: Theme.iconSizeExtraLarge * 1.5
-        source: "image://theme/icon-l-acknowledge?" + Tunables.securityComplete
+        source: "image://theme/icon-l-acknowledge?" + app.okColour
     }
 
     Note {

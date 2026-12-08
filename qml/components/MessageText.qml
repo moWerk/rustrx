@@ -57,6 +57,7 @@ Column {
         Loader {
             sourceComponent: modelData.code ? codeBox : textPart
             readonly property string partText: modelData.text
+            readonly property string partLang: modelData.lang || ""
         }
     }
 
@@ -85,6 +86,10 @@ Column {
         Rectangle {
             id: box
             readonly property string partText: parent ? parent.partText : ""
+            readonly property string partLang: parent ? parent.partLang : ""
+            // the code in its language's colours (StyledText), or "" for
+            // none: then plain text as before (code-blocks.js highlight)
+            readonly property string coloured: app.codeColours ? CodeBlocks.highlight(partText, partLang, app.codePalette) : ""
             readonly property real inner: messageText.maxWidth - 2 * messageText.codePad
             width: Math.min(code.implicitWidth, inner) + 2 * messageText.codePad
             height: code.height + 2 * messageText.codePad
@@ -105,9 +110,9 @@ Column {
                     font.family: Tunables.codeFont
                     font.pixelSize: messageText.codeSize
                     color: Tunables.codeColour
-                    textFormat: Text.PlainText
+                    textFormat: box.coloured.length ? Text.StyledText : Text.PlainText
                     wrapMode: messageText.scrolls ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
-                    text: box.partText
+                    text: box.coloured.length ? box.coloured : box.partText
                 }
             }
         }

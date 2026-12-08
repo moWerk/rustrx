@@ -622,6 +622,36 @@ Column {
     function mentionsIn(text) {
         return Completion.stillIn(text, picked)
     }
+    // the chips over the field (0.9.3 B1): one per person mentioned
+    readonly property var mentionChips: Completion.chips(input.text, picked)
+    // a chip's x: the person's name out of the text, as one unit, and
+    // out of the picked ones (typing the name again is no mention then)
+    function unmention(userId, name) {
+        if (input.inputMethodComposing) Qt.inputMethod.commit()
+        var r = Completion.removeMention(input.text, name, input.cursorPosition)
+        dropPicked(userId)
+        lastText = r.text
+        input.text = r.text
+        input.cursorPosition = r.cursor
+    }
+    function dropPicked(userId) {
+        picked = picked.filter(function (p) { return p.user_id !== userId })
+    }
+    // the text before the last change: a Backspace into a mentioned name
+    // takes the whole name (Completion.deletedInto)
+    property string lastText
+    function mentionEdited() {
+        var old = lastText
+        lastText = input.text
+        if (!picked.length || input.inputMethodComposing || restoring) return
+        var r = Completion.deletedInto(old, input.text, picked)
+        if (!r) return
+        // still mentioned where the name stands again elsewhere
+        if (!Completion.places(r.text, r.name).length) dropPicked(r.user_id)
+        lastText = r.text
+        input.text = r.text
+        input.cursorPosition = r.cursor
+    }
 
     // ":" and two letters list the emoji whose name has them (the packs'
     // custom emoji by shortcode first, then Unicode's names); a tap puts
@@ -923,6 +953,50 @@ Column {
         }
     }
 
+    // the people this message mentions (0.9.3 B1, nheko's chips): each a
+    // chip with the name in the person's colour and a small x; a tap takes
+    // the mention out, the name with it. @room is no chip (the warning
+    // before sending covers it)
+    Flow {
+        id: chipRow
+        visible: composer.mentionChips.length > 0
+        x: Theme.horizontalPageMargin
+        width: parent.width - 2 * x
+        height: visible ? implicitHeight + Theme.paddingSmall : 0
+        spacing: Theme.paddingSmall
+        Repeater {
+            model: composer.mentionChips
+            BackgroundItem {
+                id: chip
+                width: chipName.width + chipCross.width + Theme.paddingMedium + Theme.paddingSmall
+                height: Theme.itemSizeExtraSmall * 0.75
+                highlightedColor: "transparent"
+                onClicked: composer.unmention(modelData.user_id, modelData.name)
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: Theme.rgba(chip.highlighted ? Theme.highlightBackgroundColor : Theme.primaryColor,
+                                      chip.highlighted ? Theme.highlightBackgroundOpacity : 0.1)
+                }
+                Label {
+                    id: chipName
+                    x: Theme.paddingMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, chipRow.width - chipCross.width - 2 * Theme.paddingMedium)
+                    truncationMode: TruncationMode.Fade
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: chip.highlighted ? Theme.highlightColor : app.personColour(modelData.user_id) || Theme.primaryColor
+                    text: modelData.name
+                }
+                Image {
+                    id: chipCross
+                    anchors { left: chipName.right; verticalCenter: parent.verticalCenter }
+                    source: "image://theme/icon-s-clear-opaque-cross?" + (chip.highlighted ? Theme.highlightColor : Theme.secondaryColor)
+                }
+            }
+        }
+    }
+
     // the text field's underline, from the top of the row: Silica draws it
     // _bottomMargin above the field's bottom (TextBase.qml). Send and the
     // emoji button rest their labels' bottoms on it (the author, 12-02:
@@ -960,6 +1034,7 @@ Column {
             focusOutBehavior: FocusBehavior.KeepFocus
             Component.onCompleted: if (!composer.restoreEdit() && composer.drafts) composer.put(rustrx.draft(composer.roomId, composer.rootId))
             onTextChanged: {
+                composer.mentionEdited()
                 if (!composer.restoring && app.settings.emojiReplace) emoticonCheck.restart()
                 if (composer.restoring || !composer.holdsDraft) return
                 // a changed message is not the one the @room countdown was for

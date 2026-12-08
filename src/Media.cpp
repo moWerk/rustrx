@@ -362,8 +362,30 @@ static void sweepOutgoing(const QSet<QString> &waiting)
     }
 }
 
+void Media::sendGallery(const QString &roomId, const QStringList &paths, const QString &caption,
+                        const QString &threadRoot, int account, bool spoiler)
+{
+    for (int start = 0; start < paths.size(); start += Keys::kGalleryMaxItems) {
+        const QString id = QString::number(QDateTime::currentMSecsSinceEpoch()) + "-g" + QString::number(++m_lastGallery);
+        const QStringList part = paths.mid(start, Keys::kGalleryMaxItems);
+        for (int i = 0; i < part.size(); ++i)
+            sendFile(roomId, part.at(i), QString(), threadRoot, account, spoiler, id, i);
+        // the core runs commands side by side: send_gallery waits there
+        // until all `count` items are prepared, and keeps their order
+        QVariantMap cmd{{"cmd", "send_gallery"}, {"room_id", roomId}, {"gallery", id}, {"count", part.size()}};
+        if (account >= 0)
+            cmd.insert("account", account);
+        if (!threadRoot.isEmpty())
+            cmd.insert("thread_root", threadRoot);
+        if (start == 0 && !caption.trimmed().isEmpty())
+            cmd.insert("caption", caption.trimmed());
+        m_outgoing.append({ cmd, nullptr });
+    }
+    sendInOrder();
+}
+
 void Media::sendFile(const QString &roomId, const QString &path, const QString &caption,
-                     const QString &threadRoot, int account, bool spoiler)
+                     const QString &threadRoot, int account, bool spoiler, const QString &gallery, int galleryIndex)
 {
     QSet<QString> waiting;
     for (const Outgoing &o : m_outgoing)
@@ -380,6 +402,10 @@ void Media::sendFile(const QString &roomId, const QString &path, const QString &
         cmd.insert("caption", caption.trimmed());
     if (spoiler)
         cmd.insert("spoiler", true);
+    if (!gallery.isEmpty()) {
+        cmd.insert("gallery", gallery);
+        cmd.insert("gallery_index", qMax(0, galleryIndex));
+    }
 
     // pictures go out the way Element expects them: upright, at most 2048 px
     // on the long side when the setting asks for it, with their size and a
@@ -705,9 +731,12 @@ void Media::sendVoice(const QString &roomId, const QString &path, qint64 duratio
     sendInOrder();
 }
 
-void Media::getMedia(const QString &roomId, const QString &eventId, bool thumb)
+void Media::getMedia(const QString &roomId, const QString &eventId, bool thumb, int index)
 {
-    emit command({{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", thumb}});
+    QVariantMap cmd{{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", thumb}};
+    if (index >= 0)
+        cmd.insert("index", index);
+    emit command(cmd);
 }
 
 QString Media::stagingRoot()
@@ -715,7 +744,7 @@ QString Media::stagingRoot()
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QLatin1Char('/') + QLatin1String(Keys::kSaveStagingDir);
 }
 
-void Media::exportMedia(const QString &roomId, const QString &eventId)
+void Media::exportMedia(const QString &roomId, const QString &eventId, int index)
 {
     // a folder of its own: two saves of one name never meet there
     const QString dir = ShareCopy::freshDir(stagingRoot());
@@ -723,7 +752,10 @@ void Media::exportMedia(const QString &roomId, const QString &eventId)
         emit errorOccurred(QStringLiteral("get_media"), QStringLiteral("no staging folder"));
         return;
     }
-    emit command({{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", false}, {"dest_dir", dir}});
+    QVariantMap cmd{{"cmd", "get_media"}, {"room_id", roomId}, {"event_id", eventId}, {"thumb", false}, {"dest_dir", dir}};
+    if (index >= 0)
+        cmd.insert("index", index);
+    emit command(cmd);
 }
 
 void Media::exported(const QString &eventId, const QString &path, bool voice)

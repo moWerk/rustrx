@@ -826,7 +826,8 @@ impl Core {
 
     /// A file; a picture carries its size and a thumbnail made by the UI,
     /// a video its size, duration and a frame as thumbnail, a voice message
-    /// its duration.
+    /// its duration. With `gallery`, a picture or video is kept as an item
+    /// of that gallery message (MSC4274) until send_gallery sends it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn send_file(
         &self,
@@ -845,69 +846,58 @@ impl Core {
         thread_root: Option<&str>,
         spoiler: bool,
         reply_to: Option<&str>,
+        gallery: Option<(&str, usize)>,
     ) -> Result<()> {
         let room = self.room(room_id).await?;
-        let path = PathBuf::from(path);
-        // the UI's type (from the content) first: a shared photo whose name had
-        // no known extension went out as an unknown file, not as a picture
-        let mime = mime
-            .and_then(|m| m.parse::<mime::Mime>().ok())
-            .filter(|m| *m != mime::APPLICATION_OCTET_STREAM)
-            .unwrap_or_else(|| mime_guess::from_path(&path).first_or_octet_stream());
-        let tl = self.timeline_target(&room, thread_root).await?;
-        let dim = |n: Option<u64>| n.and_then(|n| UInt::try_from(n).ok());
-        let mut config = AttachmentConfig::default();
-        // a file the app may not read (a memory card outside its sandbox)
-        // or an empty one goes out as nothing anyone can open: said here
-        let len = async { tokio::fs::File::open(&path).await?.metadata().await }
-            .await
-            .with_context(|| format!("cannot read {}", path.display()))?
-            .len();
-        if len == 0 {
-            bail!("{} is empty", path.display());
-        }
-        let size = UInt::try_from(len).ok();
-        if mime.type_() == mime::VIDEO {
-            // other clients size the player and show the length before loading
-            config.info = Some(AttachmentInfo::Video(BaseVideoInfo {
-                width: dim(w),
-                height: dim(h),
-                duration: duration_ms.map(Duration::from_millis),
-                size,
-                blurhash,
-                ..Default::default()
-            }));
-        } else if let (Some(w), Some(h)) = (dim(w), dim(h)) {
-            config.info = Some(AttachmentInfo::Image(BaseImageInfo {
-                width: Some(w),
-                height: Some(h),
-                size,
-                blurhash,
-                ..Default::default()
-            }));
-        }
-        if let (Some(tp), Some(w), Some(h)) = (thumb_path, dim(thumb_w), dim(thumb_h)) {
-            if let Ok(data) = tokio::fs::read(&tp).await {
-                let size = UInt::try_from(data.len() as u64).unwrap_or_default();
-                config.thumbnail = Some(Thumbnail {
-                    data,
-                    content_type: mime::IMAGE_JPEG,
-                    width: w,
-                    height: h,
-                    size,
-                });
+        let prepared = prepared_attachment(path, mime, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, spoiler).await;
+        // a gallery's item that cannot go: marked failed, so send_gallery
+        // does not wait for it
+        let (path, mime, mut config) = match prepared {
+            Ok(p) => p,
+            Err(e) => {
+                if let Some((id, at)) = gallery {
+                    if let Ok(mut pending) = pending_galleries().lock() {
+                        pending.entry(gallery_key(room.room_id().as_str(), id)).or_default().insert(at, None);
+                    }
+                }
+                return Err(e);
             }
-            super::checks::remove_if_made_for_sending(std::path::Path::new(&tp)).await;
+        };
+        if let Some((id, at)) = gallery {
+            if voice || !(mime.type_() == mime::IMAGE || mime.type_() == mime::VIDEO) {
+                if let Ok(mut pending) = pending_galleries().lock() {
+                    pending.entry(gallery_key(room.room_id().as_str(), id)).or_default().insert(at, None);
+                }
+                bail!("a gallery holds pictures and videos only");
+            }
+            let info = config.info.take().unwrap_or_else(|| {
+                if mime.type_() == mime::VIDEO {
+                    AttachmentInfo::Video(BaseVideoInfo::default())
+                } else {
+                    AttachmentInfo::Image(BaseImageInfo::default())
+                }
+            });
+            let item = matrix_sdk_ui::timeline::GalleryItemInfo {
+                source: AttachmentSource::File(path),
+                content_type: mime,
+                attachment_info: info,
+                caption: None,
+                thumbnail: config.thumbnail.take(),
+                extra_content: config.extra_content.take(),
+            };
+            let mut pending = pending_galleries().lock().map_err(|_| anyhow!("gallery: poisoned"))?;
+            let items = pending.entry(gallery_key(room.room_id().as_str(), id)).or_default();
+            if at >= crate::consts::GALLERY_MESSAGE_MAX_ITEMS {
+                items.insert(at, None);
+                bail!("a gallery holds at most {} items", crate::consts::GALLERY_MESSAGE_MAX_ITEMS);
+            }
+            items.insert(at, Some(item));
+            return Ok(());
         }
+        let tl = self.timeline_target(&room, thread_root).await?;
         if let Some(caption) = caption {
             config.caption = Some(TextMessageEventContent::markdown(caption));
         }
-        // a voice message: other clients show it as one (a player, not a file)
-        if voice {
-            let duration = duration_ms.map(Duration::from_millis);
-            config.info = Some(AttachmentInfo::Voice(BaseAudioInfo { duration, size, ..Default::default() }));
-        }
-        config.extra_content = spoiler_content(&mime, spoiler);
         // a reply (a voice message recorded while replying)
         if let Some(reply) = reply_to {
             config.in_reply_to = Some(EventId::parse(reply)?);
@@ -915,6 +905,63 @@ impl Core {
         // through the send queue: the message shows at once as a local
         // echo with its upload progress, instead of only once uploaded
         tl.send_attachment(path, mime, config).use_send_queue().await?;
+        Ok(())
+    }
+
+    /// The items send_file kept for this gallery, as one gallery message
+    /// with the caption (several pictures in one message, MSC4274); one
+    /// item alone goes as a picture or video of its own, as other clients
+    /// show that one best. None kept (each refused before): an error.
+    pub(crate) async fn send_gallery(
+        &self,
+        room_id: &str,
+        gallery: &str,
+        caption: Option<&str>,
+        thread_root: Option<&str>,
+        count: Option<usize>,
+    ) -> Result<()> {
+        let room = self.room(room_id).await?;
+        let key = gallery_key(room.room_id().as_str(), gallery);
+        // the items' send_file commands run beside this one: wait until
+        // each has come (prepared or failed), at most GALLERY_WAIT
+        let started = std::time::Instant::now();
+        loop {
+            let done = {
+                let pending = pending_galleries().lock().map_err(|_| anyhow!("gallery: poisoned"))?;
+                gallery_complete(pending.get(&key), count)
+            };
+            if done || started.elapsed() >= crate::consts::GALLERY_WAIT {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let items = gallery_items(
+            pending_galleries().lock().map_err(|_| anyhow!("gallery: poisoned"))?.remove(&key).unwrap_or_default(),
+        );
+        let tl = self.timeline_target(&room, thread_root).await?;
+        let caption = caption.map(TextMessageEventContent::markdown);
+        let count = items.len();
+        let mut items = items.into_iter();
+        match (items.next(), count) {
+            (None, _) => bail!("the gallery has no items"),
+            (Some(one), 1) => {
+                let AttachmentSource::File(path) = one.source else { bail!("gallery: no file") };
+                let mut config = AttachmentConfig::default();
+                config.info = Some(one.attachment_info);
+                config.thumbnail = one.thumbnail;
+                config.extra_content = one.extra_content;
+                config.caption = caption;
+                tl.send_attachment(path, one.content_type, config).use_send_queue().await?;
+            }
+            (Some(first), _) => {
+                let mut config = matrix_sdk_ui::timeline::GalleryConfig::new().add_item(first).caption(caption);
+                for item in items {
+                    config = config.add_item(item);
+                }
+                tracing::info!(items = count, "send_gallery");
+                tl.send_gallery(config).await?;
+            }
+        }
         Ok(())
     }
 
@@ -982,7 +1029,12 @@ impl Core {
                 tl.items().await.iter().rev().filter_map(|i| i.as_event()).find(|e| e.identifier() == id).cloned()
             }
         };
-        let target = EditTarget::of(item.as_ref().and_then(|i| i.content().as_message()).map(|m| m.msgtype()));
+        let msgtype = item.as_ref().and_then(|i| i.content().as_message()).map(|m| m.msgtype());
+        // the SDK edits a caption of one file only (the UI offers no edit)
+        if matches!(msgtype, Some(MessageType::Gallery(_))) {
+            bail!("a gallery cannot be edited");
+        }
+        let target = EditTarget::of(msgtype);
         let edited = edit_of(&target, body, emotes, mentions, &rooms);
         tl.edit(&id, edited).await?;
         Ok(())
@@ -1418,7 +1470,10 @@ impl Core {
         }
     }
 
-    pub(crate) async fn get_media(&'static self, room_id: &str, event_id: &str, thumb: bool, dest_dir: Option<String>) -> Result<()> {
+    /// `index`: the item of a gallery message (MSC4274), fetched, cached
+    /// and exported as that picture alone would be; its own cache name.
+    pub(crate) async fn get_media(&'static self, room_id: &str, event_id: &str, thumb: bool, dest_dir: Option<String>,
+                                  index: Option<usize>) -> Result<()> {
         let t = std::time::Instant::now();
         let generation = self.generation().await;
         let room = self.room(room_id).await?;
@@ -1436,6 +1491,11 @@ impl Core {
         // what the event says of its file: the type, and the size where the
         // file itself is asked (a thumbnail's own size is not known)
         let msgtype = item.content().as_message().map(|m| m.msgtype());
+        let one = match index {
+            Some(i) => Some(msgtype.and_then(|m| crate::serialize::gallery_item(m, i)).context("no such gallery item")?),
+            None => None,
+        };
+        let msgtype = if one.is_some() { one.as_ref() } else { msgtype };
         let (mime, size) = match msgtype {
             Some(MessageType::Image(c)) => (c.info.as_ref().and_then(|i| i.mimetype.clone()),
                                             c.info.as_ref().and_then(|i| i.size).filter(|_| !thumb)),
@@ -1453,7 +1513,10 @@ impl Core {
         // the cache's name by room and event, which no other pair shares
         // (files of 0.8.3 and before, by the event id's letters and digits,
         // are no longer looked for and go with the sweep)
-        let stem = format!("{}{}", crate::serialize::cache_name(&[room.room_id().as_str(), event_id]), if thumb { "-thumb" } else { "" });
+        let item_no = index.map(|i| i.to_string());
+        let mut name_parts = vec![room.room_id().as_str(), event_id];
+        name_parts.extend(item_no.as_deref());
+        let stem = format!("{}{}", crate::serialize::cache_name(&name_parts), if thumb { "-thumb" } else { "" });
         // the file from an earlier run, under any name this function gives
         // (below); not for an edited message whose file may be another one
         // (one whose caption alone changed keeps its file)
@@ -1478,7 +1541,7 @@ impl Core {
             tokio::task::spawn_blocking(move || media_cache::touch(&touched));
             tracing::debug!(target: "rustrx::perf", cached = true, ms = t.elapsed().as_millis() as u64, "get_media");
             self.emit(json!({"ev": "media", "room_id": room.room_id().as_str(), "event_id": event_id,
-                             "thumb": thumb, "exported": false, "path": p.to_string_lossy()}));
+                             "index": index, "thumb": thumb, "exported": false, "path": p.to_string_lossy()}));
             return Ok(());
         }
         let bytes = match &cached {
@@ -1547,7 +1610,7 @@ impl Core {
         tracing::debug!(target: "rustrx::perf", cached = cached.is_some(), bytes = len,
                         ms = t.elapsed().as_millis() as u64, "get_media");
         self.emit(json!({"ev": "media", "room_id": room.room_id().as_str(), "event_id": event_id,
-                         "thumb": thumb, "exported": exported, "voice": voice,
+                         "index": index, "thumb": thumb, "exported": exported, "voice": voice,
                          "path": path.to_string_lossy()}));
         Ok(())
     }
@@ -1822,6 +1885,8 @@ fn carries_key(msgtype: &MessageType) -> bool {
         MessageType::File(c) => enc(&c.source) || thumb(c.info.as_ref().and_then(|i| i.thumbnail_source.as_ref())),
         MessageType::Audio(c) => enc(&c.source),
         MessageType::Location(l) => thumb(l.info.as_ref().and_then(|i| i.thumbnail_source.as_ref())),
+        MessageType::Gallery(g) => (0..g.itemtypes.len())
+            .any(|i| crate::serialize::gallery_item(msgtype, i).is_some_and(|m| carries_key(&m))),
         _ => false,
     }
 }
@@ -2519,6 +2584,26 @@ pub(crate) fn in_thread(event: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::protocol::MentionArg;
+
+    /// send_gallery and its items' send_file run side by side (the C2,
+    /// 12-08: three pictures picked, the gallery sent with two). It waits
+    /// until `count` have come, prepared or failed, and keeps their order
+    /// whatever order they came in. Planted-bugs: complete on the first
+    /// item; a failed item counted as missing (a wait for ever); the
+    /// items in arrival order.
+    #[test]
+    fn a_gallery_waits_for_its_items_and_keeps_their_order() {
+        let mut slots: std::collections::BTreeMap<usize, Option<&str>> = Default::default();
+        assert!(!gallery_complete(None::<&std::collections::BTreeMap<usize, Option<&str>>>, Some(3)));
+        slots.insert(2, Some("c"));
+        slots.insert(0, Some("a"));
+        assert!(!gallery_complete(Some(&slots), Some(3)));
+        slots.insert(1, None);
+        assert!(gallery_complete(Some(&slots), Some(3)));
+        // without a count (an older UI): what is there
+        assert!(gallery_complete(Some(&slots), None));
+        assert_eq!(gallery_items(slots), vec!["a", "c"]);
+    }
 
     /// What the date jump tells the user when the server finds nothing.
     /// Planted-bug: call M_NOT_FOUND "unsupported" (a room with no
@@ -3290,5 +3375,110 @@ mod tests {
         assert_eq!(first_page(100), 170);
         assert_eq!(first_page(1000), 200);
         assert_eq!(first_page(u64::MAX), 200);
+    }
+}
+
+/// A file as send_file sends it: its path, its type (the UI's, from the
+/// content, else guessed from the name) and its attachment config (size,
+/// thumbnail, blurhash, spoiler, voice); no caption or reply yet.
+#[allow(clippy::too_many_arguments)]
+async fn prepared_attachment(
+    path: String,
+    mime: Option<&str>,
+    w: Option<u64>,
+    h: Option<u64>,
+    thumb_path: Option<String>,
+    thumb_w: Option<u64>,
+    thumb_h: Option<u64>,
+    blurhash: Option<String>,
+    voice: bool,
+    duration_ms: Option<u64>,
+    spoiler: bool,
+) -> Result<(PathBuf, mime::Mime, AttachmentConfig)> {
+    let path = PathBuf::from(path);
+    // the UI's type (from the content) first: a shared photo whose name had
+    // no known extension went out as an unknown file, not as a picture
+    let mime = mime
+        .and_then(|m| m.parse::<mime::Mime>().ok())
+        .filter(|m| *m != mime::APPLICATION_OCTET_STREAM)
+        .unwrap_or_else(|| mime_guess::from_path(&path).first_or_octet_stream());
+    let dim = |n: Option<u64>| n.and_then(|n| UInt::try_from(n).ok());
+    let mut config = AttachmentConfig::default();
+    // a file the app may not read (a memory card outside its sandbox)
+    // or an empty one goes out as nothing anyone can open: said here
+    let len = async { tokio::fs::File::open(&path).await?.metadata().await }
+        .await
+        .with_context(|| format!("cannot read {}", path.display()))?
+        .len();
+    if len == 0 {
+        bail!("{} is empty", path.display());
+    }
+    let size = UInt::try_from(len).ok();
+    if mime.type_() == mime::VIDEO {
+        // other clients size the player and show the length before loading
+        config.info = Some(AttachmentInfo::Video(BaseVideoInfo {
+            width: dim(w),
+            height: dim(h),
+            duration: duration_ms.map(Duration::from_millis),
+            size,
+            blurhash,
+            ..Default::default()
+        }));
+    } else if let (Some(w), Some(h)) = (dim(w), dim(h)) {
+        config.info = Some(AttachmentInfo::Image(BaseImageInfo {
+            width: Some(w),
+            height: Some(h),
+            size,
+            blurhash,
+            ..Default::default()
+        }));
+    }
+    if let (Some(tp), Some(w), Some(h)) = (thumb_path, dim(thumb_w), dim(thumb_h)) {
+        if let Ok(data) = tokio::fs::read(&tp).await {
+            let size = UInt::try_from(data.len() as u64).unwrap_or_default();
+            config.thumbnail = Some(Thumbnail {
+                data,
+                content_type: mime::IMAGE_JPEG,
+                width: w,
+                height: h,
+                size,
+            });
+        }
+        super::checks::remove_if_made_for_sending(std::path::Path::new(&tp)).await;
+    }
+    // a voice message: other clients show it as one (a player, not a file)
+    if voice {
+        let duration = duration_ms.map(Duration::from_millis);
+        config.info = Some(AttachmentInfo::Voice(BaseAudioInfo { duration, size, ..Default::default() }));
+    }
+    config.extra_content = spoiler_content(&mime, spoiler);
+    Ok((path, mime, config))
+}
+
+/// The gallery items send_file keeps until send_gallery, by room and the
+/// UI's id for the gallery.
+/// Each item by its place in the gallery; None: it failed (left out).
+type PendingGallery = std::collections::BTreeMap<usize, Option<matrix_sdk_ui::timeline::GalleryItemInfo>>;
+
+fn pending_galleries() -> &'static std::sync::Mutex<HashMap<String, PendingGallery>> {
+    static PENDING: std::sync::OnceLock<std::sync::Mutex<HashMap<String, PendingGallery>>> = std::sync::OnceLock::new();
+    PENDING.get_or_init(Default::default)
+}
+
+fn gallery_key(room_id: &str, id: &str) -> String {
+    format!("{room_id} {id}")
+}
+
+/// A gallery's items in their order, the failed ones left out; once
+/// `count` of them have come (or without a count, those there are).
+fn gallery_items<T>(slots: std::collections::BTreeMap<usize, Option<T>>) -> Vec<T> {
+    slots.into_values().flatten().collect()
+}
+
+/// Whether every item send_gallery waits for has come (prepared or failed).
+fn gallery_complete<T>(slots: Option<&std::collections::BTreeMap<usize, Option<T>>>, count: Option<usize>) -> bool {
+    match count {
+        Some(n) => slots.map_or(0, |s| s.len()) >= n,
+        None => true,
     }
 }

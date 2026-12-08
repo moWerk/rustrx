@@ -452,7 +452,8 @@ Page {
                         id: joinPicture
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
-                        source: page.preview.avatar_mxc ? rustrx.emotePath(page.preview.avatar_mxc) : ""
+                        // an invitation's picture only while they show (MSC4278)
+                        source: page.preview.avatar_mxc && !(page.state_ === "invited" && !app.inviteAvatars) ? rustrx.emotePath(page.preview.avatar_mxc) : ""
                         // clip: true would cut a square
                         layer.enabled: app.avatarRadius > 0
                         layer.effect: RoundMask { radius: app.avatarRadius }

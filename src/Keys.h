@@ -297,6 +297,9 @@ static const int kUploadMaxEdge = 2048;
 static const int kUploadJpegQuality = 88;
 // the thumbnail sent with a picture
 static const int kThumbEdge = 800;
+// the items of one gallery message (MSC4274) at most; more chosen go as
+// several galleries (the core's GALLERY_MESSAGE_MAX_ITEMS)
+static const int kGalleryMaxItems = 20;
 static const int kThumbJpegQuality = 80;
 // a video's first frame for its thumbnail: Sailfish's own helper (the
 // Videos permission lets the sandbox run it), given this long before the

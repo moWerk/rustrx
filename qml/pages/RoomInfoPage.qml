@@ -618,7 +618,7 @@ Page {
                     sourceSize.width: width
                     sourceSize.height: height
                     source: page.trust === "unsigned" ? "image://theme/icon-s-high-importance" : "image://theme/icon-m-acknowledge"
-                    color: page.trust === "unsigned" ? Theme.errorColor : Tunables.securityComplete
+                    color: page.trust === "unsigned" ? Theme.errorColor : app.okColour
                 }
                 Label {
                     id: trustLabel

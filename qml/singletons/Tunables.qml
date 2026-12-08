@@ -80,6 +80,15 @@ QtObject {
     readonly property color codeBackground: "#101010"
     readonly property color codeColour: "#ffffff"
     readonly property string codeFont: "Liberation Mono"
+    // the code's colours by kind (0.9.3 B2, code-blocks.js highlight), on
+    // the near-black box whatever the ambience: keywords, strings,
+    // comments, numbers, a diff's added and removed lines
+    readonly property string codeKeyword: "#c678dd"
+    readonly property string codeString: "#98c379"
+    readonly property string codeComment: "#7f848e"
+    readonly property string codeNumber: "#d19a66"
+    readonly property string codeAdded: "#98c379"
+    readonly property string codeRemoved: "#e06c75"
     // preview cards (join, space), opacity of highlightBackgroundColor
     readonly property real cardOpacity: 0.3
     // emoji picker background, opacity of highlightDimmerColor

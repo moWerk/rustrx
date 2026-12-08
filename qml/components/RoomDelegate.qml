@@ -202,7 +202,9 @@ ListItem {
             sourceSize.height: avatarSize
             // the version makes a changed picture load past Qt's image cache
             // a stranger's invitation without its picture, if so set
-            source: model.avatar_path && !(invited && model.inviter_known !== true && !app.strangerInvites)
+            // an invitation's picture: not from strangers while they are off,
+            // none at all while "Pictures in invitations" is off (MSC4278)
+            source: model.avatar_path && !(invited && ((model.inviter_known !== true && !app.strangerInvites) || !app.inviteAvatars))
                     ? (rounded && item.avatarRounding === "provider"
                        ? "image://rxavatar/" + model.avatar_path + "?v=" + (model.avatar_v || 0) + "&r=" + Math.round(app.avatarRadius * 1000)
                        : rustrx.picture(model.avatar_path) + "?v=" + (model.avatar_v || 0))
@@ -464,7 +466,7 @@ ListItem {
                 visible: !invited && model.is_dm === true && !!model.dm_user
                          && rustrx.verifiedVersion >= 0 && rustrx.verifiedIn(item.account, model.dm_user)
                 anchors.verticalCenter: parent.verticalCenter
-                source: visible ? "image://theme/icon-s-accept?" + Tunables.securityComplete : ""
+                source: visible ? "image://theme/icon-s-accept?" + app.okColour : ""
                 sourceSize.width: item.previewIconSize
                 sourceSize.height: item.previewIconSize
             }
@@ -522,7 +524,7 @@ ListItem {
         id: favStar
         anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; top: age.bottom; topMargin: Theme.paddingSmall }
         visible: model.is_fav && !invited
-        source: "image://theme/icon-s-favorite?" + Tunables.favStarColor
+        source: "image://theme/icon-s-favorite?" + app.favStarColour
         sourceSize.width: Theme.iconSizeExtraSmall
         sourceSize.height: Theme.iconSizeExtraSmall
     }
@@ -533,7 +535,7 @@ ListItem {
         active: item.favGlow && favStar.visible
         sourceComponent: Image {
             opacity: Math.max(0, (app.favGlow - Tunables.favSparkleFrom) / (1 - Tunables.favSparkleFrom))
-            source: "image://theme/icon-s-favorite?" + Tunables.favSparkleColor
+            source: "image://theme/icon-s-favorite?" + app.favSparkleColour
             sourceSize.width: Theme.iconSizeExtraSmall
             sourceSize.height: Theme.iconSizeExtraSmall
         }

@@ -17,7 +17,11 @@ needs_node = pytest.mark.skipif(not NODE, reason="node not installed")
 
 
 def run(expr):
-    src = (ROOT / "qml/code-blocks.js").read_text(encoding="utf-8").replace(".pragma library", "")
+    # its .import of markup.js as Qt does it: that file's functions as Markup
+    markup = (ROOT / "qml/markup.js").read_text(encoding="utf-8").replace(".pragma library", "")
+    src = (ROOT / "qml/code-blocks.js").read_text(encoding="utf-8").replace(".pragma library", "") \
+        .replace('.import "markup.js" as Markup', "")
+    src = "var Markup = (function () {\n" + markup + "\nreturn { escaped: escaped } })()\n" + src
     script = src + "\nprocess.stdout.write(JSON.stringify(%s))" % expr
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
@@ -129,6 +133,105 @@ def test_code_box_look():
     assert 'codeBackground: "#101010"' in t and 'codeColour: "#ffffff"' in t and 'codeFont: "Liberation Mono"' in t
     m = code("qml/components/MessageText.qml")
     box = m[m.index("id: codeBox"):]
-    assert "textFormat: Text.PlainText" in box
+    # plain text unless highlight() gave the coloured StyledText (0.9.3)
+    assert "textFormat: box.coloured.length ? Text.StyledText : Text.PlainText" in box
+    assert "text: box.coloured.length ? box.coloured : box.partText" in box
     assert "color: Tunables.codeColour" in box and "font.family: Tunables.codeFont" in box
     assert "color: Tunables.codeBackground" in box
+
+
+# ---- 0.9.3 B2: syntax colours ----
+
+PALETTE = '{keyword: "#k", string: "#s", comment: "#c", number: "#n", added: "#a", removed: "#r"}'
+
+
+def hl(src, lang=""):
+    return run("highlight(%s, %s, %s)" % (json.dumps(src), json.dumps(lang), PALETTE))
+
+
+def toks(src, lang):
+    return [(t["k"], t["s"]) for t in run("tokens(%s, %s)" % (json.dumps(src), json.dumps(lang)))]
+
+
+@needs_node
+def test_parts_carry_the_language():
+    """The model's language mark is taken off the code and kept beside it
+    (planted-bug: the mark left in the text, "<rustrx-lang>rust" shown in
+    the box)."""
+    assert run("parts(%s)" % json.dumps("<rustrx-code><rustrx-lang>rust</rustrx-lang>x &lt; 1</rustrx-code>")) \
+        == [{"code": True, "text": "x < 1", "lang": "rust"}]
+    # a block without one: as before, no lang field
+    assert run("parts('<rustrx-code>x</rustrx-code>')") == [{"code": True, "text": "x"}]
+
+
+@needs_node
+@pytest.mark.parametrize("src, lang, want", [
+    ("let x = 1; // n", "rust", [("keyword", "let"), ("", " x = "), ("number", "1"), ("", "; "), ("comment", "// n")]),
+    # a lifetime is no string, a char is (planted-bug: "'a" ran to the line's end)
+    ("fn f<'a>(c: char) { 'x' }", "rust", [("keyword", "fn"), ("", " f<'a>(c: "), ("keyword", "char"), ("", ") { "),
+                                          ("string", "'x'"), ("", " }")]),
+    # an escaped quote stays in the string
+    ('"a\\"b" c', "js", [("string", '"a\\"b"'), ("", " c")]),
+    ("def f(): # x", "python", [("keyword", "def"), ("", " f(): "), ("comment", "# x")]),
+    ('"""a\n#b"""', "python", [("string", '"""a\n#b"""')]),
+    # "$#" and "a#b" are no comment in a shell (planted-bug: the rest of the line grey)
+    ("echo $# a#b # c", "sh", [("keyword", "echo"), ("", " $# a#b "), ("comment", "# c")]),
+    ("SELECT a FROM t -- x", "sql", [("keyword", "SELECT"), ("", " a "), ("keyword", "FROM"), ("", " t "), ("comment", "-- x")]),
+    # a number inside a word is the word's
+    ("x1 = 0x1F", "js", [("", "x1 = "), ("number", "0x1F")]),
+    ("<a href='x'><!-- c --></a>", "xml", [("keyword", "<a"), ("", " href="), ("string", "'x'"), ("", ">"),
+                                          ("comment", "<!-- c -->"), ("keyword", "</a"), ("", ">")]),
+    ("@@ -1 +1 @@\n-a\n+b\n c", "diff", [("keyword", "@@ -1 +1 @@\n"), ("removed", "-a\n"), ("added", "+b\n"), ("", " c")]),
+])
+def test_tokens(src, lang, want):
+    assert toks(src, lang) == want
+
+
+@needs_node
+def test_styled_keeps_the_layout_and_escapes():
+    """StyledText folds spaces and new lines, so they come as &nbsp; and
+    <br> where PlainText would draw them (planted-bug: indents lost, every
+    line one); the code's own "<", "&" and quotes escaped, never markup
+    (planted-bug: "</font><b>" in a string closed the colour)."""
+    out = hl("fn x() {\n    a  b\n\tc\n}", "rust")
+    assert out == ('<font color="#k">fn</font> x() {<br>&nbsp;&nbsp;&nbsp;&nbsp;a &nbsp;b<br>'
+                   '&nbsp;&nbsp;&nbsp;&nbsp;c<br>}')
+    out = hl('let s = "</font><b>&amp;";', "rust")
+    assert "<b>" not in out and "&lt;/font&gt;&lt;b&gt;&amp;amp;" in out
+    assert re.sub(r'<font color="#[a-z]">|</font>|<br>', "", out).count("<") == 0
+
+
+@needs_node
+def test_no_colours_without_a_language_or_when_long():
+    """Prose in a block, an unknown language and code past maxHighlight
+    stay plain (planted-bug: every block guessed as something)."""
+    assert hl("hello there, this is text", "") == ""
+    assert hl("x", "brainfuck") == ""
+    assert hl("let a = 1;\n" * 2000, "rust") == ""
+    # a guess only where the code says so
+    assert run("[guess('#!/bin/bash\\necho'), guess('#include <a.h>\\nint x;'), guess('[1, 2]'), guess('[not json')]") \
+        == ["sh", "cpp", "json", ""]
+
+
+@needs_node
+def test_cache_is_bounded():
+    """Scrolling back finds a block coloured already, and the cache keeps
+    at most cacheMax blocks (planted-bug: unbounded, every code block of a
+    long chat held)."""
+    out = run("(function(){ for (var i = 0; i < 100; i++) highlight('let a = ' + i + ';', 'rust', %s);"
+              " return [cacheKeys.length, Object.keys(cache).length, cacheMax] })()" % PALETTE)
+    assert out[0] == out[1] == out[2] == 48
+
+
+def test_language_mark_is_the_models_only():
+    """Only TimelineModel::codeLanguage's names reach the mark, and every
+    name it gives is one code-blocks.js knows (planted-bug: an alias mapped
+    to a name without keywords, the block silently plain)."""
+    cpp = (ROOT / "src/TimelineModel.cpp").read_text(encoding="utf-8")
+    table = cpp[cpp.index("QString TimelineModel::codeLanguage"):]
+    table = table[:table.index("};")]
+    names = set(re.findall(r'\{ "[^"]+", "([^"]+)" \}', table))
+    js = (ROOT / "qml/code-blocks.js").read_text(encoding="utf-8")
+    langs = js[js.index("var langs = {"):js.index("\n}\n", js.index("var langs = {"))]
+    known = set(re.findall(r"^    (\w+): \{", langs, re.M))
+    assert names and names <= known, names - known

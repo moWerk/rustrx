@@ -92,12 +92,14 @@ impl Default for AutoSave {
 }
 
 /// Whether a room's pictures and videos wait for a tap, as the UI's
-/// app.mediaLoadsIn says (harbour-rustrx.qml): "never", or "private"
-/// outside direct chats and invite-only rooms; any other value loads.
+/// app.mediaLoadsIn says (harbour-rustrx.qml, media-previews.js): "never",
+/// or "private" outside direct chats and the rooms MSC4278 counts as
+/// private (invite, knock, restricted, knock_restricted); any other value
+/// loads.
 fn held(autoload: &str, is_dm: bool, join_rule: &str) -> bool {
     match autoload {
         "never" => true,
-        "private" => !(is_dm || join_rule == "invite"),
+        "private" => !(is_dm || matches!(join_rule, "invite" | "knock" | "restricted" | "knock_restricted")),
         _ => false,
     }
 }
@@ -531,7 +533,13 @@ mod tests {
         assert!(!held("private", true, "public"));
         assert!(!held("private", false, "invite"));
         assert!(held("private", false, "public"));
-        assert!(held("private", false, "knock"));
+        // MSC4278's private rooms (media-previews.js privateRoom)
+        assert!(!held("private", false, "knock"));
+        assert!(!held("private", false, "restricted"));
+        assert!(!held("private", false, "knock_restricted"));
+        // no join rule known: public, as the MSC says
+        assert!(held("private", false, ""));
+        assert!(held("private", false, "custom"));
         assert!(!held("always", false, "public"));
         assert!(!held("", false, "public"));
     }

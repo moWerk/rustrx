@@ -291,3 +291,39 @@ def test_colour_lead_colours_the_thread_line_sender_only():
     assert got == '<font color="%s">A&amp;B</font>: hello' % colour("@ab:x")
     assert js('colourLead("Other: hi", "A&B", "@ab:x", %s)' % json.dumps(COLOURS)) == "Other: hi"
     assert js('colourLead(%s, "A&B", "", %s)' % (json.dumps(html), json.dumps(COLOURS))) == html
+
+
+# ---- 0.9.3 I3: monochrome ----
+
+@needs_node
+@pytest.mark.parametrize("rgb, light", [((0.2, 0.6, 1.0), False), ((0.9, 0.3, 0.1), True), ((0.5, 0.5, 0.5), False)])
+def test_monochrome_shades_are_the_highlights(rgb, light):
+    """Every shade keeps the highlight's hue and saturation (planted-bug:
+    palette() used, the rainbow stayed), the lightness in distinct steps in
+    the readable band of the ambience (planted-bug: one shade for all)."""
+    out = js("shades(%f, %f, %f, %s)" % (rgb + (json.dumps(light),)))
+    assert len(out) == 4 and len(set(out)) == 4
+    h0, l0, s0 = colorsys.rgb_to_hls(*rgb)
+    band = (0.22, 0.46) if light else (0.55, 0.85)
+    for c in out:
+        h, l, s = hls(c)
+        if s0 > 0.05:
+            assert hue_distance(h, h0) < 0.02
+        assert band[0] - 0.01 <= l <= band[1] + 0.01
+
+
+def test_monochrome_reaches_every_colour_source():
+    """The switch works at the sources, so no place keeps its own colour
+    (planted-bug: a component reading Tunables.securityComplete or the
+    star's yellow directly stayed green or yellow)."""
+    app = (ROOT / "qml/harbour-rustrx.qml").read_text(encoding="utf-8")
+    assert "readonly property var senderColours: monochrome ? monoShades" in app
+    assert "var c = monochrome ? monoShades : Tunables.accountColours" in app
+    for p in (ROOT / "qml").rglob("*.qml"):
+        if p.name == "harbour-rustrx.qml":
+            continue
+        s = p.read_text(encoding="utf-8")
+        for name in ("Tunables.securityComplete", "Tunables.favStarColor", "Tunables.favSparkleColor", "Tunables.accountColours"):
+            assert name not in s, (p.name, name)
+    main = (ROOT / "qml/pages/MainPage.qml").read_text(encoding="utf-8")
+    assert 'property color tint: app.monochrome ? Theme.highlightColor : "transparent"' in main

@@ -272,7 +272,7 @@ SilicaFlickable {
         Note {
             kind: "intro"
             horizontalAlignment: Text.AlignHCenter
-            color: tab.complete ? Tunables.securityComplete : Theme.highlightColor
+            color: tab.complete ? app.okColour : Theme.highlightColor
             text: tab.complete
                   //% "Everything that protects your messages is active."
                   ? qsTrId("rustrx-la-security-ok")

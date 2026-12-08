@@ -18,11 +18,13 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
+import "../gallery-grid.js" as GalleryKeys
 
 // Pictures, full screen: pinch or double tap to zoom; a swipe left or
 // right goes to the next older or newer picture of the list it was opened
 // from (the chat, a thread, Media and files), as Jolla Gallery's full
-// screen view goes through its grid. A zoomed picture pans; it zooms out
+// screen view goes through its grid; opened on a gallery message's picture
+// (MSC4274), through that gallery's pictures. A zoomed picture pans; it zooms out
 // before a swipe moves on. A swipe down on the whole picture leaves, as in
 // Jolla Gallery; a swipe up opens the menu (Save). Only the picture shown
 // fetches its full file; the one coming in during a swipe shows what is
@@ -42,6 +44,13 @@ Page {
     // rustrx.galleryPictures): its pictures are the swipe's; none: this one only
     property var rows: null
     readonly property bool listed: !!rows && typeof rows.pictureIds === "function"
+    // a gallery message (MSC4274): its items (the core's `items`), the one
+    // opened, and the model that has their paths (rustrx.timeline or
+    // rustrx.thread); the swipe goes through its pictures only
+    property var galleryItems: null
+    property int galleryIndex: -1
+    property var itemsFrom: null
+    readonly property bool inGallery: !!galleryItems && galleryItems.length > 0 && !!itemsFrom
     readonly property bool fromGallery: rows === rustrx.galleryPictures
     readonly property bool plain: !eventId.length
     // the picture shown, for the save
@@ -71,8 +80,15 @@ Page {
 
     allowedOrientations: Orientation.All
 
-    // a row's picture: { thumb_path, media_path, mime, has_thumb }
-    function rowOf(id) {
+    // a row's picture: { thumb_path, media_path, mime, has_thumb }; a
+    // gallery's item by its key (the event and the item's index)
+    function rowOf(id, itemNo) {
+        if (itemNo >= 0 && inGallery) {
+            var key = GalleryKeys.key(id, itemNo)
+            var it = galleryItems[itemNo] || {}
+            return { thumb_path: itemsFrom.thumbPathOf(key), media_path: itemsFrom.mediaPath(key),
+                     mime: it.mime || "", has_thumb: !!it.has_thumb }
+        }
         if (listed) {
             var row = rows.rowOfEvent(id)
             if (row >= 0) return rows.get(row)
@@ -91,20 +107,26 @@ Page {
         return !shown.length || rustrx.isPicture(shown)
     }
     function sync() {
-        var ids = listed ? rows.pictureIds(eventId) : [eventId]
         var i
+        if (inGallery) {
+            if (!pictures.count)
+                for (i = 0; i < galleryItems.length; ++i)
+                    if ((galleryItems[i] || {}).type === "image") pictures.append({ eventId: eventId, itemNo: i })
+            return
+        }
+        var ids = listed ? rows.pictureIds(eventId) : [eventId]
         if (!pictures.count) {
             for (i = 0; i < ids.length; ++i)
-                if (ids[i] === eventId || drawable(rowOf(ids[i]))) pictures.append({ eventId: ids[i] })
+                if (ids[i] === eventId || drawable(rowOf(ids[i], -1))) pictures.append({ eventId: ids[i], itemNo: -1 })
             return
         }
         var first = ids.indexOf(pictures.get(0).eventId)
         var last = ids.indexOf(pictures.get(pictures.count - 1).eventId)
         for (i = first - 1; i >= 0; --i)
-            if (drawable(rowOf(ids[i]))) pictures.insert(0, { eventId: ids[i] })
+            if (drawable(rowOf(ids[i], -1))) pictures.insert(0, { eventId: ids[i], itemNo: -1 })
         if (last >= 0)
             for (i = last + 1; i < ids.length; ++i)
-                if (drawable(rowOf(ids[i]))) pictures.append({ eventId: ids[i] })
+                if (drawable(rowOf(ids[i], -1))) pictures.append({ eventId: ids[i], itemNo: -1 })
     }
     // not while a swipe runs, and the one shown put back in place after:
     // twice on the C2 a picture stayed half off screen after a swipe (the
@@ -125,7 +147,7 @@ Page {
     Component.onCompleted: {
         sync()
         for (var i = 0; i < pictures.count; ++i)
-            if (pictures.get(i).eventId === eventId) {
+            if (pictures.get(i).eventId === eventId && (!inGallery || pictures.get(i).itemNo === galleryIndex)) {
                 view.currentIndex = i
                 view.positionViewAtIndex(i, ListView.Beginning)
                 break
@@ -182,18 +204,24 @@ Page {
             height: view.height
 
             readonly property string eventId: model.eventId
+            // a gallery's item (-1: the event's own picture), and the key
+            // its paths come under
+            readonly property int itemNo: model.itemNo
+            readonly property string key: itemNo >= 0 ? GalleryKeys.key(eventId, itemNo) : eventId
+            // the one the page was opened on
+            readonly property bool opener: eventId === page.eventId && (itemNo < 0 || itemNo === page.galleryIndex)
             readonly property bool current: ListView.isCurrentItem
             // shown and still: the fetch of the full file starts
             readonly property bool settled: current && !view.moving && page.opened
-            property var row: page.rowOf(eventId)
-            readonly property string mime: eventId === page.eventId && page.mime.length ? page.mime : (row.mime || "")
+            property var row: page.rowOf(eventId, itemNo)
+            readonly property string mime: opener && page.mime.length ? page.mime : (row.mime || "")
             readonly property bool isGif: mime === "image/gif"
             readonly property bool fullLoaded: !!(row.media_path && row.media_path.length)
-                                               || (eventId === page.eventId && page.fullLoaded)
+                                               || (opener && page.fullLoaded)
             // (a full file that is no picture drawn here leaves the thumbnail, UC2)
             readonly property string source: row.media_path && row.media_path.length && rustrx.isPicture(row.media_path)
                                              ? row.media_path
-                                             : (row.thumb_path || (eventId === page.eventId ? page.source : ""))
+                                             : (row.thumb_path || (opener ? page.source : ""))
             property bool asked
             // the full picture could not be fetched: no spinner forever (0.8 audit)
             property string failure
@@ -272,8 +300,8 @@ Page {
                 if (!settled || asked || fullLoaded) return
                 asked = true
                 if (row.has_thumb && !(row.thumb_path && row.thumb_path.length))
-                    rustrx.getMedia(page.roomId, eventId, true)
-                rustrx.getMedia(page.roomId, eventId, false)
+                    rustrx.getMedia(page.roomId, eventId, true, itemNo)
+                rustrx.getMedia(page.roomId, eventId, false, itemNo)
             }
             onSettledChanged: fetch()
             Component.onCompleted: fetch()
@@ -284,12 +312,12 @@ Page {
             }
 
             Connections {
-                target: page.listed ? page.rows : rustrx.timeline
+                target: page.listed ? page.rows : page.inGallery ? page.itemsFrom : rustrx.timeline
                 // the full image (or its thumbnail) is in the cache
                 onMediaChanged: {
-                    if (eventId !== slide.eventId) return
-                    slide.row = page.listed ? page.rowOf(slide.eventId)
-                                            : { media_path: rustrx.timeline.mediaPath(slide.eventId) }
+                    if (eventId !== slide.key) return
+                    slide.row = page.listed || page.inGallery ? page.rowOf(slide.eventId, slide.itemNo)
+                                                              : { media_path: rustrx.timeline.mediaPath(slide.eventId) }
                     if (slide.fullLoaded) slide.failure = ""
                 }
             }
@@ -365,7 +393,7 @@ Page {
                         //% "Save"
                         text: qsTrId("rustrx-me-save")
                         enabled: !page.exportingId.length
-                        onClicked: { page.exportingId = slide.eventId; rustrx.exportMedia(page.roomId, slide.eventId) }
+                        onClicked: { page.exportingId = slide.eventId; rustrx.exportMedia(page.roomId, slide.eventId, slide.itemNo) }
                     }
                 }
 

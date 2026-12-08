@@ -202,7 +202,18 @@ pub(crate) enum Command {
         spoiler: Option<bool>,
         /// an answer to this message (a voice message recorded as a reply)
         reply_to: Option<String>,
+        /// an item of the gallery message (MSC4274) of this id: kept until
+        /// send_gallery with the same id sends them all as one message
+        gallery: Option<String>,
+        /// its place in that gallery (send_gallery keeps this order)
+        gallery_index: Option<u64>,
     },
+    /// The items send_file kept under `gallery`, in their order, as one
+    /// gallery message (MSC4274) with the caption; one item alone goes as
+    /// a picture or video of its own. `count`: how many send_file sent
+    /// for it; commands run side by side, so it waits for them (at most
+    /// GALLERY_WAIT), and an item that failed is left out.
+    SendGallery { room_id: String, gallery: String, caption: Option<String>, thread_root: Option<String>, count: Option<u64> },
     React { room_id: String, event_id: String, key: String },
     /// A sent event (event_id) is redacted, a local echo (txn_id) discarded.
     Redact { room_id: String, event_id: Option<String>, txn_id: Option<String>, reason: Option<String> },
@@ -255,8 +266,15 @@ pub(crate) enum Command {
     /// (sliding sync brings none; the classic sync sends changes by itself)
     GetPresence { user_id: String },
     /// The picture (or its thumbnail) of an event, into the media cache;
-    /// with dest_dir a copy for other apps. Answered by "media".
-    GetMedia { room_id: String, event_id: String, thumb: Option<bool>, dest_dir: Option<String> },
+    /// with dest_dir a copy for other apps. Answered by "media". `index`:
+    /// that item of a gallery message (MSC4274).
+    GetMedia {
+        room_id: String,
+        event_id: String,
+        thumb: Option<bool>,
+        dest_dir: Option<String>,
+        index: Option<u64>,
+    },
     /// A custom emoji's picture (an mxc:// address from a message or a
     /// reaction), small, into the emote cache. Answered by "emote".
     FetchEmote { mxc: String },
@@ -484,6 +502,11 @@ pub(crate) enum Command {
     InviteRules,
     /// Every invitation turned away by the server, or none: "invite_rules".
     SetInviteRules { block: bool },
+    /// The account's media preview setting (MSC4278, the account data
+    /// io.element.msc4278.media_preview_config; the core sends it as
+    /// "media_preview_config" at each login and on every change): writes it: `media_previews` "on", "private" or "off", `invite_avatars`
+    /// "on" or "off"; an absent one stays. "media_preview_config" after.
+    SetMediaPreviewConfig { media_previews: Option<String>, invite_avatars: Option<String> },
     /// One person for their page (in a room: power, what we may do): "user_info".
     UserInfo { user_id: String, room_id: Option<String> },
     /// A person's picture large (as user_info takes it): "avatar_full".
@@ -744,7 +767,7 @@ mod tests {
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
         "open_media", "media_more", "close_media", "open_polls", "polls_more", "close_polls",
-        "push_set", "push_remove", "push_check", "push_handle", "send_file", "react", "redact", "edit", "forward",
+        "push_set", "push_remove", "push_check", "push_handle", "send_file", "send_gallery", "react", "redact", "edit", "forward",
         "poll_vote", "poll_start", "poll_end", "poll_edit", "report", "event_source", "edit_history", "mark_read", "mark_unread", "typing", "set_presence", "get_presence", "get_media",
         "fetch_emote", "url_preview", "image_packs", "add_user_emote", "add_user_emote_file",
         "pack_list", "pack_create", "pack_edit", "pack_remove", "pack_enable",
@@ -755,7 +778,7 @@ mod tests {
         "join_room", "leave_room", "left_rooms", "forget_room", "forget_rooms", "decline_and_block", "join_by_id_or_alias", "post_log", "room_preview", "knock", "knock_withdraw", "room_link",
         "set_join_rule", "space_open", "space_close", "space_add_child", "space_remove_child",
         "space_leave", "create_dm", "create_room", "room_members", "set_room_name",
-        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "search_index", "refresh_rooms", "rooms_resync", "ignored_users", "invite_rules", "set_invite_rules", "user_info", "avatar_full", "shared_rooms", "member_names", "kick", "ban", "unban",
+        "set_room_avatar", "set_own_avatar", "own_room_profile", "set_own_room_name", "set_own_room_avatar", "set_room_topic", "invite", "search", "search_rooms", "search_messages", "search_index", "refresh_rooms", "rooms_resync", "ignored_users", "invite_rules", "set_invite_rules", "set_media_preview_config", "user_info", "avatar_full", "shared_rooms", "member_names", "kick", "ban", "unban",
         "room_settings", "set_user_level", "set_level", "set_history_visibility", "set_guest_access",
         "enable_encryption", "set_directory_visibility", "set_aliases", "add_alias", "remove_alias",
         "set_server_acl", "upgrade_room", "pin", "report_room", "report_user",
@@ -776,7 +799,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 290;
+    const REQUIRED_FIELDS: usize = 292;
 
 
     /// The names serde knows, from its own error for an unknown tag

@@ -32,7 +32,7 @@ Image {
     visible: level.length > 0
     sourceSize.width: size
     sourceSize.height: size
-    source: level === "good" ? "image://theme/icon-m-acknowledge?" + Tunables.securityComplete
+    source: level === "good" ? "image://theme/icon-m-acknowledge?" + app.okColour
           : level === "bad" ? "image://theme/icon-m-clear?" + Theme.errorColor
           : ""
 }

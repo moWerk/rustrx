@@ -81,6 +81,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(QString presenceMode READ presenceMode WRITE setPresenceMode NOTIFY presenceModeChanged)
     Q_PROPERTY(bool chatDetails READ chatDetails WRITE setChatDetails NOTIFY chatDetailsChanged)
     Q_PROPERTY(bool strangerInvites READ strangerInvites WRITE setStrangerInvites NOTIFY strangerInvitesChanged)
+    Q_PROPERTY(bool inviteAvatars READ inviteAvatars WRITE setInviteAvatars NOTIFY inviteAvatarsChanged)
     Q_PROPERTY(bool notifyText READ notifyText WRITE setNotifyText NOTIFY notifyTextChanged)
     Q_PROPERTY(QString closedMode READ closedMode WRITE setClosedMode NOTIFY closedModeChanged)
     Q_PROPERTY(bool closedModeWithPush READ closedModeWithPush WRITE setClosedModeWithPush NOTIFY closedModeWithPushChanged)
@@ -119,6 +120,8 @@ public:
     void setChatDetails(bool v) { set("chatDetails", v); }
     bool strangerInvites() const { return get("strangerInvites").toBool(); }
     void setStrangerInvites(bool v) { set("strangerInvites", v); }
+    bool inviteAvatars() const { return get("inviteAvatars").toBool(); }
+    void setInviteAvatars(bool v) { set("inviteAvatars", v); }
     bool notifyText() const { return get("notifyText").toBool(); }
     void setNotifyText(bool v) { set("notifyText", v); }
     QString closedMode() const { return get("closedMode").toString(); }
@@ -170,6 +173,7 @@ signals:
     void presenceModeChanged();
     void chatDetailsChanged();
     void strangerInvitesChanged();
+    void inviteAvatarsChanged();
     void notifyTextChanged();
     void closedModeChanged();
     void closedModeWithPushChanged();

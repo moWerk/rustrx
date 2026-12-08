@@ -161,6 +161,71 @@ function stillIn(text, picked) {
     return out
 }
 
+// the mention chips over the field (0.9.3 B1): each picked person whose
+// name is still in the text, once, in the order they were picked
+function chips(text, picked) {
+    var out = [], seen = {}
+    var still = stillIn(text, picked || [])
+    for (var i = 0; i < still.length; i++) {
+        if (seen[still[i].user_id]) continue
+        seen[still[i].user_id] = true
+        out.push(still[i])
+    }
+    return out
+}
+
+// where name stands in text as a mention: [start, end) of each place it
+// stands on its own (the text's start or a space before it, no letter or
+// digit after it)
+function places(text, name) {
+    var out = []
+    if (!name || !name.length) return out
+    var at = text.indexOf(name)
+    while (at >= 0) {
+        var end = at + name.length
+        var before = at === 0 ? "" : text.charAt(at - 1)
+        var after = end < text.length ? text.charAt(end) : ""
+        if ((before === "" || /\s/.test(before)) && !/[0-9A-Za-z\u00C0-\u024F]/.test(after)) out.push([at, end])
+        at = text.indexOf(name, end)
+    }
+    return out
+}
+
+// the text without that mention (a chip's x): every place the name stands
+// goes, with the space after it, as one unit: { text, cursor }
+function removeMention(text, name, cursor) {
+    var p = places(text, name)
+    for (var i = p.length - 1; i >= 0; i--) {
+        var start = p[i][0], end = p[i][1]
+        if (text.charAt(end) === " ") end++
+        text = text.slice(0, start) + text.slice(end)
+        if (cursor > start) cursor = Math.max(start, cursor - (end - start))
+    }
+    return { text: text, cursor: cursor }
+}
+
+// a single character deleted inside a picked name (Backspace at its end,
+// Delete at its start): the whole name goes, with the space after it, as
+// one unit. { text, cursor,
+// user_id, name } or null for any other change
+function deletedInto(oldText, newText, picked) {
+    if (newText.length !== oldText.length - 1) return null
+    var i = 0
+    while (i < newText.length && newText.charAt(i) === oldText.charAt(i)) i++
+    if (oldText.slice(i + 1) !== newText.slice(i)) return null
+    for (var k = 0; k < (picked || []).length; k++) {
+        var p = places(oldText, picked[k].name)
+        for (var j = 0; j < p.length; j++) {
+            if (i < p[j][0] || i >= p[j][1]) continue
+            var start = p[j][0]
+            var rest = oldText.slice(p[j][1])
+            if (rest.charAt(0) === " ") rest = rest.slice(1)
+            return { text: oldText.slice(0, start) + rest, cursor: start, user_id: picked[k].user_id, name: picked[k].name }
+        }
+    }
+    return null
+}
+
 // a mention put in at the cursor (a tap on a sender's name), written as the
 // "@" list writes one, "name ", with a space before it where the text
 // before the cursor does not end in one: { text, cursor }
