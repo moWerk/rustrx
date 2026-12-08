@@ -407,6 +407,8 @@ pub(crate) enum Command {
         join_rule: Option<String>,
         /// false: only people of one's own server may ever join (m.federate)
         federate: Option<bool>,
+        /// a call room (MSC3417, Element's video room), not with `space`
+        call_room: Option<bool>,
     },
     /// Answered by "members".
     RoomMembers { room_id: String },
@@ -615,6 +617,9 @@ pub(crate) enum Command {
     RtcHangup,
     /// The microphone of the native call off (`on`) or on again.
     RtcMute { on: bool },
+    /// Hold a native call: our microphone and the others' voices muted
+    /// here (MatrixRTC has no hold of its own); false takes it back.
+    RtcHold { on: bool },
     // --- 1:1 calls (legacy m.call.*; the call itself is the UI's) ---
     /// One m.call.* event (VOIP_TYPES), its content as the UI built it;
     /// answered by "voip_sent".
@@ -732,13 +737,13 @@ mod tests {
         "unignore_user", "storage_info", "clear_media", "account_options", "change_password", "deactivate_account",
         "delete_other_devices", "own_qr", "set_time_zone",
         "call_start", "call_message", "call_end", "knock_answer", "knock_seen", "call_decline",
-        "rtc_call", "rtc_pick", "rtc_hangup", "rtc_mute",
+        "rtc_call", "rtc_pick", "rtc_hangup", "rtc_mute", "rtc_hold",
         "voip_send", "turn_server", "dev_ring",
     ];
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 280;
+    const REQUIRED_FIELDS: usize = 281;
 
 
     /// The names serde knows, from its own error for an unknown tag

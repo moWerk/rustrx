@@ -531,8 +531,12 @@ impl Core {
         parent: Option<&str>,
         join_rule: Option<&str>,
         federate: bool,
+        call_room: bool,
     ) -> Result<()> {
         use matrix_sdk::ruma::events::room::join_rules::{AllowRule, JoinRule, Restricted, RoomJoinRulesEventContent};
+        if space && call_room {
+            bail!("a space cannot be a call room");
+        }
         let client = self.client().await?;
         let mut req = create_room::v3::Request::new();
         req.name = name.map(str::to_owned);
@@ -547,7 +551,7 @@ impl Core {
             let content = RoomEncryptionEventContent::with_recommended_defaults();
             req.initial_state.push(InitialStateEvent::with_empty_state_key(content).to_raw_any());
         }
-        if let Some(content) = creation_content(space, federate) {
+        if let Some(content) = creation_content(space, call_room, federate) {
             req.creation_content = Some(matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked());
         }
         // who may join, when not public: invite (the preset's), ask to
@@ -580,6 +584,11 @@ impl Core {
         });
         for t in call::CALL_MEMBER_TYPES {
             events[t] = json!(0);
+        }
+        // a call room's call is its own: nobody but admins adds widgets
+        // (Element's video rooms, createRoom.ts)
+        if call_room {
+            events[call::WIDGETS_TYPE] = json!(POWER_ADMIN);
         }
         // in a space only admins post (its rooms are its state)
         let mut levels = json!({ "events": events });
@@ -1023,10 +1032,12 @@ fn directory_server(server: Option<&str>) -> Result<Option<OwnedServerName>> {
 /// A new room's m.room.create content beyond the server's own: a space's
 /// type, and m.federate false for a room only the own server's people may
 /// ever join (fixed for good). None when neither.
-fn creation_content(space: bool, federate: bool) -> Option<Value> {
+fn creation_content(space: bool, call_room: bool, federate: bool) -> Option<Value> {
     let mut c = serde_json::Map::new();
     if space {
         c.insert("type".into(), json!("m.space"));
+    } else if call_room {
+        c.insert("type".into(), json!(call::CALL_ROOM_TYPE));
     }
     if !federate {
         c.insert("m.federate".into(), json!(false));
@@ -1251,10 +1262,17 @@ mod tests {
     /// space type when federate is off.
     #[test]
     fn creation_content_only_what_was_asked() {
-        assert_eq!(creation_content(false, true), None);
-        assert_eq!(creation_content(true, true), Some(json!({"type": "m.space"})));
-        assert_eq!(creation_content(false, false), Some(json!({"m.federate": false})));
-        assert_eq!(creation_content(true, false), Some(json!({"type": "m.space", "m.federate": false})));
+        assert_eq!(creation_content(false, false, true), None);
+        assert_eq!(creation_content(true, false, true), Some(json!({"type": "m.space"})));
+        assert_eq!(creation_content(false, false, false), Some(json!({"m.federate": false})));
+        assert_eq!(creation_content(true, false, false), Some(json!({"type": "m.space", "m.federate": false})));
+        // a call room, Element's video room (MSC3417); the type the SDK reads back
+        assert_eq!(creation_content(false, true, true), Some(json!({"type": "org.matrix.msc3417.call"})));
+        assert_eq!(creation_content(false, true, false), Some(json!({"type": "org.matrix.msc3417.call", "m.federate": false})));
+        assert_eq!(
+            matrix_sdk::ruma::room::RoomType::from(call::CALL_ROOM_TYPE),
+            matrix_sdk::ruma::room::RoomType::Call
+        );
     }
 
     /// A space named as a shared room goes (any case); a space of its own

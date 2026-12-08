@@ -18,8 +18,11 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Nemo.Notifications 1.0
 import Nemo.KeepAlive 1.2
+import Nemo.Ngf 1.0
+import Nemo.Configuration 1.0
 import "components"
 import "reply-wait.js" as ReplyWait
+import "tones.js" as Tones
 
 // Notifications and, in background mode, the wake job, apart from the pages
 // (harbour-rustrx.qml reaches this as `service`).
@@ -51,6 +54,50 @@ Item {
     property alias showBackgroundLine: cfg.showBackgroundLine
     // the accounts this phone shows no notifications of (accountSilent)
     property alias silentAccounts: cfg.silentAccounts
+
+    // The sounds of rings and messages (tones.js): the phone's by default,
+    // through the categories' feedback; a chosen tone (App > Notifications,
+    // or the room's own) is played here through ngfd, in the very event the
+    // category names, with only its file given: ngfd keeps the ringer
+    // volume (x-ringtone-volume), the profile's silence and its in-call
+    // rules. The category then has no sound of its own. lipstick plays no
+    // sound in Do not disturb, nor do these.
+    ConfigurationValue { id: doNotDisturb; key: "/lipstick/do_not_disturb"; defaultValue: false }
+    function userOf(account) {
+        var all = rustrx.accounts
+        for (var i = 0; i < all.length; i++) if (all[i].key === account) return all[i].user_id || ""
+        return ""
+    }
+    // kind: "ring" or "message"; "" the phone's own
+    function toneFor(account, roomId, kind) {
+        return Tones.toneFor(Tones.parse(cfg.roomTones), userOf(account), roomId, kind,
+                             kind === "ring" ? cfg.ringtone : cfg.messageTone)
+    }
+    function roomTone(userId, roomId, kind) {
+        return Tones.roomTone(Tones.parse(cfg.roomTones), userId, roomId, kind)
+    }
+    function setRoomTone(userId, roomId, kind, file) {
+        cfg.roomTones = Tones.withRoomTone(Tones.parse(cfg.roomTones), userId, roomId, kind, file)
+    }
+    // a message's chosen sound, once (the LED is the category's,
+    // communication_led, while the line is up)
+    NonGraphicalFeedback {
+        id: messageTone
+        event: "chat_exists"
+        property string file
+        properties: [
+            NgfProperty { name: "sound.filename"; value: messageTone.file },
+            NgfProperty { name: "media.leds"; value: false }
+        ]
+    }
+    // the chosen message sound of each room's line, by noteKey ("" none)
+    property var noteTones: ({})
+    function playMessageTone(file) {
+        if (!file || doNotDisturb.value === true) return
+        messageTone.stop()
+        messageTone.file = file
+        messageTone.play()
+    }
 
     Connections {
         target: rustrx
@@ -272,6 +319,10 @@ Item {
     function publishRoom(n, account, roomId, eventId) {
         rustrx.notePosted(account, roomId, eventId || "", offeredEmoji(eventId))
         n.publish()
+        // a chosen sound with each line that shows its banner (a quiet
+        // update, the text of a push arriving, has none)
+        var tone = noteTones[noteKey(account, roomId)]
+        if (tone && (n.previewSummary !== "" || n.previewBody !== "")) playMessageTone(tone)
     }
     // each names its account (as text: the arguments arrive as written)
     function roomActions(account, roomId, eventId) {
@@ -360,8 +411,14 @@ Item {
             roomNotifications[k] = n
         }
         // a line taken over from an earlier process keeps the category it
-        // was posted with (before 0.4.8 x-nemo.messaging.im, no vibration)
-        n.category = "x-harbour-rustrx.message"
+        // was posted with (before 0.4.8 x-nemo.messaging.im, no vibration);
+        // with a chosen sound, the one without the phone's (Tones); kept
+        // here by the line's key, as a line taken over has no property for it
+        var tone = toneFor(account, roomId, "message")
+        var tones = noteTones
+        tones[k] = tone
+        noteTones = tones
+        n.category = tone ? "x-harbour-rustrx.messagetone" : "x-harbour-rustrx.message"
         return n
     }
     // count: the room's own notification count, as the server and the SDK
@@ -449,7 +506,8 @@ Item {
         takeOverOld()
         stopRinging(roomId)
         var n = ringComponent.createObject(service, { roomId: roomId, eventId: eventId, ring: ring, account: account,
-                                                      senderName: senderName, quiet: quiet === true })
+                                                      senderName: senderName, quiet: quiet === true,
+                                                      tone: ring ? toneFor(account, roomId, "ring") : "" })
         // who calls and from where stays inside Rustrx when chat names do (Privacy)
         n.summary = !chatDetails
                 //: notification title when chat names stay inside Rustrx
@@ -474,6 +532,7 @@ Item {
         // Answer and Decline only while it rings
         rustrx.noteRinging(account, roomId, eventId, n.expiry.interval)
         n.publish()
+        n.startTone()
         var r = ringing
         r[roomId] = n
         ringing = r
@@ -636,11 +695,37 @@ Item {
             // is closed in its place, this one is never posted
             property var adopted
             property Timer expiry: Timer { onTriggered: service.stopRinging(ringNote.roomId, true) }
+            // a chosen ringtone ("" the phone's, the category's feedback):
+            // played here in ngfd's voip_ringtone event, only its file
+            // given, and stopped with the ring; ngfd also stops it at its
+            // timeout, the ring's lifetime
+            property string tone
+            readonly property bool ownTone: ring && !quiet && !silenced && tone !== "" && debugSilentRings.value !== true
+            // asked to play before its connection to ngfd is up (a new
+            // object's): played once it is
+            property bool toneWanted
+            property NonGraphicalFeedback toneEvent: NonGraphicalFeedback {
+                event: "voip_ringtone"
+                properties: [
+                    NgfProperty { name: "sound.filename"; value: ringNote.tone },
+                    NgfProperty { name: "play.timeout"; value: Math.max(1000, ringNote.expiry.interval) }
+                ]
+                onConnectedChanged: if (connected && ringNote.toneWanted && ringNote.ownTone) play()
+            }
+            function startTone() {
+                if (!ownTone || doNotDisturb.value === true) return
+                toneWanted = true
+                if (toneEvent.connected) toneEvent.play()
+            }
+            onOwnToneChanged: if (!ownTone) { toneWanted = false; toneEvent.stop() }
+            Component.onDestruction: toneEvent.stop()
             appName: "Rustrx"
             appIcon: "harbour-rustrx"
             // a ringing call: the VoIP ringtone, the display on
             // (notificationcategories/)
-            category: ring && !quiet ? (silenced || debugSilentRings.value === true ? "x-harbour-rustrx.silenced" : "x-harbour-rustrx.call") : "x-harbour-rustrx.message"
+            category: ring && !quiet ? (silenced || debugSilentRings.value === true ? "x-harbour-rustrx.silenced"
+                                        : tone !== "" ? "x-harbour-rustrx.ringtone" : "x-harbour-rustrx.call")
+                                     : "x-harbour-rustrx.message"
             urgency: ring && !quiet ? Notification.Critical : Notification.Normal
             isTransient: false
             remoteActions: [
@@ -1057,13 +1142,20 @@ Item {
         // a classic call's (no event id) rang quietly when it came as a message's
         // (a ring a volume key silenced stays silent)
         var silenced = old.category === "x-harbour-rustrx.silenced"
-        var loud = old.category === "x-harbour-rustrx.call" || silenced
+        var loud = old.category === "x-harbour-rustrx.call" || old.category === "x-harbour-rustrx.ringtone" || silenced
         var classic = ring.eventId === ""
         var n = ringComponent.createObject(service, { roomId: ring.roomId, eventId: ring.eventId, account: ring.account,
                                                       ring: loud || classic, quiet: !loud && classic, adopted: old,
-                                                      silenced: silenced })
+                                                      silenced: silenced,
+                                                      // only a ring that played a chosen tone plays it on: one
+                                                      // ringing with the phone's goes on with lipstick's
+                                                      tone: old.category === "x-harbour-rustrx.ringtone" ? toneFor(ring.account, ring.roomId, "ring") : "" })
         n.expiry.interval = left
         n.expiry.start()
+        // the earlier process's own tone went with it (ngfd forgets a
+        // client that leaves the bus; at worst its timeout ends it): this
+        // one plays on
+        n.startTone()
         var r = ringing
         r[ring.roomId] = n
         ringing = r

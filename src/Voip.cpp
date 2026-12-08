@@ -128,6 +128,103 @@ QStringList Voip::mids(const QString &sdp)
     return out;
 }
 
+// webrtcbin names the payloads of the pad's caps (Opus) in its
+// descriptions, whatever the transceiver's preferences add: the
+// telephone-event our rtpdtmfsrc sends is written into the audio m-line
+QString Voip::withTelephoneEvent(const QString &sdp, int pt)
+{
+    if (pt <= 0 || telephoneEventPt(sdp) > 0)
+        return sdp;
+    QStringList lines = sdp.split(QStringLiteral("\r\n"));
+    bool inAudio = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString &l = lines.at(i);
+        if (l.startsWith(QLatin1String("m="))) {
+            inAudio = l.startsWith(QLatin1String("m=audio "));
+            if (inAudio)
+                lines[i] = l + QLatin1Char(' ') + QString::number(pt);
+            continue;
+        }
+        if (inAudio && l.startsWith(QLatin1String("a=rtpmap:"))) {
+            lines.insert(i + 1, QStringLiteral("a=rtpmap:%1 telephone-event/48000").arg(pt));
+            lines.insert(i + 2, QStringLiteral("a=fmtp:%1 0-16").arg(pt));
+            inAudio = false;   // once, after the first codec
+            i += 2;
+        }
+    }
+    return lines.join(QStringLiteral("\r\n"));
+}
+
+int Voip::telephoneEventPt(const QString &sdp)
+{
+    static const QRegularExpression rtpmap(QStringLiteral("^a=rtpmap:(\\d+) telephone-event/48000\\b"),
+                                           QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+    for (const QString &section : sections(sdp)) {
+        if (section.section(QLatin1Char(' '), 0, 0) != QLatin1String("audio"))
+            continue;
+        const QRegularExpressionMatch m = rtpmap.match(section);
+        return m.hasMatch() ? m.captured(1).toInt() : -1;
+    }
+    return -1;
+}
+
+int Voip::dtmfEvent(QChar key)
+{
+    static const QString keys = QStringLiteral("0123456789*#ABCD");
+    return keys.indexOf(key.toUpper());
+}
+
+void Voip::dial(const QString &key)
+{
+    const int event = key.size() == 1 ? dtmfEvent(key.at(0)) : -1;
+    if (event < 0 || !canDial() || !m_pipe || m_state != QLatin1String("connected"))
+        return;
+    GstElement *dtmf = gst_bin_get_by_name(GST_BIN(m_pipe), "dtmf");
+    if (!dtmf)
+        return;
+    auto send = [dtmf, event](bool start) {
+        GstStructure *s = start
+                ? gst_structure_new("dtmf-event", "type", G_TYPE_INT, 1, "number", G_TYPE_INT, event,
+                                    "volume", G_TYPE_INT, 25, "start", G_TYPE_BOOLEAN, TRUE, nullptr)
+                : gst_structure_new("dtmf-event", "type", G_TYPE_INT, 1, "start", G_TYPE_BOOLEAN, FALSE, nullptr);
+        // an upstream event into its own source pad: the element's
+        // send_event would look for a sink pad, which a source has none of
+        GstPad *pad = gst_element_get_static_pad(dtmf, "src");
+        if (pad) {
+            gst_pad_send_event(pad, gst_event_new_custom(GST_EVENT_CUSTOM_UPSTREAM, s));
+            gst_object_unref(pad);
+        } else {
+            gst_structure_free(s);
+        }
+    };
+    send(true);
+    // the key's length: as a phone's tone, about 160 ms
+    const int gen = m_pipeGen.load();
+    QTimer::singleShot(Keys::kVoipDtmfMs, this, [this, dtmf, send, gen]() {
+        if (gen == m_pipeGen.load())
+            send(false);
+        gst_object_unref(dtmf);
+    });
+    qInfo() << "voip: a key sent";
+}
+
+QString Voip::audioDirection(const QString &sdp)
+{
+    static const char *const kinds[] = { "sendrecv", "sendonly", "recvonly", "inactive" };
+    for (const QString &section : sections(sdp)) {
+        if (section.section(QLatin1Char(' '), 0, 0) != QLatin1String("audio"))
+            continue;
+        for (const QString &line : section.split(QLatin1Char('\n'))) {
+            const QString l = line.trimmed();
+            for (const char *k : kinds)
+                if (l == QLatin1String("a=") + QLatin1String(k))
+                    return QLatin1String(k);
+        }
+        return QStringLiteral("sendrecv");
+    }
+    return QStringLiteral("sendrecv");
+}
+
 bool Voip::hasMedia(const QString &sdp, const QString &media)
 {
     for (const QString &section : sections(sdp)) {
@@ -326,10 +423,65 @@ void Voip::setMuted(bool on)
     if (on == m_muted)
         return;
     m_muted = on;
-    if (m_volume)
-        g_object_set(m_volume, "mute", on ? TRUE : FALSE, nullptr);
+    applyAudioGates();
     // a video call's far end shows it (Element: the muted microphone)
     sendMetadata();
+    emit changed();
+}
+
+// The microphone sends while neither muted nor on hold (ours or the far
+// end's); the far end's sound plays while we do not hold the call (held
+// by them, they send nothing anyway).
+void Voip::applyAudioGates()
+{
+    if (m_volume)
+        g_object_set(m_volume, "mute", m_muted || m_held || m_heldByPeer ? TRUE : FALSE, nullptr);
+    if (GstElement *far = m_pipe ? gst_bin_get_by_name(GST_BIN(m_pipe), "farvol") : nullptr) {
+        g_object_set(far, "mute", m_held ? TRUE : FALSE, nullptr);
+        gst_object_unref(far);
+    }
+}
+
+// Hold as matrix-js-sdk does it (MSC2746): each of our transceivers sends
+// only (one that only received, the far end's video without our camera,
+// does nothing), in a renegotiation; the far end answers that it receives
+// only, and takes it as being held. Taken back, each goes back.
+void Voip::setHoldDirections(bool hold)
+{
+    if (!m_webrtc)
+        return;
+    GArray *all = nullptr;
+    g_signal_emit_by_name(m_webrtc, "get-transceivers", &all);
+    for (guint i = 0; all && i < all->len; ++i) {
+        GstWebRTCRTPTransceiver *t = g_array_index(all, GstWebRTCRTPTransceiver *, i);
+        const int dir = intProperty(t, "direction", GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV);
+        int want = dir;
+        if (hold && dir == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV)
+            want = GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY;
+        else if (hold && dir == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY)
+            want = GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE;
+        else if (!hold && dir == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDONLY)
+            want = GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_SENDRECV;
+        else if (!hold && dir == GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_INACTIVE)
+            want = GST_WEBRTC_RTP_TRANSCEIVER_DIRECTION_RECVONLY;
+        if (want != dir)
+            g_object_set(t, "direction", want, nullptr);
+    }
+    if (all)
+        g_array_unref(all);
+}
+
+// Our hold, during a connected call, not while a renegotiation of ours
+// waits for its answer (the page's button waits, as the camera's does)
+void Voip::setHeld(bool on)
+{
+    if (on == m_held || m_state != QLatin1String("connected") || !m_webrtc || m_makingOffer)
+        return;
+    m_held = on;
+    qInfo() << "voip: hold" << (on ? "on" : "off");
+    applyAudioGates();
+    setHoldDirections(on);
+    offerAgain();
     emit changed();
 }
 
@@ -401,6 +553,8 @@ QVariantMap Voip::status() const
              { "sends_video", m_sendsVideo }, { "negotiating", m_makingOffer },
              { "remote_video_muted", m_remoteVideoMuted }, { "speaker", m_speaker },
              { "video_active", videoActive() }, { "aec_resets", m_aecResets },
+             { "held", m_held }, { "held_by_peer", m_heldByPeer },
+             { "can_dial", canDial() }, { "dtmf_in", m_dtmfIn.load() },
              { "remote_frames", m_remoteFrames->frames() }, { "local_frames", m_localFrames->frames() },
              // the next call's test settings (tests: they last one call)
              { "test_tone", m_testTone }, { "aec", m_aec } };
@@ -642,8 +796,15 @@ void Voip::reset()
     m_sendsVideo = m_makingOffer = m_answerSent = false;
     m_offerAsked.store(0);
     m_videoPt = m_opusPt = 0;
+    m_dtmfPt = 0;
+    m_dtmfAgreed = false;
+    m_remoteDtmf = false;
     m_localSdp.clear();
     m_streamId.clear();
+    if (m_held || m_heldByPeer) {
+        m_held = m_heldByPeer = false;
+        emit changed();
+    }
     if (m_muted || m_speaker) {
         m_muted = false;
         if (m_speaker) {
@@ -904,6 +1065,11 @@ bool Voip::startPipeline()
     m_opusPt = opus > 0 ? opus : 111;
     const int vp8 = m_offerer ? -1 : payloadType(m_remoteOffer, QStringLiteral("video"), QStringLiteral("VP8"));
     m_videoPt = vp8 > 0 ? vp8 : Keys::kVoipVideoPt;
+    // key presses (RFC 4733): offered where asked, answered where offered
+    const int dtmf = m_offerer ? -1 : telephoneEventPt(m_remoteOffer);
+    m_dtmfPt = m_offerer ? (m_offerDtmf ? 101 : 0) : (dtmf > 0 ? dtmf : 0);
+    m_dtmfAgreed = !m_offerer && m_dtmfPt > 0;
+    m_dtmfIn.store(0);
     if (m_streamId.isEmpty())
         m_streamId = newId();
     const QString source = m_testTone
@@ -918,16 +1084,21 @@ bool Voip::startPipeline()
                              "appsrc name=aec is-live=true format=time caps=%2 ! audioconvert ! audioresample")
                   .arg(source, aecCaps)
             : source + QStringLiteral(" ! audioconvert ! audioresample");
+    const qint64 ssrc = g_random_int_range(1, G_MAXINT32);
     const QString desc = QStringLiteral(
             "webrtcbin name=w bundle-policy=max-bundle latency=%1 "
             "%2 ! volume name=mic ! "
             "queue name=upq leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=%4 ! opusenc bitrate=%3 ! "
             "rtpopuspay pt=%5 ssrc=%6 ! application/x-rtp,media=audio,encoding-name=OPUS,payload=%5,clock-rate=48000,"
-            "ssrc=(uint)%6 ! w.")
+            "ssrc=(uint)%6 ! %7w.")
             .arg(Keys::kVoipJitterMs).arg(mic).arg(Keys::kVoipOpusBitrate).arg(qint64(Keys::kVoipQueueMs) * 1000000)
-            .arg(m_opusPt).arg(g_random_int_range(1, G_MAXINT32));
+            .arg(m_opusPt).arg(ssrc)
+            .arg(m_dtmfPt > 0 ? QStringLiteral("rtpdtmfmux name=dmux ! ") : QString());
+    const QString dtmfBranch = m_dtmfPt > 0
+            ? QStringLiteral(" rtpdtmfsrc name=dtmf pt=%1 clock-rate=48000 ssrc=%2 ! dmux.priority_sink_0").arg(m_dtmfPt).arg(ssrc)
+            : QString();
     GError *err = nullptr;
-    m_pipe = gst_parse_launch(desc.toUtf8().constData(), &err);
+    m_pipe = gst_parse_launch((desc + dtmfBranch).toUtf8().constData(), &err);
     if (m_pipe)
         gst_object_ref_sink(m_pipe);
     if (err) {
@@ -944,9 +1115,24 @@ bool Voip::startPipeline()
     // and picture, the key of sdp_stream_metadata
     if (GstPad *audioPad = gst_element_get_static_pad(m_webrtc, "sink_0")) {
         setPadMsid(audioPad);
+        // key presses beside Opus in the description (the pad's own caps
+        // name Opus only)
+        if (m_dtmfPt > 0 && g_object_class_find_property(G_OBJECT_GET_CLASS(audioPad), "transceiver")) {
+            GstWebRTCRTPTransceiver *t = nullptr;
+            g_object_get(audioPad, "transceiver", &t, nullptr);
+            if (t) {
+                GstCaps *prefs = gst_caps_from_string(QStringLiteral(
+                        "application/x-rtp,media=audio,encoding-name=OPUS,payload=%1,clock-rate=48000,encoding-params=(string)2;"
+                        "application/x-rtp,media=audio,encoding-name=TELEPHONE-EVENT,payload=%2,clock-rate=48000")
+                        .arg(m_opusPt).arg(m_dtmfPt).toUtf8().constData());
+                g_object_set(t, "codec-preferences", prefs, nullptr);
+                gst_caps_unref(prefs);
+                gst_object_unref(t);
+            }
+        }
         gst_object_unref(audioPad);
     }
-    g_object_set(m_volume, "mute", m_muted ? TRUE : FALSE, nullptr);
+    applyAudioGates();
     m_dropsUp.store(0);
     m_dropsDown.store(0);
     m_micGaps.store(0);
@@ -1083,6 +1269,13 @@ void Voip::applyRemote(const QString &type, const QString &sdp)
             ++m_remoteTypes[candidateType(line)];
     }
     const bool offer = type == QLatin1String("offer");
+    // an answer may name telephone-event only where this offer has it
+    if (offer)
+        m_remoteDtmf = m_dtmfPt > 0 && telephoneEventPt(sdp) == m_dtmfPt;
+    if (!offer && m_dtmfPt > 0 && telephoneEventPt(sdp) == m_dtmfPt && !m_dtmfAgreed) {
+        m_dtmfAgreed = true;
+        emit changed();
+    }
     GstWebRTCSessionDescription *desc = gst_webrtc_session_description_new(
             offer ? GST_WEBRTC_SDP_TYPE_OFFER : GST_WEBRTC_SDP_TYPE_ANSWER, msg);
     g_signal_emit_by_name(m_webrtc, "set-remote-description", desc, nullptr);
@@ -1380,6 +1573,9 @@ void Voip::addVideoReceiver()
 // answer without our camera) adds it: a renegotiation, m.call.negotiate.
 void Voip::setCamera(bool on)
 {
+    // not while we hold the call: its camera's part is not built
+    if (on && m_held)
+        return;
     if (on == m_camera)
         return;
     if (!m_video) {
@@ -1534,6 +1730,12 @@ void Voip::applyNegotiate(const QVariantMap &c)
             const int pt = payloadType(sdp, QStringLiteral("video"), QStringLiteral("VP8"));
             m_videoPt = pt > 0 ? pt : Keys::kVoipVideoPt;
         }
+        const bool heldByPeer = holdsUs(sdp);
+        if (heldByPeer != m_heldByPeer) {
+            m_heldByPeer = heldByPeer;
+            qInfo() << "voip: the far end" << (heldByPeer ? "holds the call" : "took the call back");
+            applyAudioGates();
+        }
         qInfo() << "voip: renegotiation offered, video" << hasMedia(sdp, QStringLiteral("video"));
         applyRemote(QStringLiteral("offer"), sdp);
     } else if (kind == QLatin1String("answer") && m_makingOffer) {
@@ -1559,17 +1761,31 @@ void Voip::onNegotiationNeeded(GstElement *webrtc, void *self)
     g_signal_emit_by_name(webrtc, "create-offer", nullptr, p);
 }
 
-static QString takeDescription(GstPromise *promise, const char *field, GstElement *webrtc)
+// dtmfPt: our telephone-event goes into our own description too, so the
+// far end's key presses have a payload type here (rtpbin's pt map is
+// read from the local description; without it they are dropped)
+static QString takeDescription(GstPromise *promise, const char *field, GstElement *webrtc, int dtmfPt = 0)
 {
     QString text;
     if (gst_promise_wait(promise) == GST_PROMISE_RESULT_REPLIED) {
         const GstStructure *reply = gst_promise_get_reply(promise);
         GstWebRTCSessionDescription *desc = nullptr;
         if (reply && gst_structure_get(reply, field, GST_TYPE_WEBRTC_SESSION_DESCRIPTION, &desc, nullptr) && desc) {
-            g_signal_emit_by_name(webrtc, "set-local-description", desc, nullptr);
             gchar *sdp = gst_sdp_message_as_text(desc->sdp);
             text = QString::fromUtf8(sdp);
             g_free(sdp);
+            GstSDPMessage *withKeys = nullptr;
+            const QString keyed = Voip::withTelephoneEvent(text, dtmfPt);
+            if (keyed != text && gst_sdp_message_new_from_text(keyed.toUtf8().constData(), &withKeys) == GST_SDP_OK) {
+                GstWebRTCSessionDescription *mine = gst_webrtc_session_description_new(desc->type, withKeys);
+                g_signal_emit_by_name(webrtc, "set-local-description", mine, nullptr);
+                gst_webrtc_session_description_free(mine);
+                text = keyed;
+            } else {
+                if (withKeys)
+                    gst_sdp_message_free(withKeys);
+                g_signal_emit_by_name(webrtc, "set-local-description", desc, nullptr);
+            }
             gst_webrtc_session_description_free(desc);
         }
     }
@@ -1580,21 +1796,21 @@ static QString takeDescription(GstPromise *promise, const char *field, GstElemen
 void Voip::onOfferReply(GstPromise *promise, void *self)
 {
     Voip *v = static_cast<Voip *>(self);
-    const QString sdp = takeDescription(promise, "offer", v->m_webrtc);
+    const QString sdp = takeDescription(promise, "offer", v->m_webrtc, v->m_dtmfPt);
     QMetaObject::invokeMethod(v, "onOfferCreated", Qt::QueuedConnection, Q_ARG(QString, sdp), Q_ARG(int, v->m_pipeGen.load()));
 }
 
 void Voip::onNegotiateReply(GstPromise *promise, void *self)
 {
     Voip *v = static_cast<Voip *>(self);
-    const QString sdp = takeDescription(promise, "offer", v->m_webrtc);
+    const QString sdp = takeDescription(promise, "offer", v->m_webrtc, v->m_dtmfPt);
     QMetaObject::invokeMethod(v, "onNegotiateCreated", Qt::QueuedConnection, Q_ARG(QString, sdp), Q_ARG(int, v->m_pipeGen.load()));
 }
 
 void Voip::onAnswerReply(GstPromise *promise, void *self)
 {
     Voip *v = static_cast<Voip *>(self);
-    const QString sdp = takeDescription(promise, "answer", v->m_webrtc);
+    const QString sdp = takeDescription(promise, "answer", v->m_webrtc, v->m_remoteDtmf ? v->m_dtmfPt : 0);
     QMetaObject::invokeMethod(v, "onAnswerCreated", Qt::QueuedConnection, Q_ARG(QString, sdp), Q_ARG(int, v->m_pipeGen.load()));
 }
 
@@ -1637,6 +1853,20 @@ bool Voip::isFarAudio(const GstCaps *caps)
 // only measured). One stream only: any other pad (a second audio stream,
 // video) goes to a fakesink, so it neither stalls webrtcbin nor feeds the
 // echo canceller twice
+// a pad of the far end's telephone-event (its caps)
+static bool isTelephoneEvent(GstPad *pad)
+{
+    GstCaps *caps = gst_pad_get_current_caps(pad);
+    bool yes = false;
+    if (caps && gst_caps_get_size(caps) > 0) {
+        const gchar *enc = gst_structure_get_string(gst_caps_get_structure(caps, 0), "encoding-name");
+        yes = enc && g_ascii_strcasecmp(enc, "TELEPHONE-EVENT") == 0;
+    }
+    if (caps)
+        gst_caps_unref(caps);
+    return yes;
+}
+
 void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
 {
     Voip *v = static_cast<Voip *>(self);
@@ -1667,6 +1897,12 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
     if (caps)
         gst_caps_unref(caps);
     if (!audio || !v->m_farLinked.testAndSetOrdered(0, 1)) {
+        // the far end's key presses: counted (the status), not played
+        if (pad && isTelephoneEvent(pad))
+            gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, [](GstPad *, GstPadProbeInfo *, gpointer self) -> GstPadProbeReturn {
+                static_cast<Voip *>(self)->m_dtmfIn.ref();
+                return GST_PAD_PROBE_OK;
+            }, v, nullptr);
         qInfo() << "voip: a further stream from the far end, not played";
         GstElement *drop = gst_element_factory_make("fakesink", nullptr);
         if (!drop)
@@ -1710,11 +1946,13 @@ void Voip::onPadAdded(GstElement *, GstPad *pad, void *self)
     // In front of the unsynced player shorter: nothing else drains it
     const QString leaky = QStringLiteral("queue name=%1 leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=%2");
     const QString desc = QStringLiteral(
-            "%4 ! rtpopusdepay ! opusdec ! audioconvert ! audioresample ! "
+            "%4 ! rtpopusdepay ! opusdec ! audioconvert ! audioresample ! volume name=farvol mute=%6 ! "
             "level interval=%1 post-messages=true ! tee name=far ! %5 ! %2%3")
             .arg(qint64(Keys::kVoipLevelMs) * 1000000)
             .arg(sink, ref, leaky.arg(QStringLiteral("rtpq")).arg(qint64(Keys::kVoipQueueMs) * 1000000),
-                 leaky.arg(QStringLiteral("playq")).arg(qint64(v->m_testTone ? Keys::kVoipQueueMs : player.queueMs) * 1000000));
+                 leaky.arg(QStringLiteral("playq")).arg(qint64(v->m_testTone ? Keys::kVoipQueueMs : player.queueMs) * 1000000))
+            // held meanwhile (GStreamer's thread; the GUI thread's flag, set before)
+            .arg(v->m_held ? QStringLiteral("true") : QStringLiteral("false"));
     GError *err = nullptr;
     GstElement *bin = gst_parse_bin_from_description(desc.toUtf8().constData(), TRUE, &err);
     if (err) {
@@ -2065,6 +2303,8 @@ void Voip::onOfferCreated(const QString &sdp, int gen)
     }
     // webrtcbin should gather only relays then; what it finds anyway stays here
     QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_dtmfPt > 0)
+        out = withTelephoneEvent(out, m_dtmfPt);
     if (m_video)
         out = withMediaMsid(out);
     m_localSdp = out;
@@ -2114,6 +2354,8 @@ void Voip::onAnswerCreated(const QString &sdp, int gen)
         return;
     }
     QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_dtmfPt > 0 && m_remoteDtmf)
+        out = withTelephoneEvent(out, m_dtmfPt);
     if (m_video)
         out = withMediaMsid(out);
     m_localSdp = out;
@@ -2144,6 +2386,8 @@ void Voip::onNegotiateCreated(const QString &sdp, int gen)
         return;
     }
     QString out = m_relayOnly ? relayOnlySdp(sdp) : sdp;
+    if (m_dtmfPt > 0)
+        out = withTelephoneEvent(out, m_dtmfPt);
     if (m_video)
         out = withMediaMsid(out);
     m_localSdp = out;

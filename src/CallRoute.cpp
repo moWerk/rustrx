@@ -379,7 +379,8 @@ void CallRoute::subscribe(bool on)
 {
     if (!m_ctx || pa_context_get_state(m_ctx) != PA_CONTEXT_READY)
         return;
-    const auto mask = on ? pa_subscription_mask_t(PA_SUBSCRIPTION_MASK_SINK_INPUT | PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_CARD)
+    const auto mask = on ? pa_subscription_mask_t(PA_SUBSCRIPTION_MASK_SINK_INPUT | PA_SUBSCRIPTION_MASK_SINK | PA_SUBSCRIPTION_MASK_CARD
+                                                  | PA_SUBSCRIPTION_MASK_SOURCE_OUTPUT)
                          : PA_SUBSCRIPTION_MASK_NULL;
     if (pa_operation *o = pa_context_subscribe(m_ctx, mask, nullptr, nullptr))
         pa_operation_unref(o);
@@ -393,8 +394,18 @@ void CallRoute::onEvent(pa_context *ctx, int type, uint32_t index, void *self)
     const int facility = type & PA_SUBSCRIPTION_EVENT_FACILITY_MASK;
     const int what = type & PA_SUBSCRIPTION_EVENT_TYPE_MASK;
     if (facility == PA_SUBSCRIPTION_EVENT_CARD || (facility == PA_SUBSCRIPTION_EVENT_SINK && what != PA_SUBSCRIPTION_EVENT_CHANGE)) {
-        if (!r->m_ucm)
+        // on mainline the call's own profile switches replace the card's
+        // sink and change the card: only another card (a Bluetooth device
+        // that comes, goes or changes its profile) asks for a pass
+        if (!r->m_ucm || (facility == PA_SUBSCRIPTION_EVENT_CARD && index != r->m_cardIndex))
             r->queue({ Op::Apply });
+        return;
+    }
+    // mainline: a new microphone stream (a native call opens its own
+    // later) goes to the call's source
+    if (facility == PA_SUBSCRIPTION_EVENT_SOURCE_OUTPUT) {
+        if (r->m_ucm && what == PA_SUBSCRIPTION_EVENT_NEW && r->m_callSink != PA_INVALID_INDEX)
+            r->queue({ Op::Follow });
         return;
     }
     if (facility != PA_SUBSCRIPTION_EVENT_SINK_INPUT || r->m_callSink == PA_INVALID_INDEX)
@@ -493,7 +504,7 @@ void CallRoute::onCard(pa_context *, const pa_card_info *i, int eol, void *self)
     if (r->m_cards.at(found).active != r->m_targetProfile || (r->m_ucm && !r->m_routed))
         r->setProfile();
     else if (r->m_ucm)
-        r->listCallSink();
+        r->decide();
     else
         r->listSinks();
 }
@@ -631,7 +642,7 @@ void CallRoute::decide()
         connected << a.kind + (a.inPort.isEmpty() ? QStringLiteral(" without microphone") : QStringLiteral(" with microphone"));
     }
     m_chosen = id;
-    m_route = route(on, m_routeSpeaker, m_mics.value(onKey, false));
+    m_route = route(on, m_routeSpeaker, m_mics.value(onKey, false), m_ucm);
     if (m_sink.isEmpty() && !m_out.name.isEmpty()) {
         m_sink = m_out.name;
         m_sinkPort = m_out.active;
@@ -645,7 +656,10 @@ void CallRoute::decide()
                           << "input" << m_source << "was" << m_sourcePort;
     m_routed = true;
     // by kind and port only: the devices' names stay out of the log
-    const QString heard = (m_route.btSink ? (on ? on->kind : QString()) + QStringLiteral(" music mode") : m_route.port)
+    const QString kind = on ? on->kind : QString();
+    const QString heard = (m_route.btSource ? kind + QStringLiteral(" hands-free")
+                           : m_route.btSink ? kind + QStringLiteral(" music mode")
+                           : m_ucm ? m_targetProfile : m_route.port)
         + QStringLiteral(", microphone ") + m_route.inPort + QStringLiteral("; connected: ")
         + (connected.isEmpty() ? QStringLiteral("nothing") : connected.join(QStringLiteral(", ")));
     if (heard != m_lastHeard) {
@@ -742,7 +756,8 @@ void CallRoute::onCallSink(pa_context *, const pa_sink_info *i, int eol, void *s
         pa_operation_unref(r->m_op);
         r->m_op = nullptr;
     }
-    const bool music = !r->m_ucm && r->m_route.btSink;
+    // a Bluetooth device's own sink: music mode, or hands-free on mainline
+    const bool music = r->m_route.btSink;
     const bool off = !r->m_ucm && !music && !r->m_lowLatency;
     const uint32_t btCard = music ? r->m_btCardIndex.value(r->m_route.btCard, PA_INVALID_INDEX) : PA_INVALID_INDEX;
     const int found = eol < 0 || off || (music && btCard == PA_INVALID_INDEX)
@@ -760,7 +775,7 @@ void CallRoute::onCallSink(pa_context *, const pa_sink_info *i, int eol, void *s
                         : off ? "voip: TEST ONLY: the call stays on the policy's sink"
                               : "voip: no low-latency output, the call plays where the policy puts it");
         r->m_saidNoSink = true;
-        r->done();
+        r->streamsDone();
         return;
     }
     r->m_step = Step::CallInputs;
@@ -801,7 +816,7 @@ void CallRoute::onCallInput(pa_context *, const pa_sink_input_info *i, int eol, 
 void CallRoute::moveNextInput()
 {
     if (m_inputs.isEmpty()) {
-        done();
+        streamsDone();
         return;
     }
     // a policy that moves them back each time is not fought for good
@@ -819,6 +834,94 @@ void CallRoute::moveNextInput()
     track(pa_context_move_sink_input_by_index(m_ctx, input, m_callSink, &CallRoute::onSuccess, this));
 }
 
+// the playing streams are where they belong: on mainline the microphone's
+// follow (a Bluetooth device's own source in hands-free, else the phone's);
+// on droid the card's input port did that already
+void CallRoute::streamsDone()
+{
+    if (m_ucm)
+        listCallSource();
+    else
+        done();
+}
+
+void CallRoute::listCallSource()
+{
+    m_step = Step::CallSource;
+    m_sources.clear();
+    track(pa_context_get_source_info_list(m_ctx, &CallRoute::onCallSource, this));
+}
+
+void CallRoute::onCallSource(pa_context *, const pa_source_info *i, int eol, void *self)
+{
+    CallRoute *r = static_cast<CallRoute *>(self);
+    if (r->m_step != Step::CallSource)
+        return;
+    if (eol == 0 && i) {
+        r->m_sources << Input{ QString::fromUtf8(i->name), i->index, i->card, i->monitor_of_sink != PA_INVALID_INDEX,
+                               bluetoothSource(i->name) };
+        return;
+    }
+    if (r->m_op) {
+        pa_operation_unref(r->m_op);
+        r->m_op = nullptr;
+    }
+    const uint32_t btCard = r->m_route.btSource ? r->m_btCardIndex.value(r->m_route.btCard, PA_INVALID_INDEX) : PA_INVALID_INDEX;
+    const int found = eol < 0 || (r->m_route.btSource && btCard == PA_INVALID_INDEX)
+        ? -1 : callSource(r->m_sources, r->m_cardIndex, btCard);
+    r->m_callSource = found < 0 ? PA_INVALID_INDEX : r->m_sources.at(found).index;
+    // only for the log: a Bluetooth source's name carries the device's address
+    r->m_callSourceName = found < 0 ? QString()
+        : r->m_sources.at(found).bluetooth ? QStringLiteral("the Bluetooth device's microphone")
+        : r->m_sources.at(found).name;
+    if (found < 0) {
+        r->done();
+        return;
+    }
+    r->m_step = Step::CallOutputs;
+    r->m_micStreams.clear();
+    r->track(pa_context_get_source_output_info_list(r->m_ctx, &CallRoute::onCallOutput, r));
+}
+
+bool CallRoute::ours(const pa_source_output_info *i) const
+{
+    const char *pid = pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_PROCESS_ID);
+    return pid && QByteArray(pid) == QByteArray::number(qint64(getpid()))
+            && callStream(pa_proplist_gets(i->proplist, PA_PROP_MEDIA_ROLE),
+                          pa_proplist_gets(i->proplist, PA_PROP_APPLICATION_NAME), m_clients);
+}
+
+void CallRoute::onCallOutput(pa_context *, const pa_source_output_info *i, int eol, void *self)
+{
+    CallRoute *r = static_cast<CallRoute *>(self);
+    if (r->m_step != Step::CallOutputs)
+        return;
+    if (eol == 0 && i) {
+        if (r->ours(i) && i->source != r->m_callSource)
+            r->m_micStreams << i->index;
+        return;
+    }
+    if (r->m_op) {
+        pa_operation_unref(r->m_op);
+        r->m_op = nullptr;
+    }
+    r->moveNextOutput();
+}
+
+void CallRoute::moveNextOutput()
+{
+    if (m_micStreams.isEmpty() || m_moves >= Keys::kCallRouteMaxMoves) {
+        m_micStreams.clear();
+        done();
+        return;
+    }
+    ++m_moves;
+    m_step = Step::MoveOutput;
+    const uint32_t output = m_micStreams.takeFirst();
+    qInfo().noquote() << "voip: call microphone stream" << output << "moved to" << m_callSourceName;
+    track(pa_context_move_source_output_by_index(m_ctx, output, m_callSource, &CallRoute::onSuccess, this));
+}
+
 void CallRoute::fastOut(bool on)
 {
     if (on == m_fastOut)
@@ -832,7 +935,7 @@ void CallRoute::fastOut(bool on)
 void CallRoute::restoreProfile()
 {
     if (m_cardProfile.isEmpty()) {
-        m_ucm ? restored() : listSinks();
+        m_ucm ? restoreBt() : listSinks();
         return;
     }
     m_step = Step::RestoreProfile;
@@ -906,6 +1009,7 @@ void CallRoute::restored()
     m_ucm = false;
     m_route = Route();
     m_callSink = PA_INVALID_INDEX;
+    m_callSource = PA_INVALID_INDEX;
     m_known.clear();
     subscribe(false);
     fastOut(false);
@@ -933,7 +1037,8 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
                 qInfo().noquote() << "voip: call heard on" << r->m_targetProfile << "of" << r->m_card;
             r->m_routed = true;
             r->m_reapplied = false;
-            r->listCallSink();
+            // Bluetooth, the only accessory decided there
+            r->decide();
         } else {
             r->listSinks();
         }
@@ -958,11 +1063,16 @@ void CallRoute::onSuccess(pa_context *, int success, void *self)
             qWarning().noquote() << "voip: the call could not be moved to" << r->m_callSinkName;
         r->moveNextInput();
         break;
+    case Step::MoveOutput:
+        if (!success)
+            qWarning().noquote() << "voip: the call's microphone could not be moved to" << r->m_callSourceName;
+        r->moveNextOutput();
+        break;
     case Step::RestoreProfile:
         if (!success)
             qWarning() << "voip: the card's own mode was refused";
         if (r->m_ucm)
-            r->restored();
+            r->restoreBt();
         else
             r->listSinks();
         break;
@@ -998,8 +1108,9 @@ void CallRoute::giveUp(const char *why)
     static const char *const steps[] = { "idle", "connecting", "cards", "profile", "sinks", "inputs", "Bluetooth profile",
                                          "port", "input port", "the call's sink", "the call's streams", "moving a stream",
                                          "restoring the profile", "reading the sinks back", "restoring the port",
-                                         "reading the inputs back", "restoring the input", "restoring Bluetooth" };
-    static_assert(sizeof(steps) / sizeof(steps[0]) == int(Step::RestoreBt) + 1, "a name for every step");
+                                         "reading the inputs back", "restoring the input", "restoring Bluetooth",
+                                         "the call's source", "the call's microphone streams", "moving a microphone stream" };
+    static_assert(sizeof(steps) / sizeof(steps[0]) == int(Step::MoveOutput) + 1, "a name for every step");
     qWarning().noquote() << "voip: call route given up," << why << "at" << steps[int(m_step)];
     if (m_op) {
         pa_operation_cancel(m_op);

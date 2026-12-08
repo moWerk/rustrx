@@ -77,6 +77,9 @@ pub(crate) struct Voices(Arc<Mutex<VoicesInner>>);
 struct VoicesInner {
     by_track: HashMap<String, Voice>,
     frames: u32,
+    /// the call is on hold: nothing is played, and what comes is dropped
+    /// (rtc_hold)
+    held: bool,
 }
 
 impl Voices {
@@ -94,6 +97,19 @@ impl Voices {
     pub(crate) fn remove(&self, track: &str) {
         self.0.lock().unwrap().by_track.remove(track);
     }
+    /// On hold: the mix is silence and the voices' queues are emptied, so
+    /// taken back, the call goes on with what comes then, not from where
+    /// it stopped.
+    pub(crate) fn set_held(&self, on: bool) {
+        let mut all = self.0.lock().unwrap();
+        all.held = on;
+        if on {
+            for v in all.by_track.values_mut() {
+                v.q.clear();
+                v.low = None;
+            }
+        }
+    }
     /// The next `FRAME` samples of every voice, summed and clipped; whether
     /// a voice ran short (an underrun, heard as a gap), and the longest
     /// queue before the mix (in samples). Once a window, each voice drops
@@ -107,6 +123,13 @@ impl Voices {
         let window_over = all.frames >= VOICE_WINDOW;
         if window_over {
             all.frames = 0;
+        }
+        if all.held {
+            for v in all.by_track.values_mut() {
+                v.q.clear();
+            }
+            out.fill(0);
+            return (false, 0);
         }
         for v in all.by_track.values_mut() {
             let len = v.q.len();
@@ -366,6 +389,29 @@ mod tests {
         assert!(short, "b had only 5 samples left: a gap");
         assert_eq!(&out[..5], &[7; 5], "b's rest comes next");
         assert!(out[5..].iter().all(|&s| s == 0), "silence where nobody speaks");
+    }
+
+    /// On hold nothing plays and nothing piles up; taken back, what comes
+    /// then plays at once. Planted-bugs: drop the `held` branch in mix
+    /// (the voice plays on), or keep the queues on hold (the call goes on
+    /// from where it stopped, late).
+    #[test]
+    fn a_held_call_plays_nothing_and_resumes_fresh() {
+        let v = Voices::default();
+        v.push("a", &[1000; FRAME * 3]);
+        v.set_held(true);
+        let mut out = [5i16; FRAME];
+        let (short, longest) = v.mix(&mut out);
+        assert!(out.iter().all(|&s| s == 0), "silence on hold");
+        assert!(!short && longest == 0);
+        v.push("a", &[2000; FRAME]);
+        v.mix(&mut out);
+        assert!(out.iter().all(|&s| s == 0), "still silent");
+        assert_eq!(queued(&v, "a"), 0, "nothing kept while held");
+        v.set_held(false);
+        v.push("a", &[3000; FRAME]);
+        v.mix(&mut out);
+        assert!(out.iter().all(|&s| s == 3000), "the new sound at once");
     }
 
     #[test]

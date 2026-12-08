@@ -405,6 +405,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "topic": room.topic(),
         "alias": room.canonical_alias().map(|a| a.to_string()),
         "is_dm": is_dm,
+        // a call room (MSC3417, Element's video rooms): its call is joined
+        // from the room page, never started there
+        "call_room": room.is_call(),
         "direct_call": direct_call_room(room).await,
         // the person of a direct chat: the invite dialog's contacts
         "dm_user": if is_dm {

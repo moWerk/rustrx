@@ -993,7 +993,9 @@ Page {
                 readonly property bool inIt: !!app.elementCallPage && app.elementCallPage.roomId === roomId
                 // not while our own call there shows above (a native one is
                 // the room's call too)
-                visible: (inIt || !!(page.roomInfo && page.roomInfo.in_call))
+                // a call room's call is always there to join (MSC3417)
+                readonly property bool callRoom: !!(page.roomInfo && page.roomInfo.call_room)
+                visible: (inIt || callRoom || !!(page.roomInfo && page.roomInfo.in_call))
                          && !(app.call.state !== "idle" && app.call.roomId === roomId)
                 width: parent.width
                 height: visible ? Theme.itemSizeSmall : 0
@@ -1013,6 +1015,10 @@ Page {
                         text: parent.parent.inIt
                               //% "In this room's call. Tap to return to it."
                               ? qsTrId("rustrx-la-call-element-return")
+                              : parent.parent.callRoom && !(page.roomInfo && page.roomInfo.in_call)
+                              //: a call room's row on its chat page while nobody is in its call
+                              //% "Call room, tap to join its call"
+                              ? qsTrId("rustrx-la-call-room-join")
                               //% "Call in progress, tap to join"
                               : qsTrId("rustrx-la-call-join")
                         color: Theme.highlightColor

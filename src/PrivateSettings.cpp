@@ -78,6 +78,13 @@ static const QList<Entry> &entries()
         // Notifications, the per-session switch), as a JSON list of user
         // IDs. Here: another app must not silence an account
         { "silentAccounts", QStringLiteral("[]") },
+        // the sounds of rings and messages (App > Notifications): a file of
+        // the phone's tones, "" for the phone's own (Settings > Sounds);
+        // and a room's own, by account and room: { "@me:server|!room":
+        // { "ring": file, "message": file } }. Here: rooms are named
+        { "ringtone", QString() },
+        { "messageTone", QString() },
+        { "roomTones", QStringLiteral("{}") },
     };
     return list;
 }

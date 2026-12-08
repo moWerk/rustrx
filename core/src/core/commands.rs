@@ -287,7 +287,7 @@ impl Core {
             SpaceRemoveChild { space_id, room_id } => self.space_remove_child(&space_id, &room_id).await,
             SpaceLeave { space_id, with_rooms } => self.space_leave(&space_id, with_rooms.unwrap_or(false)).await,
             CreateDm { user_id, encrypted } => self.create_dm(&user_id, encrypted != Some(false)).await,
-            CreateRoom { name, topic, public, alias, encrypted, space, parent, join_rule, federate } => {
+            CreateRoom { name, topic, public, alias, encrypted, space, parent, join_rule, federate, call_room } => {
                 self.create_room(
                     given(&name),
                     given(&topic),
@@ -298,6 +298,7 @@ impl Core {
                     given(&parent),
                     given(&join_rule),
                     federate != Some(false),
+                    call_room == Some(true),
                 )
                 .await
             }
@@ -415,6 +416,7 @@ impl Core {
                 Ok(())
             }
             RtcMute { on } => self.rtc_mute(on).await,
+            RtcHold { on } => self.rtc_hold(on).await,
             VoipSend { room_id, r#type, content } => self.voip_send(&room_id, &r#type, content).await,
             TurnServer => self.turn_server().await,
             DevRing { room_id } => self.dev_ring(&room_id).await,

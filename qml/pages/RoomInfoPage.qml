@@ -752,6 +752,28 @@ Page {
                 automaticCheck: false
                 onClicked: rustrx.command({ cmd: "set_room_ring", room_id: roomId, value: !checked })
             }
+            // this room's own sounds, kept on this phone (Service.toneFor):
+            // the ringtone where calls ring here
+            ToneButton {
+                visible: !page.isSpace && page.ring === true
+                //: room page: the sound of a call that rings in this room
+                //% "Ringtone"
+                label: qsTrId("rustrx-la-room-ringtone")
+                //: room page, Ringtone and Message sound: the sound chosen in Settings > App applies
+                //% "As in the settings"
+                defaultText: qsTrId("rustrx-la-tone-settings")
+                file: service.roomTone(rustrx.userId, roomId, "ring", app.settings.roomTones)
+                onChosen: service.setRoomTone(rustrx.userId, roomId, "ring", file)
+            }
+            ToneButton {
+                visible: !page.isSpace
+                //: room page: the sound of a new message's notification from this room
+                //% "Message sound"
+                label: qsTrId("rustrx-la-room-message-tone")
+                defaultText: qsTrId("rustrx-la-tone-settings")
+                file: service.roomTone(rustrx.userId, roomId, "message", app.settings.roomTones)
+                onChosen: service.setRoomTone(rustrx.userId, roomId, "message", file)
+            }
             // one's own messages here deleted once they are that old, as
             // nheko does: the earlier ones too, so a choice waits a moment
             // before it goes to the core

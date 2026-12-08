@@ -142,6 +142,7 @@ fn stats_line(now: &ReceiveStats, before: &ReceiveStats) -> String {
 enum Ctl {
     Hangup,
     Mute(bool),
+    Hold(bool),
 }
 
 pub(crate) struct NativeCall {
@@ -444,6 +445,16 @@ impl Core {
         call.ctl.send(Ctl::Mute(on)).ok().context("the native call is over")
     }
 
+    /// Hold, MatrixRTC's way, which has no hold of its own: both
+    /// directions muted here (our microphone and the others' voices); the
+    /// others see our microphone muted. Taken back, the microphone is as
+    /// the mute button has it.
+    pub(crate) async fn rtc_hold(&self, on: bool) -> Result<()> {
+        let st = self.rtc.lock().await;
+        let call = st.get().context("no native call")?;
+        call.ctl.send(Ctl::Hold(on)).ok().context("the native call is over")
+    }
+
     async fn rtc_run(
         &'static self,
         serial: u64,
@@ -487,12 +498,14 @@ impl Core {
         };
         let peer = peer.map(|u| u.to_string()).unwrap_or_default();
         let muted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let held = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // the "ended" goes out by its claim alone (claim_end), every other
         // state only while the call is not hung up
         let say = |state: &str, extra: Value| {
             let mut ev = json!({
                 "ev": "rtc", "room_id": room_id, "state": state, "peer": peer, "peer_name": peer_name,
                 "direct": direct, "muted": muted.load(std::sync::atomic::Ordering::Relaxed),
+                "held": held.load(std::sync::atomic::Ordering::Relaxed),
             });
             if let (Some(o), Some(e)) = (ev.as_object_mut(), extra.as_object()) {
                 o.extend(e.clone());
@@ -539,7 +552,7 @@ impl Core {
         tokio::pin!(enter);
         let (_rtc, _rtc_room, call) = tokio::select! {
             entered = &mut enter => entered?,
-            _ = wait_hangup(&mut ctl, &muted) => {
+            _ = wait_hangup(&mut ctl, &muted, &held) => {
                 tracing::info!(ms = ms(), "rtc: hung up while joining");
                 if let Ok(Ok((_rtc, _rtc_room, call))) = tokio::time::timeout(Duration::from_millis(JOIN_LEAVE_MS), enter).await {
                     leave_now(&call).await;
@@ -558,7 +571,7 @@ impl Core {
         let backend_dyn: Arc<dyn MatrixBackend> = backend.clone();
         let attached = tokio::select! {
             a = attach_livekit(&call, backend_dyn, options) => Some(a),
-            _ = wait_hangup(&mut ctl, &muted) => None,
+            _ = wait_hangup(&mut ctl, &muted, &held) => None,
         };
         let (connection, mut attachment) = match attached {
             None => {
@@ -593,7 +606,8 @@ impl Core {
         // pooled, and a dropped one stays up and reconnects (seen 8 minutes
         // after a call, 2026-12-05)
         let own_connection = connection.clone();
-        let media = self.rt.spawn(self.rtc_media(connection, voices, track.clone(), muted.clone(), t0));
+        voices.set_held(held.load(std::sync::atomic::Ordering::Acquire));
+        let media = self.rt.spawn(self.rtc_media(connection, voices.clone(), track.clone(), muted.clone(), held.clone(), t0));
 
         let mut status = call.subscribe_status();
         // the engine's events from the start (the attachment's receiver holds
@@ -680,9 +694,20 @@ impl Core {
                         // the flag first: a microphone published meanwhile
                         // reads it (rtc_media)
                         muted.store(on, std::sync::atomic::Ordering::Release);
+                        let silent = on || held.load(std::sync::atomic::Ordering::Acquire);
                         if let Some(t) = track.lock().unwrap().as_ref() {
-                            if on { t.mute() } else { t.unmute() }
+                            if silent { t.mute() } else { t.unmute() }
                         }
+                        emit(&last, json!({"reconnecting": last_reconnecting}));
+                    }
+                    Some(Ctl::Hold(on)) => {
+                        held.store(on, std::sync::atomic::Ordering::Release);
+                        voices.set_held(on);
+                        let silent = on || muted.load(std::sync::atomic::Ordering::Acquire);
+                        if let Some(t) = track.lock().unwrap().as_ref() {
+                            if silent { t.mute() } else { t.unmute() }
+                        }
+                        tracing::info!(ms = ms(), on, "rtc: hold");
                         emit(&last, json!({"reconnecting": last_reconnecting}));
                     }
                     Some(Ctl::Hangup) | None => { hung_up = true; break }
@@ -747,6 +772,7 @@ impl Core {
         voices: Voices,
         track_slot: Arc<std::sync::Mutex<Option<LocalAudioTrack>>>,
         muted: Arc<std::sync::atomic::AtomicBool>,
+        held: Arc<std::sync::atomic::AtomicBool>,
         t0: std::time::Instant,
     ) {
         let ms = || t0.elapsed().as_millis() as u64;
@@ -768,7 +794,7 @@ impl Core {
         // was live): the slot first, then the flag, as the mute's side does
         // the other way round
         *track_slot.lock().unwrap() = Some(track.clone());
-        let muted_now = muted.load(std::sync::atomic::Ordering::Acquire);
+        let muted_now = muted.load(std::sync::atomic::Ordering::Acquire) || held.load(std::sync::atomic::Ordering::Acquire);
         if muted_now {
             track.mute();
         }
@@ -861,14 +887,15 @@ impl<T: Send + 'static> Drop for DropOffThread<T> {
     }
 }
 
-/// Waits for a hang up (or the call's handle gone); a mute meanwhile is
-/// kept in `muted`.
-async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>, muted: &std::sync::atomic::AtomicBool) {
+/// Waits for a hang up (or the call's handle gone); a mute or a hold
+/// meanwhile is kept in `muted` and `held`.
+async fn wait_hangup(ctl: &mut mpsc::UnboundedReceiver<Ctl>, muted: &std::sync::atomic::AtomicBool, held: &std::sync::atomic::AtomicBool) {
     while let Some(c) = ctl.recv().await {
         match c {
             Ctl::Hangup => return,
             // kept for the microphone, which is published muted then (review 3)
             Ctl::Mute(on) => muted.store(on, std::sync::atomic::Ordering::Release),
+            Ctl::Hold(on) => held.store(on, std::sync::atomic::Ordering::Release),
         }
     }
 }
@@ -1139,12 +1166,31 @@ mod tests {
         let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let muted = std::sync::atomic::AtomicBool::new(false);
+        let held = std::sync::atomic::AtomicBool::new(false);
         for c in [Ctl::Mute(true), Ctl::Mute(false), Ctl::Mute(true), Ctl::Hangup] {
             tx.send(c).ok();
         }
-        rt.block_on(wait_hangup(&mut rx, &muted));
+        rt.block_on(wait_hangup(&mut rx, &muted, &held));
         assert!(muted.load(std::sync::atomic::Ordering::Acquire));
+        assert!(!held.load(std::sync::atomic::Ordering::Acquire));
         assert!(rx.try_recv().is_err(), "it returned at the hang up");
+    }
+
+    /// A hold tapped while the call joins is kept too: the microphone is
+    /// published muted and the voices start silent. Planted-bug: the
+    /// join's wait drops Ctl::Hold.
+    #[test]
+    fn a_hold_while_joining_is_kept() {
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let muted = std::sync::atomic::AtomicBool::new(false);
+        let held = std::sync::atomic::AtomicBool::new(false);
+        for c in [Ctl::Hold(true), Ctl::Hangup] {
+            tx.send(c).ok();
+        }
+        rt.block_on(wait_hangup(&mut rx, &muted, &held));
+        assert!(held.load(std::sync::atomic::Ordering::Acquire));
+        assert!(!muted.load(std::sync::atomic::Ordering::Acquire), "the mute button's state stays its own");
     }
 
     /// The call server's token never goes over plain HTTP (review 9): a

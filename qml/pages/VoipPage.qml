@@ -42,6 +42,8 @@ Page {
     readonly property var onDevice: deviceOf(route.current, route.routes)
     // the route button's list is open
     property bool picking: false
+    // the dial pad is open (a classic call whose far end takes keys)
+    property bool dialing: false
     onAccessoriesChanged: if (!accessories) picking = false
     // an Element Call ring: { account, roomId, eventId, name }; null for the classic call
     property var ring: null
@@ -291,7 +293,16 @@ Page {
                 // the media connection is up again
                 //: the call page while a native call's media connection comes back
                 //% "Reconnecting…"
-                case "connected": return page.call.reconnecting === true ? qsTrId("rustrx-la-voip-reconnecting") : page.clock(page.seconds)
+                case "connected":
+                    if (page.call.reconnecting === true) return qsTrId("rustrx-la-voip-reconnecting")
+                    // on hold, as the phone app says it; the far end's hold names who
+                    //: the call page's line under the name while we hold the call (the phone app's word)
+                    //% "On hold"
+                    if (page.call.held === true) return qsTrId("rustrx-la-voip-on-hold")
+                    //: the call page's line under the name while the other person holds the call; %1 their name
+                    //% "On hold by %1"
+                    if (page.call.heldByPeer === true) return qsTrId("rustrx-la-voip-held-by").arg(page.peerName)
+                    return page.clock(page.seconds)
                 }
                 switch (page.call.endReason) {
                 //% "Declined"
@@ -492,13 +503,24 @@ Page {
             }
         }
 
+        // the dial pad, Silica's own (the phone app's in-call keypad): each
+        // key goes to the far end as a telephone-event (Voip::dial)
+        Keypad {
+            visible: page.dialing && page.call.canDial === true && page.callState === "connected"
+            width: page.width
+            vanityDialNumbersVisible: false
+            onClicked: page.call.dial(number)
+        }
+
         Row {
             id: toggles
             anchors.horizontalCenter: parent.horizontalCenter
-            // up to five buttons: as wide apart as the width allows (the
+            // up to six buttons (mute, route, loudspeaker, video, hold, dial pad;
+            // the camera switch in place of hold): as wide apart as the width allows (the
             // video ones not in a native call, voice only so far)
             readonly property int count: 1 + (routeButton.visible ? 1 : 0) + (speakerButton.visible ? 1 : 0)
                                          + (videoButton.visible ? 1 : 0) + (switchButton.visible ? 1 : 0)
+                                         + (holdButton.visible ? 1 : 0) + (dialButton.visible ? 1 : 0)
             spacing: Math.min(Theme.paddingLarge * 3,
                               (page.width - 2 * Theme.horizontalPageMargin - count * Theme.itemSizeLarge) / Math.max(1, count - 1))
             // both toggles light while on, so "muted?" reads from across
@@ -544,11 +566,39 @@ Page {
             IconButton {
                 id: videoButton
                 visible: !page.ring && !page.call.native
-                enabled: !page.call.negotiating && (page.call.video || page.callState === "connected")
+                enabled: !page.call.negotiating && page.call.held !== true && (page.call.video || page.callState === "connected")
                 width: Theme.itemSizeLarge
                 height: width
                 icon.source: page.call.camera ? "image://theme/icon-camera-video" : "image://theme/icon-m-call"
                 onClicked: page.call.camera = !page.call.camera
+            }
+            // hold, the phone app's "Hold call": lit while held; a classic
+            // call holds by a renegotiation (the far end sees it), a native
+            // one mutes both ways here. Not in a video call (the camera's
+            // part of a hold is not built), and waits while a
+            // renegotiation of ours is out
+            IconButton {
+                id: holdButton
+                // shown on while held, also once video came meanwhile, so a
+                // hold can always be taken back
+                visible: !page.ring && page.callState === "connected" && (!page.videoCall || page.call.held === true)
+                enabled: !page.call.negotiating
+                width: Theme.itemSizeLarge
+                height: width
+                icon.source: "image://theme/icon-m-pause"
+                highlighted: page.call.held === true
+                onClicked: page.call.held = !page.call.held
+            }
+            // the dial pad's switch, the phone app's: where the far end takes
+            // keys (telephone-event in both descriptions), lit while open
+            IconButton {
+                id: dialButton
+                visible: page.call.canDial === true && page.callState === "connected"
+                width: Theme.itemSizeLarge
+                height: width
+                icon.source: "image://theme/icon-m-dialpad"
+                highlighted: page.dialing
+                onClicked: page.dialing = !page.dialing
             }
             // front or back, the camera page's button
             IconButton {

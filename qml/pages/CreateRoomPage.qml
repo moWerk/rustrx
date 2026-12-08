@@ -53,7 +53,8 @@ Page {
         rustrx.command({ cmd: "create_room", name: nameField.text.trim(), topic: topicField.text.trim(),
                          "public": rule === "public", alias: aliasField.text.trim(),
                          encrypted: !space && encryptSwitch.checked, space: space,
-                         parent: parentId, join_rule: rule, federate: !localSwitch.checked })
+                         parent: parentId, join_rule: rule, federate: !localSwitch.checked,
+                         call_room: !space && callRoomSwitch.checked })
     }
 
     Connections {
@@ -166,6 +167,20 @@ Page {
                 text: qsTrId("rustrx-sw-no-federation").arg(server)
                 //% "People on other servers can never join. Cannot be changed later."
                 description: qsTrId("rustrx-la-no-federation-hint")
+            }
+
+            // a room whose purpose is its call (MSC3417): Element's video
+            // rooms; the call is joined from the room page, never rung
+            TextSwitch {
+                id: callRoomSwitch
+                visible: !dialog.space
+                checked: false
+                //: create a room: the room is a call room (Element calls these video rooms)
+                //% "Call room"
+                text: qsTrId("rustrx-sw-call-room")
+                //: under the Call room switch
+                //% "A room with a call that is always open: members join it from the room. Element shows it as a video room. Cannot be changed later."
+                description: qsTrId("rustrx-la-call-room-hint")
             }
 
             PageButton {

@@ -140,6 +140,11 @@ QtObject {
     // the accounts whose notifications this phone does not show (a JSON
     // list of user IDs; App > Notifications, service.accountSilent)
     property alias silentAccounts: own.silentAccounts
+    // the ring's and a message's sound, "" the phone's (Settings > Sounds),
+    // and the rooms' own as JSON (Service.toneFor)
+    property alias ringtone: own.ringtone
+    property alias messageTone: own.messageTone
+    property alias roomTones: own.roomTones
     // a link's preview card, fetched by the server: "off", "unencrypted"
     // (rooms without encryption only), "everywhere"; Privacy,
     // app.linkPreviewsIn (the core checks it again)

@@ -45,6 +45,11 @@ class NativeCall : public QObject
     Q_PROPERTY(QObject *remoteVideo READ noVideo CONSTANT)
     Q_PROPERTY(QObject *localVideo READ noVideo CONSTANT)
     Q_PROPERTY(bool native READ yes CONSTANT)
+    // on hold here: our microphone and the others' voices muted (the
+    // core's rtc_hold; MatrixRTC has no hold the others see, only our
+    // muted microphone); never held by them
+    Q_PROPERTY(bool held READ held WRITE setHeld NOTIFY changed)
+    Q_PROPERTY(bool heldByPeer READ no CONSTANT)
 public:
     explicit NativeCall(QObject *parent = nullptr) : QObject(parent) {}
 
@@ -52,6 +57,15 @@ public:
     QString roomId() const { return m_roomId; }
     QString peerName() const { return m_peerName; }
     bool muted() const { return m_muted; }
+    bool held() const { return m_held; }
+    void setHeld(bool on)
+    {
+        if (on == m_held || m_state != QLatin1String("connected"))
+            return;
+        m_held = on;
+        emit command({ { "cmd", "rtc_hold" }, { "on", on } });
+        emit changed();
+    }
     bool speaker() const { return m_speaker; }
     qint64 connectedAt() const { return m_connectedAt; }
     QString endReason() const { return m_endReason; }
@@ -89,6 +103,7 @@ public:
         m_endReason.clear();
         m_connectedAt = 0;
         m_muted = false;
+        m_held = false;
         m_reconnecting = false;
         emit command({ { "cmd", "rtc_call" }, { "room_id", roomId }, { "answer", answer } });
         setState(answer ? QStringLiteral("connecting") : QStringLiteral("outgoing"));
@@ -116,6 +131,7 @@ public:
         if (!name.isEmpty())
             m_peerName = name;
         m_muted = ev.value("muted").toBool();
+        m_held = ev.value("held").toBool();
         m_reconnecting = ev.value("reconnecting").toBool();
         const QString s = ev.value("state").toString();
         if (s == QLatin1String("connected") && !m_connectedAt)
@@ -187,6 +203,7 @@ private:
     QString m_endReason;
     qint64 m_connectedAt = 0;
     bool m_muted = false;
+    bool m_held = false;
     bool m_reconnecting = false;
     bool m_speaker = false;
     bool m_cpuHeld = false;

@@ -329,6 +329,8 @@ static const int kLogCheckEveryLines = 50;
 // out together after this pause; TURN credentials are waited for this
 // long; the far end's level and the packet counts are noted this often
 static const int kVoipInviteLifetimeMs = 60000;
+// a dial pad key's telephone-event lasts this long (a phone's key tone, RFC 4733)
+static const int kVoipDtmfMs = 160;
 // an incoming invite rings at most this long, whatever its sender says
 static const int kVoipInviteLifetimeMaxMs = 120000;
 // the caller waits this much past its invite's lifetime before it gives up:

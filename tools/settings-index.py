@@ -37,8 +37,8 @@ PAGES = {
 # dialogs on the way of an action, not places one looks for a setting
 SKIP = {"LogoutDialog.qml", "RecoveryKeyDialog.qml", "SettingsSearchPage.qml"}
 
-# what a setting is; the first four must always be found by the search
-REQUIRED = ("TextSwitch", "ChoiceBox", "Slider", "LinkRow")
+# what a setting is; the first five must always be found by the search
+REQUIRED = ("TextSwitch", "ChoiceBox", "Slider", "LinkRow", "ToneButton")
 OPTIONAL = ("PageButton", "TextField", "PictureChoice")
 # the properties whose texts are searched; the name is label:, text: or
 # (a picture's) title:

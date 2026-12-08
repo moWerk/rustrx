@@ -139,6 +139,7 @@ struct Route {
     QString btCard;    // a Bluetooth card in the call, or ""
     QString btProfile; // and its profile for it
     bool btSink = false;   // the call plays on that card's own sink (music mode)
+    bool btSource = false; // and records from its own source (mainline hands-free)
 };
 
 // whether to ask which microphone a device's calls use: a USB one that
@@ -154,8 +155,11 @@ inline bool needsMicChoice(const Accessory &a, bool remembered)
 // The route for an accessory (nullptr: the phone), or the loudspeaker,
 // which the speaker button puts over any of them. In music mode the call
 // plays on the device's own sink and the phone's output stays on the
-// earpiece, for the phone's own microphone's echo cancelling.
-inline Route route(const Accessory *a, bool speaker, bool headsetMic)
+// earpiece, for the phone's own microphone's echo cancelling. On mainline
+// (ucm) hands-free is no port of the phone's card: PulseAudio's bluez5
+// module (oFono's backend, the Pro1-X) gives the device's card a sink and
+// a source of its own, so the call plays and records there.
+inline Route route(const Accessory *a, bool speaker, bool headsetMic, bool ucm = false)
 {
     Route r;
     r.port = QLatin1String(speaker ? kSpeaker : kEarpiece);
@@ -173,7 +177,12 @@ inline Route route(const Accessory *a, bool speaker, bool headsetMic)
     if (!a->profile.isEmpty()) {
         r.btCard = a->id;
         r.btProfile = a->profile;
-        r.btSink = a->outPort.isEmpty();
+        r.btSink = a->outPort.isEmpty() || ucm;
+        r.btSource = ucm && !a->inPort.isEmpty();
+    }
+    if (ucm && r.btSink) {
+        r.port = QLatin1String(kEarpiece);
+        r.inPort = QLatin1String(kBuiltinMic);
     }
     return r;
 }
@@ -299,6 +308,38 @@ inline int callSink(const QList<Output> &outputs, uint32_t card, bool ucm, uint3
     for (int i = 0; i < outputs.size(); ++i) {
         const Output &o = outputs.at(i);
         if (btCard != uint32_t(-1) ? o.card == btCard && o.bluetooth : o.card == card && (ucm || o.lowLatency))
+            return i;
+    }
+    return -1;
+}
+
+// whether a source is a Bluetooth device's own (hands-free on mainline)
+inline bool bluetoothSource(const char *name)
+{
+    return name && qstrncmp(name, "bluez_source.", 13) == 0;
+}
+
+// one input, as far as the call's microphone cares (mainline only); a
+// sink's monitor is none
+struct Input {
+    Input(const QString &n, uint32_t i, uint32_t c, bool mon, bool bt = false)
+        : name(n), index(i), card(c), monitor(mon), bluetooth(bt) {}
+    QString name;
+    uint32_t index, card;
+    bool monitor, bluetooth;
+};
+
+// The source the call's microphone records from on mainline, or -1: a
+// Bluetooth device's own in hands-free (its card `btCard`), else the
+// phone card's; never a monitor. On droid the microphone stays where the
+// policy and the card's input port put it.
+inline int callSource(const QList<Input> &inputs, uint32_t card, uint32_t btCard = uint32_t(-1))
+{
+    for (int i = 0; i < inputs.size(); ++i) {
+        const Input &s = inputs.at(i);
+        if (s.monitor)
+            continue;
+        if (btCard != uint32_t(-1) ? s.card == btCard && s.bluetooth : s.card == card && !s.bluetooth)
             return i;
     }
     return -1;

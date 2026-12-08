@@ -886,6 +886,21 @@
         <extracomment>switch on a room&apos;s page: whether calls in this room ring the phone</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-room-ringtone">
+        <source>Ringtone</source>
+        <extracomment>room page: the sound of a call that rings in this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-tone-settings">
+        <source>As in the settings</source>
+        <extracomment>room page, Ringtone and Message sound: the sound chosen in Settings &gt; App applies</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-message-tone">
+        <source>Message sound</source>
+        <extracomment>room page: the sound of a new message's notification from this room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-se-members" numerus="yes">
         <source>%n members</source>
         <extracomment>%n the room&apos;s members</extracomment>
@@ -999,6 +1014,16 @@
     </message>
     <message id="rustrx-la-no-federation-hint">
         <source>People on other servers can never join. Cannot be changed later.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-sw-call-room">
+        <source>Call room</source>
+        <extracomment>create a room: the room is a call room (Element calls these video rooms)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-room-hint">
+        <source>A room with a call that is always open: members join it from the room. Element shows it as a video room. Cannot be changed later.</source>
+        <extracomment>under the Call room switch</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-create">
@@ -1908,6 +1933,11 @@
     </message>
     <message id="rustrx-la-call-join">
         <source>Call in progress, tap to join</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-call-room-join">
+        <source>Call room, tap to join its call</source>
+        <extracomment>a call room's row on its chat page while nobody is in its call</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-call-go">
@@ -3323,6 +3353,16 @@
         <extracomment>the call page while a native call&apos;s media connection comes back</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-voip-on-hold">
+        <source>On hold</source>
+        <extracomment>the call page's line under the name while we hold the call (the phone app's word)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-voip-held-by">
+        <source>On hold by %1</source>
+        <extracomment>the call page's line under the name while the other person holds the call; %1 their name</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-voip-protocol-rtc">
         <source>MatrixRTC</source>
         <extracomment>the call page&apos;s line under the name: the protocol of a native call</extracomment>
@@ -4139,6 +4179,21 @@
     </message>
     <message id="rustrx-la-notify-joins-hint">
         <source>When someone joins a room where you are a moderator or admin.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-ringtone">
+        <source>Ringtone</source>
+        <extracomment>App settings: the sound of a call that rings</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-tone-phone">
+        <source>As on the phone</source>
+        <extracomment>App settings, Ringtone and Message sound: the phone's own sound (Settings &gt; Sounds) plays</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-message-tone">
+        <source>Message sound</source>
+        <extracomment>App settings: the sound of a new message's notification</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-no-join-hidden">

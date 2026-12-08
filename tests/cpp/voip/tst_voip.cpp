@@ -680,6 +680,195 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
     }
 
+    // Hold as matrix-js-sdk has it (MSC2746): the holder offers sendonly,
+    // the far end answers recvonly and knows it is held; neither hears the
+    // other meanwhile, and both again after. Planted-bug: the far end does
+    // not see the hold (holdsUs not read in applyNegotiate). Planted-bug:
+    // the directions not set back (the second offer still sendonly, the
+    // far end stays held). (The holder's own player is muted too; here the
+    // held side's muted microphone already silences it, so that part is
+    // the phone's check.)
+    void holdAndTakeBack()
+    {
+        Wire w;
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        // not before the call runs
+        w.b.setHeld(true);
+        QVERIFY(!w.b.held());
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() > -40, 10000);
+        w.a.setHeld(true);
+        QVERIFY(w.a.held());
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
+        const QString offer = lastSent(w, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("sdp").toString();
+        QCOMPARE(Voip::audioDirection(offer), QStringLiteral("sendonly"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.heldByPeer(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("b:m.call.negotiate")), 5000);
+        const QString answer = lastSent(w, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("sdp").toString();
+        QCOMPARE(Voip::audioDirection(answer), QStringLiteral("recvonly"));
+        // silence both ways while held
+        QTRY_VERIFY2_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() < -70,
+                                  qPrintable(w.b.status().value("remote_level_db").toString()), 5000);
+        QTRY_VERIFY2_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() < -70,
+                                  qPrintable(w.a.status().value("remote_level_db").toString()), 5000);
+        QCOMPARE(w.a.state(), QStringLiteral("connected"));
+        QCOMPARE(w.b.state(), QStringLiteral("connected"));
+        // taken back: both heard again, b no longer held, a's mute untouched
+        QTRY_VERIFY_WITH_TIMEOUT(!w.a.negotiating(), 5000);
+        const int offers = w.sent.count(QStringLiteral("a:m.call.negotiate"));
+        w.a.setHeld(false);
+        QVERIFY(!w.a.held());
+        QVERIFY(!w.a.muted());
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.count(QStringLiteral("a:m.call.negotiate")) > offers, 5000);
+        QCOMPARE(Voip::audioDirection(lastSent(w, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("sdp").toString()),
+                 QStringLiteral("sendrecv"));
+        QTRY_VERIFY_WITH_TIMEOUT(!w.b.heldByPeer(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(Voip::audioDirection(lastSent(w, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("sdp").toString()),
+                                  QStringLiteral("sendrecv"), 5000);
+        QTRY_VERIFY2_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() > -40,
+                                  qPrintable(w.b.status().value("remote_level_db").toString()), 8000);
+        QTRY_VERIFY2_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40,
+                                  qPrintable(w.a.status().value("remote_level_db").toString()), 15000);
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+        QVERIFY(!w.b.heldByPeer());
+        QVERIFY(!w.a.held());
+    }
+
+    // The callee holds (the impolite side's offer): the caller sees it; and
+    // a camera asked for while holding stays off (the hold's camera part
+    // is not built, and the page's hold button must stay reachable).
+    // Planted-bug: setCamera without the m_held guard.
+    void theCalleeHolds()
+    {
+        Wire w;
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        w.b.setHeld(true);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.heldByPeer(), 5000);
+        QTRY_VERIFY2_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() < -70,
+                                  qPrintable(w.b.status().value("remote_level_db").toString()), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!w.b.negotiating(), 5000);
+        w.b.setCamera(true);
+        QVERIFY(!w.b.camera());
+        w.b.setHeld(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!w.a.heldByPeer(), 5000);
+        QTRY_VERIFY2_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() > -40,
+                                  qPrintable(w.b.status().value("remote_level_db").toString()), 8000);
+        w.b.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("idle"), 3000);
+    }
+
+    // The dial pad (RFC 4733): an offer with telephone-event, answered
+    // with it, and a key arrives at the far end as its packets.
+    // Planted-bug: the answerer leaves telephone-event out (no dial pad).
+    // Planted-bug: no packets (the key's event not sent to rtpdtmfsrc).
+    void keysReachTheFarEnd()
+    {
+        Wire w;
+        w.a.setOfferDtmf(true);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        const QString offer = lastSent(w, QStringLiteral("a:m.call.invite")).value("offer").toMap().value("sdp").toString();
+        QVERIFY2(Voip::telephoneEventPt(offer) > 0, qPrintable(offer));
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 10000);
+        const QString answer = lastSent(w, QStringLiteral("b:m.call.answer")).value("answer").toMap().value("sdp").toString();
+        QVERIFY2(Voip::telephoneEventPt(answer) > 0, qPrintable(answer));
+        QVERIFY(w.a.canDial());
+        QVERIFY(w.b.canDial());
+        w.a.dial(QStringLiteral("5"));
+        QTest::qWait(400);
+        w.a.dial(QStringLiteral("#"));
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.status().value("dtmf_in").toInt() > 0, 5000);
+        // the call's sound goes on after the keys
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() > -40, 5000);
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+        QCOMPARE(Voip::dtmfEvent(QLatin1Char('#')), 11);
+        QCOMPARE(Voip::dtmfEvent(QLatin1Char('x')), -1);
+    }
+
+    // A far end without telephone-event: no dial pad, and our answers add
+    // none, a renegotiation's either (we offered it, the far end's own
+    // offer later has none). Planted-bug: the answer munged regardless
+    // of the far end's offer (m_remoteDtmf not checked).
+    void noKeysWhereTheFarEndHasNone()
+    {
+        Wire w;
+        w.a.setOfferDtmf(false);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        const QString answer = lastSent(w, QStringLiteral("b:m.call.answer")).value("answer").toMap().value("sdp").toString();
+        QCOMPARE(Voip::telephoneEventPt(answer), -1);
+        QVERIFY(!w.a.canDial());
+        QVERIFY(!w.b.canDial());
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+        // the other way: a offers it, b (without) holds, a answers b's offer
+        Wire v;
+        v.a.setOfferDtmf(true);
+        v.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("incoming"), 5000);
+        v.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(v.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("connected"), 15000);
+        QVERIFY(v.b.canDial());
+        v.b.setOfferDtmf(false);
+        v.b.setHeld(true);
+        QTRY_VERIFY_WITH_TIMEOUT(v.sent.contains(QStringLiteral("a:m.call.negotiate")), 5000);
+        const QString renegotiated = lastSent(v, QStringLiteral("a:m.call.negotiate")).value("description").toMap().value("sdp").toString();
+        const QString bOffer = lastSent(v, QStringLiteral("b:m.call.negotiate")).value("description").toMap().value("sdp").toString();
+        // b's own offer keeps what the call agreed (webrtcbin's own), so a
+        // may answer with it; an answer never names one the offer lacks
+        QVERIFY(Voip::telephoneEventPt(renegotiated) < 0 || Voip::telephoneEventPt(bOffer) > 0);
+        v.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(v.b.state(), QStringLiteral("idle"), 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+    }
+
+    // A browser's offer has telephone-event at 8 and 48 kHz: the 48 kHz
+    // one is ours. Planted-bug: the first telephone-event taken (8 kHz,
+    // the keys' timing off by six).
+    void theTelephoneEventAt48k()
+    {
+        const QString sdp = QStringLiteral("v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 126 110\r\na=rtpmap:111 opus/48000/2\r\n"
+                                           "a=rtpmap:126 telephone-event/8000\r\na=rtpmap:110 telephone-event/48000\r\n");
+        QCOMPARE(Voip::telephoneEventPt(sdp), 110);
+        QCOMPARE(Voip::telephoneEventPt(QStringLiteral("v=0\r\nm=audio 9 RTP 111\r\na=rtpmap:111 opus/48000/2\r\n")), -1);
+        const QString added = Voip::withTelephoneEvent(QStringLiteral("v=0\r\nm=audio 9 RTP 111\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 x\r\n"), 101);
+        QCOMPARE(Voip::telephoneEventPt(added), 101);
+        QVERIFY(added.contains(QStringLiteral("m=audio 9 RTP 111 101\r\n")));
+        QCOMPARE(Voip::withTelephoneEvent(sdp, 101), sdp);
+    }
+
+    // Planted-bug: a direction line of another m-line read for audio;
+    // an m-line without one read as on hold.
+    void audioDirections()
+    {
+        const QString head = QStringLiteral("v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\n");
+        QCOMPARE(Voip::audioDirection(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n"), QStringLiteral("sendonly"));
+        QCOMPARE(Voip::audioDirection(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 OPUS/48000/2\r\n"), QStringLiteral("sendrecv"));
+        QCOMPARE(Voip::audioDirection(head + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=inactive\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"),
+                 QStringLiteral("sendrecv"));
+        QVERIFY(Voip::holdsUs(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=inactive\r\n"));
+        QVERIFY(Voip::holdsUs(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendonly\r\n"));
+        QVERIFY(!Voip::holdsUs(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=recvonly\r\n"));
+        QVERIFY(!Voip::holdsUs(head + "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"));
+    }
+
     // Planted-bug: the test tone outlives the call (a later real call
     // sent 440 Hz and played nothing). Planted-bug: echo cancelling stays
     // off after a test turned it off. Planted-bug: the loudspeaker stays

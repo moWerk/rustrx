@@ -1380,6 +1380,8 @@ QString Rustrx::dev(const QString &json)
             m_voip->setCamera(req.value("on").toBool());
         else if (what == QLatin1String("switch"))
             m_voip->switchCamera();
+        else if (what == QLatin1String("hold"))
+            m_voip->setHeld(req.value("on").toBool());
         else if (what == QLatin1String("hangup"))
             m_voip->hangup();
         out["voip"] = QJsonObject::fromVariantMap(m_voip->status());
@@ -1397,10 +1399,12 @@ QString Rustrx::dev(const QString &json)
             startNativeCall(roomId, QString(), true);
         } else if (what == QLatin1String("mute")) {
             m_rtc->setMuted(req.value("on").toBool());
+        } else if (what == QLatin1String("hold")) {
+            m_rtc->setHeld(req.value("on").toBool());
         } else if (what == QLatin1String("hangup")) {
             m_rtc->hangup();
         }
-        out["rtc"] = QJsonObject{ { "state", m_rtc->state() }, { "room_id", m_rtc->roomId() }, { "muted", m_rtc->muted() },
+        out["rtc"] = QJsonObject{ { "state", m_rtc->state() }, { "room_id", m_rtc->roomId() }, { "muted", m_rtc->muted() }, { "held", m_rtc->held() },
                                   { "end_reason", m_rtc->endReason() }, { "reconnecting", m_rtc->reconnecting() } };
     } else if (req.contains("memory")) {
         // measuring on the phones: the process, the heap and the window's
@@ -1821,6 +1825,17 @@ void Rustrx::setTwemoji(bool on)
 QString Rustrx::emotePath(const QString &mxc)
 {
     return m_media->emotePath(mxc);
+}
+
+QVariantList Rustrx::systemTones() const
+{
+    QVariantList out;
+    const QDir dir(QStringLiteral("/usr/share/sounds/jolla-ringtones/stereo"));
+    const QStringList names = dir.entryList({ QStringLiteral("*.ogg"), QStringLiteral("*.wav"), QStringLiteral("*.mp3") },
+                                            QDir::Files, QDir::Name);
+    for (const QString &n : names)
+        out << QVariantMap{ { "filePath", dir.filePath(n) }, { "fileName", n }, { "displayName", QString() } };
+    return out;
 }
 
 QString Rustrx::notificationIcon(const QString &path, qreal radius) const

@@ -318,6 +318,63 @@ private slots:
         QCOMPARE(r.inPort, QStringLiteral("input-bluetooth_sco_headset"));
     }
 
+    // Mainline (the Pro1-X, PulseAudio's bluez5 with oFono's backend):
+    // hands-free is the device's own sink and source, no port of the
+    // phone's card; music mode its own sink with the phone's microphone;
+    // the speaker button over both. Planted-bug: hands-free on mainline
+    // routed to droid's output-bluetooth_sco port (heard nowhere).
+    // Planted-bug: the microphone left on the phone in hands-free.
+    // Planted-bug: a monitor or another card's source taken for the call's.
+    void bluetoothOnMainline()
+    {
+        const uint32_t none = uint32_t(-1);
+        const BtCard buds{ "bluez_card.23_07", "a2dp_sink", "Moondrop Space Travel", "headset",
+                           { "a2dp_sink", "handsfree_head_unit", "off" } };
+        // mainline has no droid ports: nothing plugged is seen, Bluetooth is
+        QList<Accessory> there = accessories(Sink(), Source(), { buds });
+        QCOMPARE(there.size(), 1);
+        Route r = route(&there.first(), false, false, true);
+        QVERIFY(r.btSink);
+        QVERIFY(r.btSource);
+        QCOMPARE(r.btCard, QStringLiteral("bluez_card.23_07"));
+        QCOMPARE(r.btProfile, QStringLiteral("handsfree_head_unit"));
+        QVERIFY(r.port != QLatin1String("output-bluetooth_sco"));
+        // the same device on droid keeps the card's ports
+        QVERIFY(!route(&there.first(), false, false).btSink);
+        QVERIFY(!route(&there.first(), false, false).btSource);
+        // the loudspeaker goes over it
+        r = route(&there.first(), true, false, true);
+        QVERIFY(!r.btSink);
+        QVERIFY(!r.btSource);
+        QVERIFY(r.btCard.isEmpty());
+        // music mode only: its sink, the phone's microphone
+        const BtCard music{ "bluez_card.23_07", "a2dp_sink", "Moondrop Space Travel", "headset", { "a2dp_sink", "off" } };
+        there = accessories(Sink(), Source(), { music });
+        r = route(&there.first(), false, false, true);
+        QVERIFY(r.btSink);
+        QVERIFY(!r.btSource);
+        // the sink: the device's own, hands-free on mainline too
+        const QList<Output> outs{ Output{ "sink.null", 1, none, false },
+                                  Output{ "alsa_output.Pro1X.HiFi__Earpiece__sink", 0, 0, false },
+                                  Output{ "bluez_sink.23_07.handsfree_head_unit", 7, 3, false, true } };
+        QCOMPARE(callSink(outs, 0, true, 3), 2);
+        QCOMPARE(callSink(outs, 0, true), 1);
+        QVERIFY(pullBack(outs, 7, 0, 0, true));   // back from the device to the phone
+        // the source: the device's own, else the phone card's; never a monitor
+        const QList<Input> ins{ Input{ "alsa_output.Pro1X.HiFi__Earpiece__sink.monitor", 0, 0, true },
+                                Input{ "alsa_input.Pro1X.HiFi__Mic__source", 1, 0, false },
+                                Input{ "source.null", 3, none, false },
+                                Input{ "bluez_sink.23_07.handsfree_head_unit.monitor", 8, 3, true, false },
+                                Input{ "bluez_source.23_07.handsfree_head_unit", 9, 3, false, true } };
+        QCOMPARE(callSource(ins, 0, 3), 4);
+        QCOMPARE(callSource(ins, 0), 1);
+        QCOMPARE(callSource(ins, 0, 5), -1);
+        QCOMPARE(callSource({ ins.at(0), ins.at(2) }, 0), -1);
+        QVERIFY(bluetoothSource("bluez_source.23_07.handsfree_head_unit"));
+        QVERIFY(!bluetoothSource("alsa_input.Pro1X.HiFi__Mic__source"));
+        QVERIFY(!bluetoothSource(nullptr));
+    }
+
     // Planted-bug: a device plugged in during the call does not take it;
     // the phone chosen is overruled by one already there; one that went
     // keeps the call; the start not on the first device.

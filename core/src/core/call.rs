@@ -229,6 +229,12 @@ const RING_TYPES: [&str; 3] = ["org.matrix.msc4075.rtc.notification", "m.rtc.not
 /// The state events a call participant announces itself with (Element
 /// Call's MatrixRTC membership, the unstable name and the stable one).
 pub(crate) const CALL_MEMBER_TYPES: [&str; 2] = ["org.matrix.msc3401.call.member", "m.call.member"];
+/// A call room's type (MSC3417; Element's video rooms with Element Call):
+/// a room whose purpose is its call. Element's older Jitsi video rooms
+/// (`io.element.video`) are not this: Rustrx has no Jitsi.
+pub(crate) const CALL_ROOM_TYPE: &str = "org.matrix.msc3417.call";
+/// Element's widgets in room state; a call room keeps them to admins.
+pub(crate) const WIDGETS_TYPE: &str = "im.vector.modular.widgets";
 
 /// How a room's power levels stand for a call we start or join.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -837,13 +843,12 @@ impl Core {
 
         let dm = room.is_direct().await.unwrap_or(false);
         let ongoing = room.has_active_room_call();
-        let intent = match (dm, ongoing, voice) {
-            (true, true, _) => Intent::JoinExistingDm,
-            (true, false, true) => Intent::StartCallDmVoice,
-            (true, false, false) => Intent::StartCallDm,
-            (false, true, _) => Intent::JoinExisting,
-            (false, false, _) => Intent::StartCall,
-        };
+        // a call room's call is always there to join, through the lobby,
+        // and rings or notifies nobody (Element's video rooms: intent
+        // join_existing, the lobby never skipped, models/Call.ts)
+        let call_room = room.is_call();
+        let skip_lobby = skip_lobby && !call_room;
+        let intent = call_intent(dm, ongoing, voice, call_room);
         let intent_name = format!("{intent:?}");
         let encryption = if room.encryption_state().is_encrypted() {
             EncryptionSystem::PerParticipantKeys
@@ -877,11 +882,7 @@ impl Core {
         // nothing
         // (two people in a room that is not marked direct are a call too)
         let one_to_one = dm || room.joined_members_count() <= 2;
-        let notify = match (ongoing, one_to_one) {
-            (true, _) => None,
-            (false, true) => Some("ring"),
-            (false, false) => Some("notification"),
-        };
+        let notify = call_notify(ongoing || call_room, one_to_one);
         let mut url = url;
         if let Some(kind) = notify {
             let fragment = url.fragment().unwrap_or("?").to_owned();
@@ -988,9 +989,51 @@ pub(crate) fn dev_call(call_id: &str) -> bool {
     call_id.starts_with("rustrx-dev-ring-")
 }
 
+/// Element Call's intent for a call we open: a direct chat's own kinds;
+/// a call room's call, like any running one, is joined, never started
+/// (Element's video rooms).
+fn call_intent(dm: bool, ongoing: bool, voice: bool, call_room: bool) -> Intent {
+    match (dm, ongoing || call_room, voice) {
+        (true, true, _) => Intent::JoinExistingDm,
+        (true, false, true) => Intent::StartCallDmVoice,
+        (true, false, false) => Intent::StartCallDm,
+        (false, true, _) => Intent::JoinExisting,
+        (false, false, _) => Intent::StartCall,
+    }
+}
+
+/// What a call we open tells the room: a new one-to-one call rings, a new
+/// group call notifies; joining one (a running call, a call room's) tells
+/// nobody.
+fn call_notify(joining: bool, one_to_one: bool) -> Option<&'static str> {
+    match (joining, one_to_one) {
+        (true, _) => None,
+        (false, true) => Some("ring"),
+        (false, false) => Some("notification"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call room's call is joined and rings nobody, running or not.
+    /// Planted-bugs: drop `|| call_room` in call_intent (a call room's
+    /// first visitor starts a call that notifies the room), or ring from
+    /// call_notify while joining.
+    #[test]
+    fn a_call_room_is_joined_and_rings_nobody() {
+        assert!(matches!(call_intent(false, false, false, true), Intent::JoinExisting));
+        assert!(matches!(call_intent(false, true, false, true), Intent::JoinExisting));
+        assert!(matches!(call_intent(false, false, false, false), Intent::StartCall));
+        assert!(matches!(call_intent(true, false, true, false), Intent::StartCallDmVoice));
+        assert!(matches!(call_intent(true, false, false, false), Intent::StartCallDm));
+        assert!(matches!(call_intent(true, true, false, false), Intent::JoinExistingDm));
+        assert_eq!(call_notify(true, true), None);
+        assert_eq!(call_notify(true, false), None);
+        assert_eq!(call_notify(false, true), Some("ring"));
+        assert_eq!(call_notify(false, false), Some("notification"));
+    }
 
     /// The answer decides: not asked, ask; yes, open; "as it is" (the
     /// dialog's Back), the call without a change, unless we could not

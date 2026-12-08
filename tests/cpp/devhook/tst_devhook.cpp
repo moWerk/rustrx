@@ -65,11 +65,13 @@ private slots:
                  "{\"voip\":\"answer\",\"camera\":true}",
                  "{\"voip\":\"camera\",\"on\":false}",
                  "{\"voip\":\"switch\"}",
+                 "{\"voip\":\"hold\",\"on\":true}",
                  "{\"voip\":\"place\",\"room_id\":\"!r:example.org\",\"invitee\":\"@b:example.org\",\"tone\":true,\"wave\":\"pink-noise\",\"fast\":false}",
                  "{\"voip\":\"answer\",\"aec\":false,\"play_ms\":60,\"queue_ms\":40}",
                  "{\"rtc\":\"direct\",\"room_id\":\"!r:example.org\"}",
                  "{\"rtc\":\"answer\",\"room_id\":\"!r:example.org\"}",
                  "{\"rtc\":\"mute\",\"on\":true}",
+                 "{\"rtc\":\"hold\",\"on\":true}",
                  "{\"rtc\":\"hangup\"}",
                  "{\"rtc\":\"status\"}",
              })

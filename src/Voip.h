@@ -93,6 +93,16 @@ class Voip : public QObject
     Q_PROPERTY(QObject *localVideo READ localVideo CONSTANT)
     // a classic call; NativeCall says true (VoipPage shows either)
     Q_PROPERTY(bool native READ native CONSTANT)
+    // we hold the call (MSC2746's hold, as matrix-js-sdk does it: a
+    // renegotiation that sends only); our microphone and the far end's
+    // sound are off until it is taken back
+    Q_PROPERTY(bool held READ held WRITE setHeld NOTIFY changed)
+    // the far end holds it: its offer receives nothing from us
+    // (sendonly or inactive); our microphone is off meanwhile
+    Q_PROPERTY(bool heldByPeer READ heldByPeer NOTIFY changed)
+    // the far end takes key presses (RFC 4733 telephone-event in both
+    // descriptions): the dial pad
+    Q_PROPERTY(bool canDial READ canDial NOTIFY changed)
 
 public:
     explicit Voip(QObject *parent = nullptr);
@@ -121,6 +131,25 @@ public:
     VideoFrames *remoteFrames() const { return m_remoteFrames; }
     VideoFrames *localFrames() const { return m_localFrames; }
     bool native() const { return false; }
+    bool held() const { return m_held; }
+    void setHeld(bool on);
+    bool heldByPeer() const { return m_heldByPeer; }
+    bool canDial() const { return m_dtmfPt > 0 && m_dtmfAgreed; }
+    // a key of the dial pad (0-9, *, #, A-D) to the far end, as a
+    // telephone-event of about 160 ms
+    Q_INVOKABLE void dial(const QString &key);
+    // our offers carry telephone-event (the dial pad where the far end
+    // takes it too); off: only a far end's offer with it brings the dial
+    // pad (a browser's does), until offering it is seen to work with
+    // Element and the bridges
+    void setOfferDtmf(bool on) { m_offerDtmf = on; }
+    // a key's RFC 4733 event number, -1 for none
+    static int dtmfEvent(QChar key);
+    // the audio m-line's telephone-event at 48 kHz (the rate of Opus and
+    // of our rtpdtmfsrc; a browser offers an 8 kHz one too), -1 for none
+    static int telephoneEventPt(const QString &sdp);
+    // the SDP with telephone-event (payload pt) in its audio m-line
+    static QString withTelephoneEvent(const QString &sdp, int pt);
     // the last call ended as "answered_elsewhere" because another device of
     // ours declined it (a reject or hangup), not answered it: a missed call
     Q_INVOKABLE bool declinedElsewhere() const { return m_declinedElsewhere; }
@@ -215,6 +244,15 @@ public:
     static int payloadType(const QString &sdp, const QString &media, const QString &codec);
     // an m-line of this media that is not refused (port 0)
     static bool hasMedia(const QString &sdp, const QString &media);
+    // the first audio m-line's direction: "sendrecv", "sendonly",
+    // "recvonly" or "inactive" (an m-line that names none sends and receives)
+    static QString audioDirection(const QString &sdp);
+    // an offer that puts us on hold: it receives nothing from us
+    static bool holdsUs(const QString &offerSdp)
+    {
+        const QString d = audioDirection(offerSdp);
+        return d == QLatin1String("sendonly") || d == QLatin1String("inactive");
+    }
     // the stream id our SDP names (a=msid, or an a=ssrc's msid): the key
     // of sdp_stream_metadata
     static QString streamId(const QString &sdp);
@@ -296,6 +334,10 @@ private:
     void applyNegotiate(const QVariantMap &c);
     void sendMetadata();
     void insertMetadata(QVariantMap &content) const;
+    // the microphone and the far end's sound as mute, hold and the far
+    // end's hold have them; each transceiver's direction for our hold
+    void applyAudioGates();
+    void setHoldDirections(bool hold);
     void setPadMsid(GstPad *pad) const;
     static void linkFarVideo(Voip *v, GstPad *pad, const GstCaps *caps);
     static int onRemoteFrame(GstElement *sink, void *self);
@@ -344,6 +386,13 @@ private:
     bool m_declinedElsewhere = false;
     bool m_otherCall = false;
     bool m_quiet = false;
+    bool m_held = false;
+    bool m_heldByPeer = false;
+    bool m_offerDtmf = false;
+    bool m_remoteDtmf = false;   // the far end's last offer has our telephone-event
+    int m_dtmfPt = 0;            // our telephone-event payload type, 0 none
+    bool m_dtmfAgreed = false;   // the far end's description has it too
+    QAtomicInt m_dtmfIn;         // telephone-event packets from the far end
     // video
     bool m_video = false;
     bool m_camera = false;

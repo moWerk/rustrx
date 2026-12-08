@@ -99,6 +99,9 @@ class PrivateSettings : public QObject
     Q_PROPERTY(bool appLock READ appLock WRITE setAppLock NOTIFY appLockChanged)
     Q_PROPERTY(bool appLockIdle READ appLockIdle WRITE setAppLockIdle NOTIFY appLockIdleChanged)
     Q_PROPERTY(QString callMics READ callMics WRITE setCallMics NOTIFY callMicsChanged)
+    Q_PROPERTY(QString ringtone READ ringtone WRITE setRingtone NOTIFY ringtoneChanged)
+    Q_PROPERTY(QString messageTone READ messageTone WRITE setMessageTone NOTIFY messageToneChanged)
+    Q_PROPERTY(QString roomTones READ roomTones WRITE setRoomTones NOTIFY roomTonesChanged)
 public:
     explicit PrivateSettings(QObject *parent = nullptr);
 
@@ -152,6 +155,12 @@ public:
     void setAppLockIdle(bool v) { set("appLockIdle", v); }
     QString callMics() const { return get("callMics").toString(); }
     void setCallMics(const QString &v) { set("callMics", v); }
+    QString ringtone() const { return get("ringtone").toString(); }
+    void setRingtone(const QString &v) { set("ringtone", v); }
+    QString messageTone() const { return get("messageTone").toString(); }
+    void setMessageTone(const QString &v) { set("messageTone", v); }
+    QString roomTones() const { return get("roomTones").toString(); }
+    void setRoomTones(const QString &v) { set("roomTones", v); }
 
 signals:
     void sendReceiptsChanged();
@@ -179,6 +188,9 @@ signals:
     void appLockChanged();
     void appLockIdleChanged();
     void callMicsChanged();
+    void ringtoneChanged();
+    void messageToneChanged();
+    void roomTonesChanged();
 
 private:
     QVariant get(const char *key) const;

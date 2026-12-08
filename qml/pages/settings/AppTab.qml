@@ -187,6 +187,30 @@ SilicaFlickable {
             onClicked: service.notifyJoins = !service.notifyJoins
         }
 
+        // the sounds of rings and messages: the phone's (Settings > Sounds)
+        // unless one of its tones is chosen here; a room can have its own
+        // (its page). Kept on this phone (Service.toneFor)
+        ToneButton {
+            objectName: "ringtone"
+            //: App settings: the sound of a call that rings
+            //% "Ringtone"
+            label: qsTrId("rustrx-la-ringtone")
+            //: App settings, Ringtone and Message sound: the phone's own sound (Settings > Sounds) plays
+            //% "As on the phone"
+            defaultText: qsTrId("rustrx-la-tone-phone")
+            file: app.settings.ringtone
+            onChosen: app.settings.ringtone = file
+        }
+        ToneButton {
+            objectName: "message-sound"
+            //: App settings: the sound of a new message's notification
+            //% "Message sound"
+            label: qsTrId("rustrx-la-message-tone")
+            defaultText: qsTrId("rustrx-la-tone-phone")
+            file: app.settings.messageTone
+            onChosen: app.settings.messageTone = file
+        }
+
         // only with the background stand-in, the line's subject
         TextSwitch {
             objectName: "background-line"

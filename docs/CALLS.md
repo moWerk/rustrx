@@ -200,8 +200,22 @@ works, as Android App Support does it:
    the button), the variant with the phone's own microphone ("Mic") where
    the card also lists one with the headset microphone ("Headset", listed
    first: with nothing plugged in, the far end heard nothing, 2026-12-06).
-   Headphones on before the call keep their profile. Bluetooth is not
-   followed there yet.
+   Headphones on before the call keep their profile. Bluetooth (0.9.3):
+   PulseAudio's bluez5 there runs with oFono's backend (`headset=ofono`,
+   the Pro¹-X's /etc/pulse), so a device in hands-free
+   (`handsfree_head_unit`) is a sink and a source of its own card, not a
+   port of the phone's: the call's pass lists the Bluetooth devices as on
+   droid (the route button too), switches the device's card to hands-free
+   and moves the call's streams to its sink and the call's microphone
+   streams (source outputs, role `phone`, ours by PID) to its source
+   (`CallRoutePlan::route(..., ucm)`, `callSource`); music mode plays on
+   its sink with the phone's microphone; the loudspeaker button goes over
+   it; afterwards the device goes back to its profile. Only another
+   card's changes start a pass there (the call's own profile switches
+   change the phone's card), and a new microphone stream (a native call
+   opens its own late) follows. Not tried on the phone yet: on 2026-12-08
+   the Prawn's Bluetooth was switched off (rfkill) and the earbuds not
+   connected.
 3. The call's own streams play through the card's low-latency output
    (`sink.fast`, property `droid.output.low_latency`), not the media
    output the policy gives the group (`sink_class_voip =
@@ -246,6 +260,49 @@ works, as Android App Support does it:
 
 Every call starts on the earpiece, like a phone call, or on what is connected.
 
+**Hold (0.9.3).** The call page's pause button holds a connected call
+and takes it back, as the phone app's "Hold call". A classic call holds
+the way matrix-js-sdk does (MSC2746): every transceiver of ours that
+sends goes to sendonly (one that only received, inactive) in a
+renegotiation (`m.call.negotiate`), the far end answers recvonly and shows
+the hold; taken back, each goes back. Meanwhile our microphone is muted
+and the far end's sound too (`volume name=farvol` in front of its
+player). A far end's offer that receives nothing from us (sendonly or
+inactive on its audio) puts us on hold: the page says "On hold by %1"
+and our microphone is off until a later offer takes it back. The mute
+button keeps its own state through a hold. Not in a video call (what the
+camera does during a hold is not built), and not while a renegotiation of
+ours waits (the button waits, as the camera's). Tested in tests/cpp/voip
+(`holdAndTakeBack`, `theCalleeHolds`). On the phones, 2026-12-08: the
+C2 (this build) held a call with the Jolla Phone (0.9.2, no hold of its
+own): silence both ways (both level meters at their floor), the call
+still connected 40 s into the hold (past ICE's 30 s); 10 s after taking
+it back the C2 read -33 dB and the Jolla Phone -14 dB of the other's
+test tone (before the hold: -14 and -51 dB). A native call has no hold in MatrixRTC: `rtc_hold`
+mutes both directions here, our microphone (the others see it muted)
+and the others' voices (`Voices::set_held`: silence, nothing kept, so the
+call goes on with what comes after).
+
+**Dial pad (0.9.3).** Where the far end takes key presses (RFC 4733
+`telephone-event` at 48 kHz in both descriptions: an answer takes the
+offer's; Rustrx's own offers carry it, payload type 101, only where
+`setOfferDtmf` turns it on, so far in tests, until offering it is seen
+working with Element and the bridges; a renegotiation's answer names it
+only where that offer does), the call page has
+the phone app's dial pad switch (`icon-m-dialpad`) and Silica's `Keypad`
+above the buttons; each key goes out as a telephone-event of 160 ms
+(`Keys::kVoipDtmfMs`) from an `rtpdtmfsrc` beside the Opus payloader
+(`rtpdtmfmux`, which drops the voice for that moment, as a phone does).
+webrtcbin writes only the payloads of the pad's caps (Opus) into its
+descriptions, so `withTelephoneEvent` adds the line to ours, the one sent
+and the one set as our local description (rtpbin's payload map is read
+from it: without, the far end's keys were dropped here). A browser offers
+telephone-event at 8 kHz too; only the 48 kHz one is taken. The far end's
+keys are counted, not played. Tested in tests/cpp/voip
+(`keysReachTheFarEnd`, `noKeysWhereTheFarEndHasNone`). Transfer
+(MSC2747, `m.call.replaces`) is not built: it needs a third person, a
+second call beside the first, and nothing in Rustrx keeps two calls.
+
 **Proximity.** During a call Rustrx tells MCE its state the way the
 phone app does (`req_call_state_change`: "active" from placing or
 answering, "none" at the end; `src/CallState.cpp`). Not "ringing": ngfd
@@ -274,7 +331,38 @@ the call to the app). The ringtone is lipstick's (the category
 ringer volume of Settings > Sounds (the stream restore entry
 `x-ringtone-volume`, the phone app's) and not in the silent profile;
 measured on the Jolla Phone 2026-12-06, the stream follows the ringer
-volume while it rings. A volume key, which otherwise sets the media
+volume while it rings. **Other sounds (0.9.3):** Settings > App >
+Notifications has "Ringtone" and "Message sound", and a room's page its
+own (the ringtone only where it rings), chosen from the phone's tones
+(Sailfish.Ambience's ToneModel, the list the phone's Sounds page shows,
+made at run time so a refused module costs only the names; where it
+gives nothing, as inside sailjail on the C2 on 2026-12-08, the tones'
+folder by file name, `Rustrx::systemTones`) in a dialog after the
+phone's own (TonePickerDialog). Unchosen, nothing
+changes. Chosen, the notification takes a category without a sound
+(`x-harbour-rustrx.ringtone`; for messages `x-harbour-rustrx.messagetone`,
+feedback `chat,communication_led`) and Rustrx plays the same ngfd event
+itself with only `sound.filename` set (Nemo.Ngf): `voip_ringtone` with
+`play.timeout` the ring's lifetime, `chat_exists` with its LED off (the
+category's `communication_led` keeps the light). ngfd's profile plugin
+fills `sound.filename` only where the request has none, so the stream
+restore id (the ringer volume), the profile's `voip.alert.enabled` /
+`im.alert.enabled` (silent profile) and the in-call rules stay ngfd's
+(ngfd's source, plugins/profile; seen on the C2 on 2026-12-08 with a
+Nemo.Ngf probe playing `voip_ringtone` with only `sound.filename`: in
+the silent profile the event ended at once, no file opened, no stream;
+in the general profile at ringer volume 0 ngfd opened the chosen .ogg
+and played it on a stream with restore id `x-ringtone-volume`; and when
+the probe's process quit while it rang, the stream and the file went
+within 2 s). The app's own ring with a chosen tone was not rung on a
+phone: on the C2 every room's ring was off (`ring=false`).
+Not lipstick's `sound-file` hint: lipstick plays that through its
+`default` event with `sound.enabled` forced true, which would ring in
+the silent profile. As lipstick, nothing sounds in Do not disturb
+(`/lipstick/do_not_disturb`). The ring stops with the notification
+(closed, silenced by a volume key, answered), at the `play.timeout`,
+and when the process goes (seen, above). Only files under
+/usr/share/sounds/ are played (tones.js `usable`). A volume key, which otherwise sets the media
 volume, silences the ring while the call page shows it, as the phone
 app's IncomingCallView does: the page takes the keys through Nemo.Policy
 (class "call", `ScaleButton`, only while it rings), and
@@ -551,8 +639,8 @@ native call needs neither.
   Moondrop Ultra 2: a test tone from the other side heard in the earbuds,
   the far end hearing the earbuds' microphone). In music mode the streams
   go to the device's own A2DP sink and the phone's microphone stays on.
-  Mainline (the Pro¹-X) follows no Bluetooth yet: the call stays on the
-  earpiece profile.
+  Mainline (the Pro¹-X) moves them to the device's own sink and source
+  in hands-free (above, "The earpiece", 2; 0.9.3, not tried on the phone).
 - **WebRTC's own audio device, tried and left (2026-12-04/05).** On
   2026-12-04 the own path was heard with half a second of delay, and
   WebRTC's Linux audio device (LiveKit's `PlatformAudio`: libwebrtc opens
@@ -659,6 +747,20 @@ hung up on either side; earpiece, loudspeaker and back (CallRoute's
 log). With the media output the delay was heard as clearly more than
 the iPhone's; on the fast output as much better. Not tested in the app
 yet: a classic call picked by "Direct Matrix call".
+
+**Call rooms (0.9.3).** A room whose type is MSC3417's
+`org.matrix.msc3417.call` (Element's video rooms; `call_room` in the room
+row, the SDK's `Room::is_call`) has the camera mark in the room list (lit
+while its call runs), opens as a chat like any room, and its page has the
+call row always: "Call room, tap to join its call", or the running
+call's. The tap opens Element Call (`call_start`) with intent
+join_existing whether or not anyone is in it, its lobby never skipped and
+no ring or notification sent: as Element's video rooms (models/Call.ts),
+so nothing goes live by a tap in the room list. The create page's "Call
+room" makes one (the creation's `type`, call memberships open to members
+as in every room Rustrx makes, widgets to admins: Element's
+createRoom.ts). Element's older Jitsi video rooms (`io.element.video`)
+are not marked: Rustrx has no Jitsi.
 
 **Open.** Video; group calls natively (the core joins a group room's
 call as it is, but the page shows a call as a one-to-one one and it was

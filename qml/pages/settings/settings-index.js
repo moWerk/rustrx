@@ -61,6 +61,8 @@ var entries = [
     { key: "notify-reactions", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-notify-reactions", texts: ["rustrx-la-notify-reactions-hint"], when: "" },
     { key: "notify-emoji", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-notify-emoji", texts: [], when: "service.notifyReactions" },
     { key: "notify-joins", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-notify-joins", texts: ["rustrx-la-notify-joins-hint"], when: "" },
+    { key: "ringtone", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-ringtone", texts: [], when: "" },
+    { key: "message-sound", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-message-tone", texts: [], when: "" },
     { key: "background-line", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-notifications"], label: "rustrx-la-background-line", texts: ["rustrx-la-background-line-hint"], when: "rustrx.background" },
     { key: "avatar-corners", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-chat-view"], label: "rustrx-la-avatar-corners", texts: [], when: "" },
     { key: "chat-text-size", file: "AppTab.qml", tab: "app", place: ["rustrx-he-settings-app", "rustrx-se-chat-view"], label: "rustrx-la-chat-text-size", texts: [], when: "" },

@@ -582,6 +582,10 @@ public:
     // a notification's icon: the picture at path rounded with radius (a
     // share of the side, 0 square) as a file of its own, or "" without one
     Q_INVOKABLE QString notificationIcon(const QString &path, qreal radius) const;
+    // the phone's tones as files, [{ filePath, fileName }] by name: the
+    // sound picker's list where Sailfish.Ambience's ToneModel gives none
+    // (inside sailjail it came back empty on the C2, 12-08)
+    Q_INVOKABLE QVariantList systemTones() const;
     // a received picture's file as an Image's source: "file://" + path, or
     // one that fails to load when the picture is too large to decode
     // (PixelGate, audit UC3); "" for none

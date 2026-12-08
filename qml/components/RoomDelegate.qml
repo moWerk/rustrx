@@ -433,9 +433,18 @@ ListItem {
             // room page shows it (the incoming-call arrow read as "someone
             // is calling you", 0.8 audit)
             Image {
-                visible: model.in_call === true && !invited
+                visible: model.in_call === true && !invited && model.call_room !== true
                 anchors.verticalCenter: parent.verticalCenter
                 source: "image://theme/icon-m-call?" + Theme.highlightColor
+                sourceSize.width: item.previewIconSize
+                sourceSize.height: item.previewIconSize
+            }
+            // a call room (MSC3417, Element's video rooms): the camera, as
+            // Element marks them; lit like the handset while its call runs
+            Image {
+                visible: model.call_room === true
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-video?" + (model.in_call === true && !invited ? Theme.highlightColor : item.previewIconColor)
                 sourceSize.width: item.previewIconSize
                 sourceSize.height: item.previewIconSize
             }
