@@ -689,7 +689,8 @@ void Media::sendInOrder()
         emit command(m_outgoing.takeFirst().cmd);
 }
 
-void Media::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption)
+void Media::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption,
+                      const QString &replyTo)
 {
     QSet<QString> waiting{ path };
     for (const Outgoing &o : m_outgoing)
@@ -698,6 +699,8 @@ void Media::sendVoice(const QString &roomId, const QString &path, qint64 duratio
     QVariantMap cmd{{"cmd", "send_file"}, {"room_id", roomId}, {"path", path}, {"voice", true}, {"duration_ms", durationMs}};
     if (!caption.isEmpty())
         cmd.insert("caption", caption);
+    if (!replyTo.isEmpty())
+        cmd.insert("reply_to", replyTo);
     m_outgoing.append({ cmd, nullptr });
     sendInOrder();
 }

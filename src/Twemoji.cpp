@@ -33,6 +33,7 @@
 namespace {
 
 QString s_dir;
+QAtomicInt s_off;   // Twemoji switched off
 QSet<QString> s_names;   // file names without ".png": "1f600", "1f468-200d-1f4bb"
 // the names are read once, on a worker thread from the start or by the
 // first lookup, whichever comes first
@@ -184,7 +185,22 @@ void init(const QString &dir)
     loadNames();
 }
 
+void setEnabled(bool on)
+{
+    s_off.storeRelease(on ? 0 : 1);
+}
+
+bool enabled()
+{
+    return !s_off.loadAcquire();
+}
+
 QString url(const QString &emoji)
+{
+    return enabled() ? picture(emoji) : QString();
+}
+
+QString picture(const QString &emoji)
 {
     loadNames();
     const QVector<uint> cps = emoji.toUcs4();
@@ -204,6 +220,8 @@ QString url(const QString &emoji)
 
 QString inHtml(const QString &html, int height)
 {
+    if (!enabled())
+        return html;
     loadNames();
     if (s_names.isEmpty() || html.isEmpty())
         return html;

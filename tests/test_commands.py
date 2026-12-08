@@ -85,6 +85,43 @@ CASES = [
     ("/whois @a:b.org extra", {"usage": "/whois", "needs": "user"}),
     ("/unflip", {"send": "┬─┬ノ( º _ ºノ)", "markdown": False, "emote": False}),
     ("/ not a command", {"send": "/ not a command", "markdown": True, "emote": False}),
+    # 0.9.1: the commands that map to what Rustrx already does
+    ("/notice the *bot* says", {"send": "the *bot* says", "markdown": True, "emote": False, "notice": True}),
+    ("/notice", {"usage": "/notice", "needs": "text"}),
+    ("/knock #room:b.org", {"knock": "#room:b.org", "reason": ""}),
+    ("/knock !id:b.org let me in, please", {"knock": "!id:b.org", "reason": "let me in, please"}),
+    ("/knock room", {"usage": "/knock", "needs": "room"}),
+    ("/knock", {"usage": "/knock", "needs": "room"}),
+    ("/myavatar", {"picture": "own"}),
+    ("/myroomavatar", {"picture": "ownroom"}),
+    ("/roomavatar", {"picture": "room"}),
+    ("/jumptodate", {"jumptodate": 0}),
+    ("/jumptodate 2026-02-31", {"usage": "/jumptodate", "needs": "date"}),
+    ("/jumptodate 31.01.2026", {"usage": "/jumptodate", "needs": "date"}),
+    ("/jumptodate 2026-13-01", {"usage": "/jumptodate", "needs": "date"}),
+    ("/startdm @a:b.org", {"msg": "@a:b.org", "text": ""}),
+    ("/startdm @a:b.org hi", {"usage": "/startdm", "needs": "user"}),
+    ("/startdm", {"usage": "/startdm", "needs": "user"}),
+    ("/query @a:b.org hello", {"msg": "@a:b.org", "text": "hello"}),
+    ("/query", {"usage": "/query", "needs": "user"}),
+    # 0.9.2 (the author, 12-07): the rest that map to existing actions
+    ("/disinvite @a:b.org", {"kick": "@a:b.org", "reason": ""}),
+    ("/disinvite @a:b.org wrong person", {"kick": "@a:b.org", "reason": "wrong person"}),
+    ("/disinvite", {"usage": "/disinvite", "needs": "user"}),
+    ("/delete @a:b.org spam", {"deleteRecent": "@a:b.org", "reason": "spam"}),
+    ("/delete", {"usage": "/delete", "needs": "user"}),
+    ("/verify @a:b.org", {"verify": "@a:b.org"}),
+    ("/verify @a:b.org DEVICE", {"usage": "/verify", "needs": "user"}),
+    ("/acl", {"acl": True}),
+    ("/md *bold*", {"send": "*bold*", "markdown": True, "emote": False}),
+    ("/cmark *bold*", {"send": "*bold*", "markdown": True, "emote": False}),
+    ("/md", {"usage": "/md", "needs": "text"}),
+    ("/html <b>x</b>", {"unknown": "/html"}),
+    ("/converttodm", {"unknown": "/converttodm"}),
+    # since the encryption package (main 2eb653d) these map to actions too
+    ("/discardsession", {"discardSession": True}),
+    ("/blockinvites", {"blockInvites": True}),
+    ("/allowinvites", {"blockInvites": False}),
     ("a /me in the middle", {"send": "a /me in the middle", "markdown": True, "emote": False}),
 ]
 
@@ -137,6 +174,38 @@ def test_mentions_room_as_the_core_does():
     """The core mentions the room when the body has "@room" in it
     (timeline.rs with_mentions), so the warning asks for the same."""
     assert run("[mentionsRoom('hi @room'), mentionsRoom('@roommates'), mentionsRoom('room')]") == [True, True, False]
+
+
+@pytest.mark.skipif(not NODE, reason="no node")
+def test_jumptodate_is_the_days_local_start():
+    """/jumptodate 2026-01-31 is that day's midnight on the phone, as the
+    date picker's day (RoomInfoPage: new Date(y, m - 1, d)), not UTC's
+    (new Date("2026-01-31") is UTC midnight).
+    Planted-bugs: Date.parse(text) (UTC); no round-trip check (02-31
+    became March 3rd)."""
+    got = run('[parse("/jumptodate 2026-01-31").jumptodate, new Date(2026, 0, 31).getTime(),'
+              ' new Date(parse("/jumptodate 2026-3-5").jumptodate).getDate(), dayStart("2024-02-29") > 0,'
+              ' dayStart("2025-02-29")]')
+    assert got[0] == got[1]
+    assert got[2] == 5
+    assert got[3] is True
+    assert got[4] == -1
+
+
+@pytest.mark.skipif(not NODE, reason="no node")
+def test_markdown_off_sends_typed_text_plain():
+    """"Send with markdown" off: a text, /me, /notice and "//" go plain;
+    /spoiler keeps its markdown (its "||" pair needs it).
+    Planted-bug: md for the /spoiler case (spoilers went out uncovered)."""
+    def off(text):
+        return run("parse(%s, [], false)" % json.dumps(text))
+    assert off("*hi*") == {"send": "*hi*", "markdown": False, "emote": False}
+    assert off("/me *waves*")["markdown"] is False
+    assert off("/notice x")["markdown"] is False
+    assert off("//x")["markdown"] is False
+    assert off("/spoiler x")["markdown"] is True
+    assert off("/md *x*")["markdown"] is True
+    assert parse("*hi*")["markdown"] is True
 
 
 def test_every_command_in_the_list_is_described_and_parsed():

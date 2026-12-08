@@ -19,6 +19,7 @@ import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../components"
 import "../history-share.js" as HistoryShare
+import "../hidden-kinds.js" as HiddenKinds
 
 // The room behind the conversation, attached to the right of RoomPage:
 // name and topic, alias, encryption, the members, and in the pulley an
@@ -823,6 +824,33 @@ Page {
                     { value: "never", text: qsTrId("rustrx-me-auto-save-never"), hint: autoSaveBox.hint }
                 ]
                 onChosen: if (page.autoSave.length) rustrx.command({ cmd: "set_auto_save", room_id: roomId, mode: value })
+            }
+
+            // joins, leaves and changes here, over Settings > App's "Hide
+            // joins, leaves and changes" (the author, 12-07); kept on this
+            // phone (hidden-kinds.js, app.hiddenKinds)
+            ChoiceBox {
+                id: hideChangesBox
+                visible: !page.isSpace
+                //: room page: choice of whether joins, leaves and changes show in this room's chat
+                //% "Joins, leaves and changes"
+                label: qsTrId("rustrx-la-room-hide-changes")
+                value: HiddenKinds.roomChoice(app.settings.roomHideChanges, page.roomId) || "default"
+                //: under the choice Joins, leaves and changes on a room's page
+                //% "Default does what Hide joins, leaves and changes in the app settings says. From the next time the room opens."
+                readonly property string hint: qsTrId("rustrx-la-room-hide-changes-hint")
+                choices: [
+                    //: choice of Joins, leaves and changes on a room's page: as the app settings say
+                    //% "Default"
+                    { value: "default", text: qsTrId("rustrx-me-room-hide-default"), hint: hideChangesBox.hint },
+                    //: choice of Joins, leaves and changes on a room's page: all of them show
+                    //% "Show"
+                    { value: "show", text: qsTrId("rustrx-me-room-hide-show"), hint: hideChangesBox.hint },
+                    //: choice of Joins, leaves and changes on a room's page: the kinds chosen in the app settings stay out
+                    //% "Hide"
+                    { value: "hide", text: qsTrId("rustrx-me-room-hide-hide"), hint: hideChangesBox.hint }
+                ]
+                onChosen: app.settings.roomHideChanges = HiddenKinds.withRoomChoice(app.settings.roomHideChanges, page.roomId, value)
             }
 
             // one's own name and picture in this room only (the member

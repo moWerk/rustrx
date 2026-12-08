@@ -498,8 +498,8 @@ impl Core {
 
     /// A timeline with this focus; `track` follows the read marker and the
     /// receipts (a timeline made only to send into does not need them);
-    /// `hide_changes` leaves out what `hidden_change` names.
-    pub(crate) async fn build_timeline(&self, room: &Room, focus: TimelineFocus, track: bool, hide_changes: bool) -> Result<Arc<Timeline>> {
+    /// `hidden` leaves out the kinds of change its bits name (`hidden_kind`).
+    pub(crate) async fn build_timeline(&self, room: &Room, focus: TimelineFocus, track: bool, hidden: u8) -> Result<Arc<Timeline>> {
         let thread = match &focus {
             TimelineFocus::Thread { thread_id } => Some(thread_id.clone()),
             _ => None,
@@ -513,14 +513,14 @@ impl Core {
         // rows); it drops every msgtype outside the spec's, so a chat
         // effect's message (Element's /confetti with text) is let through
         // here, or it never showed, and one's own vanished once sent
-        builder = builder.event_filter(move |ev, rules| row_filter(ev, rules, hide_changes));
+        builder = builder.event_filter(move |ev, rules| row_filter(ev, rules, hidden));
         Ok(Arc::new(builder.build().await?))
     }
 
     /// `at_event`: the history around it instead of the newest messages
     /// (a jump to a date): no receipts tracked, newer messages by
     /// paginate_forward.
-    pub(crate) async fn open_room(&'static self, room_id: &str, hide_changes: bool, at_event: Option<&str>) -> Result<()> {
+    pub(crate) async fn open_room(&'static self, room_id: &str, hidden: u8, at_event: Option<&str>) -> Result<()> {
         let t = std::time::Instant::now();
         let seq = {
             let mut st = self.state.lock().await;
@@ -557,9 +557,9 @@ impl Core {
                         num_context_events: FOCUS_CONTEXT,
                         thread_mode: TimelineEventFocusThreadMode::Automatic { hide_threaded_events: false },
                     };
-                    self.build_timeline(&room, focus, false, hide_changes).await
+                    self.build_timeline(&room, focus, false, hidden).await
                 }
-                None => self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true, hide_changes).await,
+                None => self.build_timeline(&room, TimelineFocus::Live { hide_threaded_events: false }, true, hidden).await,
             }
         };
         let (draft, timeline) = tokio::join!(draft, built);
@@ -782,14 +782,15 @@ impl Core {
         markdown: bool,
         emotes: Option<&HashMap<String, String>>,
         thread_root: Option<&str>,
-        emote: bool,
+        kind: TextKind,
         mentions: &[crate::protocol::MentionArg],
         rooms: &[crate::protocol::RoomPillArg],
     ) -> Result<()> {
         let room = self.room(room_id).await?;
         let tl = self.timeline_target(&room, thread_root).await?;
         let rooms = self.room_pills(rooms).await;
-        let content = message_content(body, markdown, emote, emotes, mentions, &rooms);
+        let content = message_content(body, markdown, kind == TextKind::Emote, emotes, mentions, &rooms);
+        let content = if kind == TextKind::Notice { into_notice(content) } else { content };
         match reply_to {
             Some(reply) => {
                 let without: RoomMessageEventContentWithoutRelation = content.into();
@@ -843,6 +844,7 @@ impl Core {
         duration_ms: Option<u64>,
         thread_root: Option<&str>,
         spoiler: bool,
+        reply_to: Option<&str>,
     ) -> Result<()> {
         let room = self.room(room_id).await?;
         let path = PathBuf::from(path);
@@ -906,6 +908,10 @@ impl Core {
             config.info = Some(AttachmentInfo::Voice(BaseAudioInfo { duration, size, ..Default::default() }));
         }
         config.extra_content = spoiler_content(&mime, spoiler);
+        // a reply (a voice message recorded while replying)
+        if let Some(reply) = reply_to {
+            config.in_reply_to = Some(EventId::parse(reply)?);
+        }
         // through the send queue: the message shows at once as a local
         // echo with its upload progress, instead of only once uploaded
         tl.send_attachment(path, mime, config).use_send_queue().await?;
@@ -1714,26 +1720,52 @@ const PICTURE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
 /// redacted one, an error): who was put out is a moderator's act, and
 /// Element Web's switch of this kind leaves them shown too.
 pub(crate) fn hidden_change(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> bool {
+    hidden_kind(ev) != 0
+}
+
+/// The kinds of change "Hide joins, leaves and changes" can hide, each on
+/// its own (0.9.2, the author's 12-07 choice), as bits of a mask; the
+/// names are the UI's (`open_room`'s `hide`).
+pub(crate) const HIDE_JOINS: u8 = 1;
+pub(crate) const HIDE_INVITES: u8 = 2;
+pub(crate) const HIDE_KNOCKS: u8 = 4;
+pub(crate) const HIDE_PROFILES: u8 = 8;
+pub(crate) const HIDE_ROOM: u8 = 16;
+pub(crate) const HIDE_ALL: u8 = HIDE_JOINS | HIDE_INVITES | HIDE_KNOCKS | HIDE_PROFILES | HIDE_ROOM;
+
+/// `hide_changes` true hides every kind; `hide` names kinds ("joins",
+/// "invites", "knocks", "profiles", "room"); a name not known is left out.
+pub(crate) fn hidden_mask(hide_changes: bool, hide: &[String]) -> u8 {
+    if hide_changes {
+        return HIDE_ALL;
+    }
+    hide.iter().fold(0, |mask, kind| {
+        mask | match kind.as_str() {
+            "joins" => HIDE_JOINS,
+            "invites" => HIDE_INVITES,
+            "knocks" => HIDE_KNOCKS,
+            "profiles" => HIDE_PROFILES,
+            "room" => HIDE_ROOM,
+            _ => 0,
+        }
+    })
+}
+
+/// Which kind of hideable change the event is (one bit), 0 for none:
+/// kicks, bans, unbans and everything else always stay.
+pub(crate) fn hidden_kind(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> u8 {
     use matrix_sdk::ruma::events::room::member::MembershipChange as M;
     use matrix_sdk::ruma::events::{AnySyncStateEvent as S, AnySyncTimelineEvent, SyncStateEvent};
     match ev {
-        AnySyncTimelineEvent::State(S::RoomMember(SyncStateEvent::Original(m))) => matches!(
-            m.membership_change(),
-            M::None
-                | M::Joined
-                | M::Left
-                | M::Invited
-                | M::InvitationAccepted
-                | M::InvitationRejected
-                | M::InvitationRevoked
-                | M::Knocked
-                | M::KnockAccepted
-                | M::KnockRetracted
-                | M::KnockDenied
-                | M::ProfileChanged { .. }
-        ),
-        AnySyncTimelineEvent::State(S::RoomName(_) | S::RoomAvatar(_) | S::RoomTopic(_)) => true,
-        _ => false,
+        AnySyncTimelineEvent::State(S::RoomMember(SyncStateEvent::Original(m))) => match m.membership_change() {
+            M::Joined | M::Left => HIDE_JOINS,
+            M::Invited | M::InvitationAccepted | M::InvitationRejected | M::InvitationRevoked => HIDE_INVITES,
+            M::Knocked | M::KnockAccepted | M::KnockRetracted | M::KnockDenied => HIDE_KNOCKS,
+            M::None | M::ProfileChanged { .. } => HIDE_PROFILES,
+            _ => 0,
+        },
+        AnySyncTimelineEvent::State(S::RoomName(_) | S::RoomAvatar(_) | S::RoomTopic(_)) => HIDE_ROOM,
+        _ => 0,
     }
 }
 
@@ -1913,8 +1945,8 @@ pub(crate) const EFFECT_MSGTYPES: [&str; 6] = [
 /// Which events are rows: the SDK's, a chat effect's message, and without
 /// the membership and room changes `hide_changes` hides.
 pub(crate) fn row_filter(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent,
-                         rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules, hide_changes: bool) -> bool {
-    (matrix_sdk_ui::timeline::default_event_filter(ev, rules) || effect_message(ev)) && !(hide_changes && hidden_change(ev))
+                         rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules, hidden: u8) -> bool {
+    (matrix_sdk_ui::timeline::default_event_filter(ev, rules) || effect_message(ev)) && hidden & hidden_kind(ev) == 0
 }
 
 /// A message of one of the chat effects' msgtypes, not an edit: a row of
@@ -1940,6 +1972,38 @@ fn effect_content(msgtype: &str, body: &str) -> Result<RoomMessageEventContent> 
     }
     let msgtype = MessageType::new(msgtype, body.to_owned(), serde_json::Map::new())?;
     Ok(RoomMessageEventContent::new(msgtype))
+}
+
+/// What a typed message goes out as: m.text, m.emote (/me) or m.notice
+/// (/notice; an /me wins over it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TextKind {
+    Text,
+    Emote,
+    Notice,
+}
+
+impl TextKind {
+    pub(crate) fn of(emote: bool, notice: bool) -> Self {
+        if emote {
+            TextKind::Emote
+        } else if notice {
+            TextKind::Notice
+        } else {
+            TextKind::Text
+        }
+    }
+}
+
+/// A text message made a notice, everything else kept: its formatted body
+/// (markdown, pills, custom emoji, spoilers), mentions and relation.
+fn into_notice(mut content: RoomMessageEventContent) -> RoomMessageEventContent {
+    if let MessageType::Text(t) = content.msgtype {
+        let mut n = matrix_sdk::ruma::events::room::message::NoticeMessageEventContent::plain(t.body);
+        n.formatted = t.formatted;
+        content.msgtype = MessageType::Notice(n);
+    }
+    content
 }
 
 fn message_content(body: &str, markdown: bool, emote: bool, emotes: Option<&HashMap<String, String>>,
@@ -1968,13 +2032,16 @@ struct EditTarget {
     old_html: Option<String>,
     media: bool,
     emote: bool,
+    notice: bool,
 }
 
 impl EditTarget {
     fn of(msgtype: Option<&MessageType>) -> Self {
         let html = |f: Option<&matrix_sdk::ruma::events::room::message::FormattedBody>| f.map(|f| f.body.clone());
+        let notice = matches!(msgtype, Some(MessageType::Notice(_)));
         let (old_html, media, emote) = match msgtype {
             Some(MessageType::Text(t)) => (html(t.formatted.as_ref()), false, false),
+            Some(MessageType::Notice(t)) => (html(t.formatted.as_ref()), false, false),
             Some(MessageType::Emote(t)) => (html(t.formatted.as_ref()), false, true),
             Some(MessageType::Image(c)) => (html(c.formatted_caption()), true, false),
             Some(MessageType::Video(c)) => (html(c.formatted_caption()), true, false),
@@ -1982,7 +2049,7 @@ impl EditTarget {
             Some(MessageType::Audio(c)) => (html(c.formatted_caption()), true, false),
             _ => (None, false, false),
         };
-        EditTarget { old_html, media, emote }
+        EditTarget { old_html, media, emote, notice }
     }
 }
 
@@ -2022,6 +2089,8 @@ fn edit_of(target: &EditTarget, body: &str, emotes: Option<&HashMap<String, Stri
         return EditedContent::MediaCaption { caption: None, formatted_caption: None, mentions: None };
     }
     let content = edit_content(body, target.old_html.as_deref(), target.emote, emotes, mentions, rooms);
+    // a notice stays a notice (it became m.text)
+    let content = if target.notice { into_notice(content) } else { content };
     if target.media { caption_edit(content) } else { EditedContent::RoomMessage(content.into()) }
 }
 
@@ -2494,10 +2563,10 @@ mod tests {
             let e = ev(json!({"msgtype": t, "body": "hi"}));
             assert!(!matrix_sdk_ui::timeline::default_event_filter(&e, &rules), "the SDK lets {t} through now");
             assert!(effect_message(&e), "{t}");
-            assert!(row_filter(&e, &rules, false) && row_filter(&e, &rules, true), "{t}");
+            assert!(row_filter(&e, &rules, 0) && row_filter(&e, &rules, HIDE_ALL), "{t}");
         }
-        assert!(row_filter(&ev(json!({"msgtype": "m.text", "body": "hi"})), &rules, true));
-        assert!(!row_filter(&ev(json!({"msgtype": "org.example.custom", "body": "x"})), &rules, false));
+        assert!(row_filter(&ev(json!({"msgtype": "m.text", "body": "hi"})), &rules, HIDE_ALL));
+        assert!(!row_filter(&ev(json!({"msgtype": "org.example.custom", "body": "x"})), &rules, 0));
         assert!(!effect_message(&ev(json!({"msgtype": "org.example.custom", "body": "x"}))));
         assert!(!effect_message(&ev(json!({"msgtype": "m.text", "body": "🎉"}))));
         let edit = ev(json!({"msgtype": "nic.custom.confetti", "body": "* hi",
@@ -2570,6 +2639,37 @@ mod tests {
             "content": { "msgtype": "m.text", "body": "hi" },
         })).unwrap();
         assert!(!hidden_change(&text));
+    }
+
+    /// Each kind on its own (0.9.2): a join is "joins", an invitation and
+    /// its answer "invites", a knock "knocks", a name or picture change
+    /// "profiles", the room's name, picture and topic "room"; the mask
+    /// from open_room's fields, hide_changes as all of them, unknown names
+    /// left out. Planted-bugs: put M::None with the joins (an avatar-only
+    /// member event then went with "joins"); let an unknown name set a bit.
+    #[test]
+    fn hidden_kinds_one_by_one() {
+        let a = "@a:x";
+        let b = "@b:x";
+        let member = |m: &str| json!({ "membership": m });
+        let kind = |ev| hidden_kind(&ev);
+        assert_eq!(kind(state_event("m.room.member", a, a, member("join"), None)), HIDE_JOINS);
+        assert_eq!(kind(state_event("m.room.member", a, a, member("leave"), Some(member("join")))), HIDE_JOINS);
+        assert_eq!(kind(state_event("m.room.member", a, b, member("invite"), None)), HIDE_INVITES);
+        assert_eq!(kind(state_event("m.room.member", b, b, member("join"), Some(member("invite")))), HIDE_INVITES);
+        assert_eq!(kind(state_event("m.room.member", b, b, member("knock"), None)), HIDE_KNOCKS);
+        assert_eq!(kind(state_event("m.room.member", a, a,
+            json!({ "membership": "join", "avatar_url": "mxc://x/n" }),
+            Some(json!({ "membership": "join", "avatar_url": "mxc://x/o" })))), HIDE_PROFILES);
+        assert_eq!(kind(state_event("m.room.topic", a, "", json!({ "topic": "T" }), None)), HIDE_ROOM);
+        assert_eq!(kind(state_event("m.room.member", a, b, member("ban"), Some(member("join")))), 0);
+        assert_eq!(hidden_mask(true, &[]), HIDE_ALL);
+        assert_eq!(hidden_mask(false, &[]), 0);
+        assert_eq!(hidden_mask(false, &["joins".into(), "room".into(), "everything".into()]), HIDE_JOINS | HIDE_ROOM);
+        let rules = matrix_sdk::ruma::room_version_rules::RoomVersionRules::V11;
+        let join = state_event("m.room.member", a, a, member("join"), None);
+        assert!(row_filter(&join, &rules, HIDE_ROOM));
+        assert!(!row_filter(&join, &rules, HIDE_JOINS));
     }
 
     /// A power levels event in the open room sends room_settings again
@@ -2697,7 +2797,7 @@ mod tests {
     /// check out (an emptied text becomes a caption edit the SDK refuses).
     #[test]
     fn an_empty_caption_removes_it() {
-        let media = EditTarget { old_html: None, media: true, emote: false };
+        let media = EditTarget { old_html: None, media: true, emote: false, notice: false };
         match edit_of(&media, "  ", None, &[], &[]) {
             EditedContent::MediaCaption { caption, formatted_caption, .. } => {
                 assert_eq!(caption, None);
@@ -2705,7 +2805,7 @@ mod tests {
             }
             other => panic!("not a caption edit: {other:?}"),
         }
-        let text = EditTarget { old_html: None, media: false, emote: false };
+        let text = EditTarget { old_html: None, media: false, emote: false, notice: false };
         assert!(matches!(edit_of(&text, "", None, &[], &[]), EditedContent::RoomMessage(_)));
         match edit_of(&media, "new", None, &[], &[]) {
             EditedContent::MediaCaption { caption, .. } => assert_eq!(caption.as_deref(), Some("new")),
@@ -3078,6 +3178,42 @@ mod tests {
         assert_eq!(sent["m.relates_to"]["rel_type"], "m.replace");
         let text = edit_content("plain", None, false, None, &[], &[]);
         assert_eq!(text.msgtype.msgtype(), "m.text");
+    }
+
+    /// /notice sends m.notice with what a text has (markdown, pills,
+    /// mentions), an /me with it stays an /me, and an edited notice stays
+    /// a notice. Planted-bugs: return `TextKind::Notice` first in
+    /// TextKind::of; drop `n.formatted = t.formatted` in into_notice (the
+    /// notice's markdown was lost); leave the Notice arm out of
+    /// EditTarget::of (an edit made it m.text).
+    #[test]
+    fn a_notice_keeps_its_formatting_and_stays_one_when_edited() {
+        assert_eq!(TextKind::of(false, false), TextKind::Text);
+        assert_eq!(TextKind::of(true, false), TextKind::Emote);
+        assert_eq!(TextKind::of(false, true), TextKind::Notice);
+        assert_eq!(TextKind::of(true, true), TextKind::Emote);
+        let ann = crate::protocol::MentionArg { user_id: "@ann:a.org".into(), name: "Ann".into() };
+        let c = into_notice(message_content("hi **Ann**", true, false, None, std::slice::from_ref(&ann), &[]));
+        let sent = serde_json::to_value(&c).unwrap();
+        assert_eq!(sent["msgtype"], "m.notice", "{sent}");
+        assert_eq!(sent["body"], "hi **Ann**", "{sent}");
+        let html = sent["formatted_body"].as_str().unwrap_or("");
+        assert!(html.contains("<strong>"), "{sent}");
+        assert!(c.mentions.is_some(), "{sent}");
+        // only a text becomes one
+        let emote = into_notice(RoomMessageEventContent::emote_plain("waves"));
+        assert_eq!(emote.msgtype.msgtype(), "m.emote");
+        let was = RoomMessageEventContent::notice_markdown("bot **says**").msgtype;
+        let target = EditTarget::of(Some(&was));
+        assert!(target.notice && !target.emote && !target.media);
+        assert!(target.old_html.is_some());
+        assert!(!EditTarget::of(Some(&RoomMessageEventContent::text_plain("x").msgtype)).notice);
+        // edit_of, the edit as sent: still m.notice (planted-bug: drop the
+        // into_notice line in edit_of)
+        match edit_of(&target, "bot **said**", None, &[], &[]) {
+            EditedContent::RoomMessage(c) => assert_eq!(c.msgtype.msgtype(), "m.notice"),
+            _ => panic!("a notice's edit is a message"),
+        }
     }
 
     /// A room picked with # becomes a link to it where its name is first

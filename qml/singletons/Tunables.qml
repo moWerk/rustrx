@@ -32,6 +32,13 @@ QtObject {
     readonly property real emojiScaleList: 1.2
     // custom emote height in messages, of fontSizeMedium (sent to C++)
     readonly property real emoteScale: 1.25
+    // a message of emoji only: its emoji at this many times the text size
+    // (Element draws them at 48 px beside 15 px text)
+    readonly property real bigEmojiScale: 2.5
+    // a long message shows this many lines until "Show more" (0.9.1)
+    readonly property int foldLines: 15
+    // the floating date badge stays this long after the chat stopped, then fades
+    readonly property int dateBadgeHideMs: 1000
     // a picture in an emoji grid cell, of iconSizeMedium
     readonly property real emojiGlyphScale: 0.75
     // preview text, state icons and cover labels, of fontSizeSmall

@@ -75,7 +75,7 @@ Page {
         if (app.jumpRoom === roomId && app.jumpEvent.length) landOn = app.jumpEvent
         app.jumpRoom = ""
         app.jumpEvent = ""
-        rustrx.openRoom(roomId, app.settings.hideChanges)
+        rustrx.openRoom(roomId, app.hiddenKinds(roomId))
         if (readOnly) return
         rustrx.command({ cmd: "image_packs", room_id: roomId })
         // the header's trust mark, as Room info's (the core skips big rooms)
@@ -135,7 +135,7 @@ Page {
             stopFx()
         }
         if (status === PageStatus.Active && readOnly) {
-            if (!inTimeline) { firstPage = false; rustrx.openRoom(roomId, app.settings.hideChanges) }
+            if (!inTimeline) { firstPage = false; rustrx.openRoom(roomId, app.hiddenKinds(roomId)) }
             return
         }
         if (status === PageStatus.Active) {
@@ -150,7 +150,7 @@ Page {
                 focused = false
                 forwarding = false
                 firstPage = false
-                rustrx.openRoom(roomId, app.settings.hideChanges)
+                rustrx.openRoom(roomId, app.hiddenKinds(roomId))
             }
             // opened by Answer on an incoming call: join it
             if (rustrx.takePendingCall() === roomId)
@@ -355,6 +355,9 @@ Page {
 
     // whatever is in the composer, taken out of it (VoicePage calls it too)
     function takeCaption() { return composer ? composer.takeCaption() : "" }
+    // the message being replied to, taken out of the composer (VoicePage:
+    // a voice message recorded while replying answers it)
+    function takeReply() { return composer ? composer.takeReply() : "" }
 
     function startEdit(eventId, text, shown) {
         if (composer) composer.edit(eventId, text, shown)
@@ -849,6 +852,14 @@ Page {
         dock: emojiDock
     }
 
+    // the day of the topmost row while the chat scrolls (DateBadge)
+    DateBadge {
+        z: 1
+        anchors { top: list.top; topMargin: Theme.paddingMedium; horizontalCenter: list.horizontalCenter }
+        list: list
+        model: rustrx.timeline
+    }
+
     SilicaListView {
         id: list
         anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
@@ -915,7 +926,8 @@ Page {
                 text: page.hasDraft ? qsTrId("rustrx-me-attach-voice")
                 //% "Record a voice message"
                                     : qsTrId("rustrx-me-record-voice")
-                onClicked: pageStack.push(Qt.resolvedUrl("VoicePage.qml"), { roomId: roomId, takeCaption: page.takeCaption })
+                onClicked: pageStack.push(Qt.resolvedUrl("VoicePage.qml"), { roomId: roomId, takeCaption: page.takeCaption,
+                                                                         takeReply: page.takeReply })
             }
         }
 
@@ -1526,7 +1538,7 @@ Page {
         forwarding = false
         openGrace.restart()
         firstPage = false
-        rustrx.openRoomAt(roomId, eventId, app.settings.hideChanges)
+        rustrx.openRoomAt(roomId, eventId, app.hiddenKinds(roomId))
     }
     // the focused rows came: to the day's first message (or the inbox's
     // mention). Known by the event asked for, or by rows reaching back past
@@ -1574,7 +1586,7 @@ Page {
         atStart = false
         paginating = false
         firstPage = false
-        rustrx.openRoom(roomId, app.settings.hideChanges)
+        rustrx.openRoom(roomId, app.hiddenKinds(roomId))
         if (atEnd !== true) viewAtBeginning("live")
     }
     Timer { id: flashOff; interval: Tunables.jumpFlashMs * 3; onTriggered: page.flashEventId = "" }

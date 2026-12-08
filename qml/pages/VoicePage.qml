@@ -27,6 +27,9 @@ Page {
     property string roomId
     // the room's composer: a drafted message goes along as the caption
     property var takeCaption
+    // the room's composer: the message being replied to, if any, taken as
+    // the voice message goes (it answers it)
+    property var takeReply
     property bool sent
     // Send pressed: the recorder closes the file, then it goes
     property bool sending
@@ -58,7 +61,8 @@ Page {
         onFinished: {
             if (!page.sending)
                 return
-            rustrx.sendVoice(page.roomId, path, durationMs, page.takeCaption ? page.takeCaption() : "")
+            rustrx.sendVoice(page.roomId, path, durationMs, page.takeCaption ? page.takeCaption() : "",
+                             page.takeReply ? page.takeReply() : "")
             page.sent = true
             pageStack.pop()
         }

@@ -145,7 +145,8 @@ Item {
             id: emojiFlow
             readonly property bool rising: effect.name === "hearts"
             readonly property string glyph: rising ? "❤️" : "👾"
-            readonly property url picture: rustrx.emojiUrl(glyph)
+            // Twemoji's art even with Twemoji off (a picture, not text)
+            readonly property url picture: rustrx.twemojiPicture(glyph)
             readonly property int full: Theme.iconSizeMedium
             Repeater {
                 model: effect.flow.count

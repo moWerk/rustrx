@@ -49,7 +49,7 @@ impl Core {
             Err(e) => tracing::warn!("thread draft: not loaded: {e}"),
         }
         let seq = self.state.lock().await.thread_seq;
-        let timeline = self.build_timeline(&room, TimelineFocus::Thread { thread_id: root.clone() }, true, false).await?;
+        let timeline = self.build_timeline(&room, TimelineFocus::Thread { thread_id: root.clone() }, true, 0).await?;
         let tl = timeline.clone();
         let room_id_owned = room.room_id().to_owned();
         let room_id_kept = room_id_owned.clone();
@@ -228,7 +228,7 @@ impl Core {
         if let Some(tl) = open {
             return Ok(tl);
         }
-        self.build_timeline(room, TimelineFocus::Thread { thread_id: root }, false, false).await
+        self.build_timeline(room, TimelineFocus::Thread { thread_id: root }, false, 0).await
     }
 
     /// The timeline to send into: the thread's when a root is given, else

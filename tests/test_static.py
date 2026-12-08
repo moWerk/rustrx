@@ -1183,15 +1183,18 @@ def test_notification_rules_and_hidden_changes_are_wired():
     Every open of the room's timeline takes it: the first, the reopen
     after a room above, a left room's history, back from a date, and the
     open at a date (openRoomAt).
+    Every open of the room's timeline takes its hidden kinds (0.9.2:
+    app.hiddenKinds, the setting's kinds or the room's own choice).
     Planted-bug: a bare rustrx.openRoom(roomId) in RoomPage; openRoomAt
     without the setting; only IsEncrypted::Yes set; the invited signal
     emitted without the gate."""
     page = code(ROOT / "qml/pages/RoomPage.qml")
     opens = re.findall(r"rustrx\.openRoom(At)?\(([^)]*)\)", page)
     assert len(opens) >= 5 and any(at for at, _ in opens), opens
-    assert all(args.endswith("app.settings.hideChanges") for _, args in opens), opens
+    # the regex stops at the first ")": the call's own
+    assert all(args.endswith("app.hiddenKinds(roomId") for _, args in opens), opens
     assert "rustrx.openRoom(roomId)" not in page
-    assert '{"hide_changes", hideChanges}' in read("src/Rustrx.cpp")
+    assert '{"hide", hide}' in read("src/Rustrx.cpp")
     rooms = read("core/src/core/rooms.rs")
     assert "for encrypted in [IsEncrypted::Yes, IsEncrypted::No]" in rooms
     cpp = read("src/Rustrx.cpp")
@@ -1749,8 +1752,11 @@ def test_sender_cues_only_in_groups():
     for page in ("RoomPage.qml", "ThreadPage.qml"):
         p = code(ROOT / "qml/pages" / page)
         assert 'chatKind: page.roomInfo && page.roomInfo.is_dm === true ? "direct" : "group"' in p, page
-    # the neighbours again on each count change (an older page loading)
-    assert d.count("if (v) v.count") == 2
+    # the neighbours again on each count change (an older page loading):
+    # the run's first and last, and 0.9.1's hour gaps; the removed runs on
+    # every change of the rows (a neighbour removed in place)
+    assert d.count("if (v) v.count") == 3
+    assert "v.model.revision" in d
 
 
 def test_names_take_their_persons_colour_everywhere():
@@ -1768,7 +1774,9 @@ def test_names_take_their_persons_colour_everywhere():
     assert '"<font color=\\"" + whoColour + "\\">" + who + "</font>"' in d
     assert "color: personColour || dimColor" in d
     assert "SenderColours.styledNames(model.read_by, model.read_by_ids, app.senderColours)" in d
-    assert d.count(".arg(readByNames)") == 2 and "read_by.join" not in d
+    # the time line's names; the details' each with its time (0.9.1)
+    assert d.count(".arg(readByNames)") == 1 and "read_by.join" not in d
+    assert "SenderColours.styledName(names[i], ids[i] || \"\", app.senderColours)" in d
     # the time line switches to styled text only with names in it
     assert "textFormat: readByText && !own ? Text.StyledText : Text.PlainText" in d
     # one's own: the names after the checks, styled, cut at the line's end

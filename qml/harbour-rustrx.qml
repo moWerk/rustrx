@@ -25,6 +25,7 @@ import "components"
 import "sender-colours.js" as SenderColours
 import "voice.js" as Voice
 import "roles.js" as Roles
+import "hidden-kinds.js" as HiddenKinds
 
 ApplicationWindow {
     id: app
@@ -1774,6 +1775,13 @@ ApplicationWindow {
                            { roomId: a.room_id, userId: a.user_id, reason: a.reason || "" })
         }
     }
+
+    // the kinds of change a room's timeline leaves out (open_room's hide):
+    // Settings > App > Behaviour, unless the room's page chose for it
+    function hiddenKinds(roomId) {
+        return HiddenKinds.forRoom(cfg.hideChanges, cfg.hideKinds, HiddenKinds.roomChoice(cfg.roomHideChanges, roomId))
+    }
+
     function roomMay(roomId) {
         var s = roomSettingsById[roomSettingsKey(roomId)]
         return s && s.may ? s.may : ({})
@@ -1957,4 +1965,11 @@ ApplicationWindow {
     // custom emoji in messages: a little taller than the text, like an emoji
     Binding { target: rustrx.timeline; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.emoteScale) }
     Binding { target: rustrx.thread; property: "emoteSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.emoteScale) }
+    // a message of emoji only, drawn big (Element's); messages as plain
+    // text where "Show formatting" is off (Settings > App)
+    Binding { target: rustrx.timeline; property: "bigEmojiSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.bigEmojiScale) }
+    Binding { target: rustrx.thread; property: "bigEmojiSize"; value: Math.round(Theme.fontSizeMedium * app.chatScale * Tunables.bigEmojiScale) }
+    Binding { target: rustrx; property: "twemoji"; value: app.settings.twemoji }
+    Binding { target: rustrx.timeline; property: "plainText"; value: !app.settings.formattedMessages }
+    Binding { target: rustrx.thread; property: "plainText"; value: !app.settings.formattedMessages }
 }

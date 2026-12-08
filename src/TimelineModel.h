@@ -46,6 +46,16 @@ class TimelineModel : public QAbstractListModel
     // this one and every older), -1 while none does; once per change of
     // the rows, so each own message's time line asks nothing (readFromIn)
     Q_PROPERTY(int othersReadFrom READ othersReadFrom NOTIFY othersReadFromChanged)
+    // a message of emoji only (no other text, Twemoji has a picture for
+    // each) draws them at this height, 0: as any message (Element's big
+    // emoji)
+    Q_PROPERTY(int bigEmojiSize READ bigEmojiSize WRITE setBigEmojiSize NOTIFY bigEmojiSizeChanged)
+    // messages as their plain text: the html role empty, so the rows show
+    // body_html (Settings > App "Show formatting" off)
+    Q_PROPERTY(bool plainText READ plainText WRITE setPlainText NOTIFY plainTextChanged)
+    // goes up whenever the rows change, in place too: what a row reads of
+    // its neighbours (runRow) is read again on it
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
 public:
     explicit TimelineModel(QObject *parent = nullptr);
@@ -77,6 +87,10 @@ public:
     // what a group's sender runs compare (sender-colours.js continues):
     // kind, sender, type and ts, without get()'s copy of the whole row
     Q_INVOKABLE QVariantMap runRow(int row) const;
+    // a tap on a run of removed messages' line: every removed message of
+    // the run around row shows on its own again (runRow's "open"), until
+    // another room opens; one removed later next to them joins them
+    Q_INVOKABLE void openRun(int row);
     // the row of an event, or -1 while it is not loaded (a reply's original)
     Q_INVOKABLE int rowOfEvent(const QString &eventId) const;
     // the first row of a kind ("readmarker"), or -1; without get()'s copy
@@ -109,6 +123,20 @@ public:
     // (a jump needs the event id); no dates, join or state lines, removed
     // or unreadable ones.
     Q_INVOKABLE QVariantList search(const QString &text, int limit) const;
+    // the same over the messages that mention us (the highlight, others'
+    // only); an empty text lists them all
+    Q_INVOKABLE QVariantList searchMentions(const QString &text, int limit) const;
+    static bool mentionMatches(const QVariantMap &item, const QString &text);
+    // a text whose every grapheme is an emoji Twemoji draws, white space
+    // aside, and at least one of them
+    static bool emojiOnly(const QString &body);
+    // every row drawn anew (Twemoji switched on or off)
+    void redraw();
+    int bigEmojiSize() const { return m_bigEmojiSize; }
+    void setBigEmojiSize(int size);
+    bool plainText() const { return m_plainText; }
+    int revision() const { return m_revision; }
+    void setPlainText(bool plain);
     // A jump to a date: { row, covered }. row: the oldest message sent at
     // or after ms (an event with its id; date and unread lines, local
     // echoes left out), -1 when none is loaded; covered: an older one is
@@ -161,6 +189,9 @@ signals:
     void emoteSizeChanged();
     void smallEmojiSizeChanged();
     void othersReadFromChanged();
+    void bigEmojiSizeChanged();
+    void plainTextChanged();
+    void revisionChanged();
     // a custom emoji (mxc address) is shown that is not in the cache yet
     void emoteWanted(const QString &mxc);
 
@@ -197,6 +228,13 @@ private:
     bool usesEmote(const QVariantMap &item, const QString &mxc) const;
     QVariantList emotesOf(const QVariantMap &item) const;
     QVariant renderReply(const QVariant &reply) const;
+
+    // the emoji height of a row's text: big for one of emoji only
+    int emojiHeightOf(const QVariantMap &item) const;
+    int m_bigEmojiSize = 0;
+    bool m_plainText = false;
+    int m_revision = 0;
+    QSet<QString> m_runsOpen;   // row ids of the removed messages shown one by one
 
     QVariantList m_items;
     QVector<QString> m_ids;   // each row's id, as m_items

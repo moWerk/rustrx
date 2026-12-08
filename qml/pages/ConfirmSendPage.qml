@@ -46,6 +46,12 @@ ShortPage {
     property string eventId
     property var eventIds: []
     property int forwardAt
+    // a forward to several rooms (RoomPickerPage's "Choose several"):
+    // { roomId, name } each, one room after the other; [] the one roomId
+    property var targets: []
+    property int targetAt
+    readonly property string toRoom: targets.length ? targets[targetAt].roomId : roomId
+    readonly property var forwardIds: eventIds.length ? eventIds : (eventId.length ? [eventId] : [])
     property string fromRoom
     property Item backTo
     // a forward on its way, or why it failed
@@ -65,20 +71,14 @@ ShortPage {
     }
 
     function forwardNext() {
-        rustrx.command({ cmd: "forward", room_id: page.fromRoom, event_id: page.eventIds[page.forwardAt], to_room: page.roomId })
+        rustrx.command({ cmd: "forward", room_id: page.fromRoom, event_id: page.forwardIds[page.forwardAt], to_room: page.toRoom })
     }
     function send() {
-        if (eventIds.length) {
+        if (forwardIds.length) {
             page.error = ""
             page.sending = true
             // after a failure Send goes on from the one that failed
             forwardNext()
-            return
-        }
-        if (eventId.length) {
-            page.error = ""
-            page.sending = true
-            rustrx.command({ cmd: "forward", room_id: page.fromRoom, event_id: page.eventId, to_room: page.roomId })
             return
         }
         rustrx.shareTo(page.account, page.roomId, page.files, page.text)
@@ -93,29 +93,40 @@ ShortPage {
     Connections {
         target: rustrx
         onForwarded: {
-            if (!page.sending || toRoom !== page.roomId) return
-            if (page.eventIds.length) {
-                if (eventId !== page.eventIds[page.forwardAt]) return
-                page.forwardAt++
-                if (page.forwardAt < page.eventIds.length) { page.forwardNext(); return }
-            } else if (eventId !== page.eventId) {
+            if (!page.sending || toRoom !== page.toRoom || eventId !== page.forwardIds[page.forwardAt]) return
+            page.forwardAt++
+            if (page.forwardAt < page.forwardIds.length) { page.forwardNext(); return }
+            // the next room, its messages in their order again
+            if (page.targetAt + 1 < page.targets.length) {
+                page.targetAt++
+                page.forwardAt = 0
+                page.forwardNext()
                 return
             }
             page.sending = false
-            //: %1 the room or chat it went to
-            //% "Forwarded to %1"
-            Notices.show(qsTrId("rustrx-no-forwarded").arg(page.roomName), Notice.Short)
+            if (page.targets.length > 1)
+                //: a forward to several rooms is done: %n rooms or chats
+                //% "Forwarded to %n rooms"
+                Notices.show(qsTrId("rustrx-no-forwarded-several", page.targets.length), Notice.Short)
+            else
+                //: %1 the room or chat it went to
+                //% "Forwarded to %1"
+                Notices.show(qsTrId("rustrx-no-forwarded").arg(page.roomName), Notice.Short)
             if (page.backTo) pageStack.pop(page.backTo)
             else pageStack.pop()
         }
         onErrorOccurred: if (cmd === "forward" && page.sending) { page.sending = false; page.error = message }
     }
 
-    title: roomName
+    title: targets.length > 1
+           //: the last look before forwarding to several rooms: %n rooms or chats
+           //% "To %n rooms"
+           ? qsTrId("rustrx-he-forward-rooms", targets.length) : roomName
     description: accountName
 
     body: [
         OwnAvatar {
+            visible: page.targets.length <= 1
             anchors.horizontalCenter: parent.horizontalCenter
             width: Theme.iconSizeExtraLarge
             height: width
@@ -134,6 +145,13 @@ ShortPage {
             sourceSize.width: width
             asynchronous: true
             source: visible ? "file://" + page.shownPicture : ""
+        },
+        // the rooms it goes to, by name
+        Note {
+            visible: page.targets.length > 1
+            kind: "status"
+            horizontalAlignment: Text.AlignHCenter
+            text: page.targets.map(function (t) { return t.name }).join("\n")
         },
         Note {
             kind: "status"

@@ -25,6 +25,7 @@ import "../markup.js" as Markup
 import "../message-details.js" as Details
 import "../menu-order.js" as MenuOrder
 import "../read-markers.js" as ReadMarkers
+import "../row-runs.js" as RowRuns
 import "../selection.js" as Selection
 import "../sender-colours.js" as SenderColours
 import "../voice.js" as Voice
@@ -40,9 +41,9 @@ ListItem {
     id: msg
     width: ListView.view.width
     // closer to the next message of the same run (the list's spacing only)
-    contentHeight: loader.height + (tightBelow ? 0 : Theme.paddingSmall)
-    menu: isEvent && !selecting && !readOnly ? contextMenu : null
-    enabled: isEvent
+    contentHeight: runHidden ? 0 : loader.height + (tightBelow ? 0 : Theme.paddingSmall)
+    menu: isEvent && !selecting && !readOnly && !removedLine ? contextMenu : null
+    enabled: isEvent && !runHidden
 
     // a left room's history (RoomPage.readOnly): no menu, no reacting or voting
     property bool readOnly
@@ -77,7 +78,7 @@ ListItem {
     property bool showDetails
     signal turnDetails()
     readonly property string rowId: model.id || ""
-    onRowIdChanged: showDetails = false
+    onRowIdChanged: { showDetails = false; unfolded = false }
     // shown for a moment when the chat jumped here
     property bool flash
     // its highlight still fading out
@@ -132,6 +133,27 @@ ListItem {
         return v && v.model && v.model.runRow && row >= 0 ? v.model.runRow(row) : null
     }
     readonly property var runSelf: ({ kind: model.kind, sender: model.sender, type: model.type, ts: model.ts })
+    // a run of removed messages is one line (row-runs.js): its newest row
+    // says how many, the others are hidden
+    readonly property var removedRun: {
+        if (model.kind !== "event" || model.type !== "redacted") return null
+        var v = msg.ListView.view
+        // the neighbours may become removed messages without the count changing
+        if (v && v.model && v.model.revision !== undefined) v.model.revision
+        return RowRuns.removedRun(index, runNeighbour)
+    }
+    readonly property bool runHidden: removedRun !== null && removedRun.count > 1 && !removedRun.shown
+    readonly property bool removedLine: removedRun !== null && removedRun.count > 1 && removedRun.shown
+    // "N hours later" above a message more than an hour after the one
+    // before it on the same day (nheko's)
+    readonly property int gapHours: {
+        if (!isEvent || runHidden) return 0
+        var v = msg.ListView.view
+        if (v) v.count
+        return RowRuns.gapHours(runSelf, function (i) { return runNeighbour(index + i) })
+    }
+    // a long message folded to Tunables.foldLines lines, "Show more" opens it
+    property bool unfolded
     readonly property bool runFirst: {
         if (!senderCues) return true
         var v = msg.ListView.view
@@ -481,6 +503,11 @@ ListItem {
     onDoubleClicked: {
         singleTap.stop()
         if (tapsAtOnce || !canAct) return
+        // "Double tap reacts" (Settings > App): ❤️ on, or off again
+        if (app.settings.doubleTapReact) {
+            if (eventId.length && !readOnly) rustrx.command({ cmd: "react", room_id: roomId, event_id: eventId, key: "❤️" })
+            return
+        }
         msg.reply(model.event_id, (model.sender_name || model.sender) + ": " + (model.body || ""))
     }
     onClicked: {
@@ -512,6 +539,12 @@ ListItem {
     }
 
     function tapped() {
+        // a run of removed messages' line: shown one by one (openRun)
+        if (removedLine) {
+            var v = msg.ListView.view
+            if (v && v.model && v.model.openRun) v.model.openRun(index)
+            return
+        }
         // not sent: a tap sends it again as it was (0.8 audit, item 6)
         if (failed) {
             if (model.txn_id && !tooLarge) msg.resend(model.txn_id)
@@ -722,7 +755,46 @@ ListItem {
         width: parent.width
         sourceComponent: model.kind === "date" ? dateDivider
                        : model.kind === "readmarker" ? readMarker
+                       : runHidden ? empty
+                       : removedLine ? removedRunRow
                        : model.kind === "event" ? (plainLine ? plainRow : eventRow) : empty
+    }
+
+    // "N hours later", centred as the day's divider and in its look
+    Component {
+        id: gapLine
+        Label {
+            width: loader.width
+            topPadding: Theme.paddingMedium
+            bottomPadding: Theme.paddingMedium
+            horizontalAlignment: Text.AlignHCenter
+            color: Theme.secondaryHighlightColor
+            font.pixelSize: Theme.fontSizeExtraSmall
+            //: a line between two messages more than an hour apart on the same day: %n whole hours
+            //% "%n hours later"
+            text: qsTrId("rustrx-la-hours-later", gapHours)
+        }
+    }
+
+    // a run of removed messages as one quiet line, as state changes are;
+    // a tap shows them one by one (the author, 12-07)
+    Component {
+        id: removedRunRow
+        Column {
+            width: loader.width
+            Loader { active: gapHours > 0; visible: active; sourceComponent: gapLine }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                font.italic: true
+                color: Theme.secondaryColor
+                //: several removed messages one after another, shown as one line: %n of them
+                //% "%n messages removed"
+                text: qsTrId("rustrx-la-removed-run", removedRun ? removedRun.count : 0)
+            }
+        }
     }
 
     Component { id: empty; Item { height: 0 } }
@@ -764,6 +836,7 @@ ListItem {
         Column {
             width: loader.width
             readonly property real sideMargin: Theme.horizontalPageMargin
+            Loader { active: gapHours > 0; visible: active; sourceComponent: gapLine }
 
             Label {
                 x: sideMargin
@@ -789,6 +862,7 @@ ListItem {
         id: eventRow
         Column {
             width: loader.width
+            Loader { active: gapHours > 0; visible: active; sourceComponent: gapLine }
 
             readonly property real sideMargin: Theme.horizontalPageMargin
             // a group's picture beside another's bubble, at its outer side;
@@ -1008,6 +1082,7 @@ ListItem {
                         // what goes beside the text: the mention bar, a file's or a
                         // place's icon, a voice message's speed
                         readonly property real lead: (mentionBar ? spacing + Tunables.barWidth : 0)
+                                                     + (markIcon.visible ? spacing + markIcon.width : 0)
                                                      + (kindIcon.active ? spacing + kindIcon.width : 0)
                                                      + (speedToggle.active ? spacing + speedToggle.width : 0)
                         visible: !isMedia
@@ -1016,6 +1091,23 @@ ListItem {
                         // each text size change, 0.8.9)
                         spacing: Theme.paddingSmall
                         Rectangle { visible: mentionBar; width: Tunables.barWidth; height: codeShown ? codeText.height : body.height; color: Theme.highlightColor }
+                        // what no message can pass for: a lock on one that
+                        // cannot be read yet, a struck circle on a removed
+                        // one, a warning on the homeserver's own notice
+                        Icon {
+                            id: markIcon
+                            readonly property string mark: msgType === "utd" ? "image://theme/icon-s-secure"
+                                                           : msgType === "redacted" ? "image://theme/icon-s-blocked"
+                                                           : model.server_notice === true ? "image://theme/icon-s-filled-warning" : ""
+                            visible: mark.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.round(fontMedium * Tunables.emojiScale)
+                            height: width
+                            sourceSize.width: width
+                            sourceSize.height: height
+                            source: mark
+                            color: model.server_notice === true ? mainColor : dimColor
+                        }
                         // the kind of file at a glance (the system's icon for
                         // its type), a pin on a place (0.8 audit, icons)
                         Loader {
@@ -1061,6 +1153,10 @@ ListItem {
                             width: Math.min(implicitWidth, innerMax - bodyRow.lead)
                             font.pixelSize: fontMedium
                             wrapMode: Text.Wrap
+                            // a long text folded (FluffyChat's): its first lines
+                            readonly property bool foldable: msgType === "text" || msgType === "notice" || msgType === "emote"
+                            maximumLineCount: foldable && !unfolded ? Tunables.foldLines : 1000000
+                            elide: foldable && !unfolded ? Text.ElideRight : Text.ElideNone
                             textFormat: codeInline ? Text.RichText
                                         : msgType === "text" || msgType === "notice" || msgType === "emote" || htmlText.length > 0 ? Text.StyledText : Text.PlainText
                             color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : mainColor
@@ -1172,6 +1268,28 @@ ListItem {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // a folded message's "Show more", unfolded its "Show less":
+                    // a link as "edited" in the details is one
+                    Label {
+                        visible: !codeShown && body.foldable && (body.truncated || (unfolded && body.lineCount > Tunables.foldLines))
+                        font.pixelSize: fontExtraSmall
+                        color: dimColor
+                        linkColor: Theme.secondaryHighlightColor
+                        textFormat: Text.StyledText
+                        text: "<a href=\"rustrx:fold\">" + Markup.escaped(unfolded
+                                  //: under a long message shown whole: folds it again
+                                  //% "Show less"
+                                  ? qsTrId("rustrx-la-fold-less")
+                                  //: under a long message shown folded: shows all of it
+                                  //% "Show more"
+                                  : qsTrId("rustrx-la-fold-more")) + "</a>"
+                        LinkTaps {
+                            row: msg
+                            enabled: !msg.selecting
+                            onTapped: unfolded = !unfolded
                         }
                     }
 
@@ -2081,9 +2199,25 @@ ListItem {
                 font.pixelSize: fontExtraSmall
                 color: dimColor
                 textFormat: Text.StyledText
-                text: Markup.escaped(qsTrId("rustrx-la-read-by")).arg(readByNames)
+                // each reader with the time of their receipt
+                text: {
+                    var ids = model.read_by_ids || [], names = model.read_by || []
+                    var times = ReadMarkers.readTimes(ids, model.read_markers)
+                    var out = []
+                    for (var i = 0; i < names.length; i++)
+                        out.push(SenderColours.styledName(names[i], ids[i] || "", app.senderColours)
+                                 + (times[i] ? " " + Markup.escaped(msg.readTime(times[i])) : ""))
+                    return Markup.escaped(qsTrId("rustrx-la-read-by")).arg(out.join(", "))
+                }
             }
         }
+    }
+    // a receipt's time in the details: the time today, else the day too
+    function readTime(ts) {
+        var d = new Date(ts), now = new Date()
+        if (d.toDateString() === now.toDateString()) return rustrx.formatTime(ts)
+        return Format.formatDate(d, Details.withYear(ts, Date.now()) ? Formatter.DateMedium : Formatter.DateMediumWithoutYear)
+               + " " + rustrx.formatTime(ts)
     }
 
     // the reaction pills, under a bubble or under a state line; the Loader

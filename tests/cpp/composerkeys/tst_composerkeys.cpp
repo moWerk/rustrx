@@ -28,9 +28,9 @@ public:
     }
 };
 
-bool press(QObject *to, int key, Qt::KeyboardModifiers mods = Qt::NoModifier)
+bool press(QObject *to, int key, Qt::KeyboardModifiers mods = Qt::NoModifier, quint32 scanCode = 0)
 {
-    QKeyEvent e(QEvent::KeyPress, key, mods);
+    QKeyEvent e(QEvent::KeyPress, key, mods, scanCode, 0, 0);
     return QCoreApplication::sendEvent(to, &e);
 }
 
@@ -74,6 +74,25 @@ private slots:
             QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::NoModifier, "ctrl", slide, false), ComposerKeys::None);
             QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::ShiftModifier, "ctrl", slide, false), ComposerKeys::None);
         }
+    }
+
+    // "shift": Shift+Enter sends from a hardware keyboard, the slide or a
+    // Bluetooth one (a scan code), Enter stays the field's new line; the
+    // on-screen keyboard's Shift+Enter (no scan code, slide closed) never
+    // sends. Planted-bugs: drop the slide/hardware check; send on a plain
+    // Enter in "shift"; ignore the hardware flag (Bluetooth never sent).
+    void shiftEnterSendsOnlyWithTheSlideOpen()
+    {
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::ShiftModifier, "shift", true, false), ComposerKeys::Send);
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Enter, Qt::ShiftModifier | Qt::KeypadModifier, "shift", true, false), ComposerKeys::Send);
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::NoModifier, "shift", true, false), ComposerKeys::None);
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::ShiftModifier, "shift", false, false), ComposerKeys::None);
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::ControlModifier, "shift", true, false), ComposerKeys::None);
+        // a Bluetooth keyboard: slide closed, a scan code
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::ShiftModifier, "shift", false, false, true), ComposerKeys::Send);
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::NoModifier, "shift", false, false, true), ComposerKeys::None);
+        // "enter" stays the slide's alone (the author's 12-07 answer was for Shift+Enter)
+        QCOMPARE(ComposerKeys::decide(Qt::Key_Return, Qt::NoModifier, "enter", false, false, true), ComposerKeys::None);
     }
 
     // Up edits only when the page says so (an empty field, nothing replied
@@ -131,6 +150,16 @@ private slots:
         QCOMPARE(field.keys, 4);
         press(&other, Qt::Key_Return);
         QCOMPARE(sent.count(), 2);
+
+        // "shift", slide closed: the on-screen keyboard's Shift+Enter (no
+        // scan code) stays the field's, a Bluetooth keyboard's sends.
+        // Planted-bug: pass false for hardware in eventFilter.
+        keys.setProperty("sendKey", QStringLiteral("shift"));
+        keys.setProperty("slideOpen", false);
+        press(&other, Qt::Key_Return, Qt::ShiftModifier);
+        QCOMPARE(sent.count(), 2);
+        press(&other, Qt::Key_Return, Qt::ShiftModifier, 36);
+        QCOMPARE(sent.count(), 3);
     }
 };
 

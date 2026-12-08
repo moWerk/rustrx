@@ -226,7 +226,7 @@ Item {
     // landed there on dodoradio's phone and ran over its neighbours)
     function quickReaction(key) {
         if (!key || /:\/\//.test(key) || /^[!@#$+][^\s:]*:\S/.test(key)) return false
-        return rustrx.emojiUrl(key).length > 0 || key.length <= 4
+        return rustrx.twemojiPicture(key).length > 0 || key.length <= 4
     }
     function favouriteEmoji() {
         var counts = {}

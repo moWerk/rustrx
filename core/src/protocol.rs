@@ -53,7 +53,9 @@ pub(crate) enum Command {
     /// newest messages (a jump to a date): no receipts are tracked, newer
     /// messages come by paginate_forward, and a send or a new open_room
     /// without it is the live room again.
-    OpenRoom { room_id: String, hide_changes: Option<bool>, at_event: Option<String> },
+    /// `hide`: some of them only, by kind: "joins", "invites", "knocks",
+    /// "profiles", "room" (`hidden_mask`); `hide_changes` true is all.
+    OpenRoom { room_id: String, hide_changes: Option<bool>, hide: Option<Vec<String>>, at_event: Option<String> },
     CloseRoom,
     /// Older history; answered by "paginated".
     PaginateBack { room_id: String, count: Option<u16> },
@@ -94,6 +96,9 @@ pub(crate) enum Command {
         /// custom ones, timeline::EFFECT_MSGTYPES): the body goes plain,
         /// as Element sends it; any other is refused
         effect: Option<String>,
+        /// a notice (m.notice, /notice: a bot's kind of message), with
+        /// the text's markdown, pills and reply as any message's
+        notice: Option<bool>,
     },
     /// A reply typed into a notification: sent at once (not through the
     /// open timeline), then "reply_sent", or "reply_failed" once the server
@@ -175,6 +180,8 @@ pub(crate) enum Command {
         /// a picture or video covered until tapped (MSC4193, as Cinny
         /// sends it); ignored for other files
         spoiler: Option<bool>,
+        /// an answer to this message (a voice message recorded as a reply)
+        reply_to: Option<String>,
     },
     React { room_id: String, event_id: String, key: String },
     /// A sent event (event_id) is redacted, a local echo (txn_id) discarded.

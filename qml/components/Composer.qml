@@ -17,7 +17,9 @@
 import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
 import "../commands.js" as Commands
+import "../emoticons.js" as Emoticons
 import "../effects.js" as Effects
 import "../completion.js" as Completion
 import "../emoji-names.js" as EmojiNames
@@ -143,6 +145,15 @@ Column {
         return t
     }
 
+    // the message being replied to, the reply given up here: it goes with
+    // something else (a voice message)
+    function takeReply() {
+        if (mode !== "reply") return ""
+        var id = targetId
+        mode = ""; targetId = ""; targetText = ""
+        return id
+    }
+
     // on leaving: the draft, and an unsaved edit kept for the next visit
     // (it was lost; 0.8 audit)
     function saveDraft() {
@@ -201,7 +212,7 @@ Column {
         // slash commands (commands.js); an unknown one is not sent, "//"
         // sends a "/". A command the user may not use here, or one without
         // what it needs, stays in the field
-        var c = Commands.parse(text, picked)
+        var c = Commands.parse(text, picked, app.settings.sendMarkdown)
         if (c.unknown) {
             //: %1 the command typed, e.g. /home
             //% "%1 is no command. Start with // to send it as text."
@@ -226,7 +237,7 @@ Column {
             if (Commands.mentionsRoom(c.send) && notifiesRoom()) {
                 var self = composer, core = rustrx, room = roomId, root = rootId
                 var body = c.send, replyTo = mode === "reply" ? targetId : ""
-                var opts = { markdown: c.markdown, emote: c.emote, effect: c.effect || "", mentions: mentionsIn(body), rooms: roomsIn(body) }
+                var opts = { markdown: c.markdown, emote: c.emote, notice: !!c.notice, effect: c.effect || "", mentions: mentionsIn(body), rooms: roomsIn(body) }
                 var emotes = emotesIn(body)
                 // the countdown stops once the text changes (TextArea below)
                 roomCountdown = true
@@ -241,7 +252,8 @@ Column {
                 return
             }
             rustrx.sendText(roomId, c.send, mode === "reply" ? targetId : "", emotesIn(c.send), rootId,
-                            { markdown: c.markdown, emote: c.emote, effect: c.effect || "", mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
+                            { markdown: c.markdown, emote: c.emote, notice: !!c.notice, effect: c.effect || "",
+                              mentions: mentionsIn(c.send), rooms: roomsIn(c.send) })
         } else if (!runCommand(c)) {
             return
         }
@@ -304,7 +316,7 @@ Column {
     function runCommand(c) {
         var core = rustrx, room = roomId, nav = app
         // not oneself, as the person's page offers neither
-        if ((c.msg || c.ignore || c.unignore) === rustrx.userId) {
+        if ((c.msg || c.ignore || c.unignore || c.verify || c.deleteRecent) === rustrx.userId) {
             Notices.show(qsTrId("rustrx-no-err-forbidden"), Notice.Short)
             return false
         }
@@ -316,6 +328,40 @@ Column {
         else if (c.invite) core.command({ cmd: "invite", room_id: room, user_id: c.invite, check: true })
         else if (c.join) app.openMatrixUri("https://matrix.to/#/" + c.join)
         else if (c.whois) pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: c.whois, roomId: room })
+        // as JoinPage's "Ask to join" asks; "knocked" says it went
+        else if (c.knock) {
+            knockSent = true
+            core.command({ cmd: "knock", room_or_alias: c.knock, reason: c.reason })
+        }
+        // the gallery, as the pictures' own places offer it (PictureChoice)
+        else if (c.picture) pageStack.push(picturePicker, { kind: c.picture })
+        else if (c.jumptodate !== undefined) jumpToDate(c.jumptodate)
+        // the person's page's Verify (verification_request: its page opens)
+        else if (c.verify) core.command({ cmd: "verify_user", user_id: c.verify })
+        // Room info's "New room key" (its answer: roomKeyDiscarded below)
+        else if (c.discardSession) { keyDiscardAsked = true; core.command({ cmd: "discard_room_key", room_id: room }) }
+        // Settings > Privacy's "Block all invitations"
+        else if (c.blockInvites !== undefined) {
+            core.command({ cmd: "set_invite_rules", block: c.blockInvites })
+            Notices.show(c.blockInvites
+                         //: after /blockinvites: the server is asked to turn every invitation away
+                         //% "Asking your server to block all invitations"
+                         ? qsTrId("rustrx-no-blocking-invites")
+                         //: after /allowinvites: the server is asked to let invitations through again
+                         //% "Asking your server to let invitations through"
+                         : qsTrId("rustrx-no-allowing-invites"), Notice.Short)
+        }
+        // the room page's "Server access"
+        else if (c.acl) pageStack.push(Qt.resolvedUrl("../pages/ServerAclPage.qml"), { roomId: room, settings: roomSettings() })
+        // the person's page's "Remove their recent messages", after a countdown
+        else if (c.deleteRecent) {
+            var gone = { cmd: "redact_recent", room_id: room, user_id: c.deleteRecent }
+            if (c.reason.length) gone.reason = c.reason
+            roomCountdown = false
+            //: the countdown of /delete: a person's recent messages are about to be removed
+            //% "Removing their recent messages"
+            remorse.execute(qsTrId("rustrx-re-redact-recent"), function () { core.command(gone) })
+        }
         else if (c.kick || c.ban || c.unban) {
             var act = c.kick ? "kick" : c.ban ? "ban" : "unban"
             var m = { cmd: act, room_id: room, user_id: c[act] }
@@ -348,6 +394,62 @@ Column {
         }
         return true
     }
+    // a /discardsession sent: Room info's words once the key is gone
+    property bool keyDiscardAsked
+    Connections {
+        target: composer.keyDiscardAsked ? rustrx : null
+        onRoomKeyDiscarded: if (roomId === composer.roomId) {
+            composer.keyDiscardAsked = false
+            Notices.show(qsTrId("rustrx-no-room-key-discarded"), Notice.Short)
+        }
+    }
+    // a /knock sent: the core's answer shows (JoinPage's words)
+    property bool knockSent
+    Connections {
+        target: composer.knockSent ? rustrx : null
+        onKnocked: {
+            composer.knockSent = false
+            Notices.show(qsTrId("rustrx-la-asked"))
+        }
+    }
+    // /myavatar, /myroomavatar, /roomavatar: the picture goes where the
+    // settings, the room page and its "My picture in this room" put it
+    property Component picturePicker: Component {
+        ImagePickerPage {
+            property string kind
+            title: kind === "own" ? qsTrId("rustrx-he-own-picture")
+                   : kind === "room" ? qsTrId("rustrx-he-room-picture") : qsTrId("rustrx-la-own-room-picture")
+            onSelectedContentPropertiesChanged: {
+                var path = selectedContentProperties.filePath
+                if (!path) return
+                if (kind === "own") {
+                    rustrx.setOwnAvatar(path)
+                    Notices.show(qsTrId("rustrx-no-own-picture"), Notice.Short)
+                } else if (kind === "room") {
+                    rustrx.setRoomAvatar(composer.roomId, path)
+                    Notices.show(qsTrId("rustrx-no-room-picture"), Notice.Short)
+                } else {
+                    rustrx.setOwnRoomAvatar(composer.roomId, path)
+                    Notices.show(qsTrId("rustrx-no-own-room-picture"), Notice.Short)
+                }
+            }
+        }
+    }
+    // /jumptodate: the room page's jump (RoomInfoPage's "Jump to a date"),
+    // its date picker when no date was given
+    function jumpToDate(day) {
+        var r = pageStack.find(function (p) { return p.objectName === "room" && p.roomId === composer.roomId })
+        if (!r) return
+        if (day > 0) { r.dateJump = day; return }
+        var obj = pageStack.animatorPush("Sailfish.Silica.DatePickerDialog",
+                                         { date: new Date(), acceptDestination: r, acceptDestinationAction: PageStackAction.Pop })
+        obj.pageCompleted.connect(function (dialog) {
+            dialog.accepted.connect(function () {
+                r.dateJump = new Date(dialog.year, dialog.month - 1, dialog.day).getTime()
+            })
+        })
+    }
+
     // what a command without its argument needs
     // what a chat effect's command sends without text, Element's words
     // with the effect's emoji after them, outside the translated text so a
@@ -391,6 +493,10 @@ Column {
             //: %1 the command typed, /op
             //% "%1 takes a person, then a power level as a number, like 50."
             return qsTrId("rustrx-no-command-needs-level").arg(c.usage)
+        case "date":
+            //: %1 the command typed, /jumptodate; the date's form stays as it is (year-month-day)
+            //% "%1 takes a date like 2026-01-31, or nothing to pick one."
+            return qsTrId("rustrx-no-command-needs-date").arg(c.usage)
         }
         //: %1 the command typed, e.g. /me
         //% "%1 needs a text after it."
@@ -581,8 +687,23 @@ Column {
     readonly property var commandQuery: mode === "edit" || mode === "react" ? null : Completion.commandQuery(beforeCursor)
     function commandText(name) {
         switch (name) {
+        //% "Manage which servers may take part"
+        case "acl": return qsTrId("rustrx-la-cmd-acl")
+        //% "Let invitations through again"
+        case "allowinvites": return qsTrId("rustrx-la-cmd-allowinvites")
         //% "Ban someone from the room"
         case "ban": return qsTrId("rustrx-la-cmd-ban")
+        //% "Block all invitations"
+        case "blockinvites": return qsTrId("rustrx-la-cmd-blockinvites")
+        //% "Use a new key for your next message here"
+        case "discardsession": return qsTrId("rustrx-la-cmd-discardsession")
+        case "cmark":
+        //% "Send with markdown"
+        case "md": return qsTrId("rustrx-la-cmd-md")
+        //% "Remove someone's recent messages"
+        case "delete": return qsTrId("rustrx-la-cmd-delete")
+        //% "Take back an invitation"
+        case "disinvite": return qsTrId("rustrx-la-cmd-disinvite")
         //% "Send with confetti"
         case "confetti": return qsTrId("rustrx-la-cmd-confetti")
         //% "Send with fireworks"
@@ -603,8 +724,11 @@ Column {
         case "invite": return qsTrId("rustrx-la-cmd-invite")
         //% "Join a room by its address"
         case "join": return qsTrId("rustrx-la-cmd-join")
+        case "jumptodate": return qsTrId("rustrx-bt-jump-to-date")
         //% "Remove someone from the room"
         case "kick": return qsTrId("rustrx-la-cmd-kick")
+        //% "Ask to join a room by its address"
+        case "knock": return qsTrId("rustrx-la-cmd-knock")
         //% "Leave this room"
         case "leave": return qsTrId("rustrx-la-cmd-leave")
         //: %1 a text face, e.g. ( ͡° ͜ʖ ͡°)
@@ -612,8 +736,16 @@ Column {
         case "lenny": return qsTrId("rustrx-la-cmd-face").arg(Commands.lenny)
         //% "Say what you are doing"
         case "me": return qsTrId("rustrx-la-cmd-me")
+        case "query":
+        case "startdm":
         //% "Start a direct chat with someone"
         case "msg": return qsTrId("rustrx-la-cmd-msg")
+        //% "Change your picture"
+        case "myavatar": return qsTrId("rustrx-la-cmd-myavatar")
+        //% "Change your picture in this room"
+        case "myroomavatar": return qsTrId("rustrx-la-cmd-myroomavatar")
+        //% "Send as a notice, as bots do"
+        case "notice": return qsTrId("rustrx-la-cmd-notice")
         //% "Change your display name in this room"
         case "myroomnick": return qsTrId("rustrx-la-cmd-roomnick")
         //% "Change your display name"
@@ -624,6 +756,8 @@ Column {
         case "plain": return qsTrId("rustrx-la-cmd-plain")
         //% "React with text to the message"
         case "react": return qsTrId("rustrx-la-cmd-react")
+        //% "Change the room's picture"
+        case "roomavatar": return qsTrId("rustrx-la-cmd-roomavatar")
         //% "Rename the room"
         case "roomname": return qsTrId("rustrx-la-cmd-roomname")
         case "shrug": return qsTrId("rustrx-la-cmd-face").arg(Commands.shrug)
@@ -637,6 +771,8 @@ Column {
         case "unflip": return qsTrId("rustrx-la-cmd-face").arg(Commands.unflip)
         //% "Stop ignoring a person"
         case "unignore": return qsTrId("rustrx-la-cmd-unignore")
+        //% "Verify a person"
+        case "verify": return qsTrId("rustrx-la-cmd-verify")
         //% "Show a person's details"
         case "whois": return qsTrId("rustrx-la-cmd-whois")
         }
@@ -824,6 +960,7 @@ Column {
             focusOutBehavior: FocusBehavior.KeepFocus
             Component.onCompleted: if (!composer.restoreEdit() && composer.drafts) composer.put(rustrx.draft(composer.roomId, composer.rootId))
             onTextChanged: {
+                if (!composer.restoring && app.settings.emojiReplace) emoticonCheck.restart()
                 if (composer.restoring || !composer.holdsDraft) return
                 // a changed message is not the one the @room countdown was for
                 if (composer.roomCountdown && remorse.active) remorse.cancel()
@@ -832,6 +969,20 @@ Column {
                 if (!typingTimer.running)
                     rustrx.command({ cmd: "typing", room_id: composer.roomId, typing: true })
                 typingTimer.restart()
+            }
+        }
+
+        // "Replace emoticons with emoji" (Settings > App): ":)" and a space
+        // become "🙂 " (emoticons.js), once the change is through
+        Timer {
+            id: emoticonCheck
+            interval: 0
+            onTriggered: {
+                if (input.inputMethodComposing) return
+                var r = Emoticons.replaced(input.text, input.cursorPosition)
+                if (!r) return
+                input.text = r.text
+                input.cursorPosition = r.cursor
             }
         }
 

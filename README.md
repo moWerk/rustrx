@@ -81,8 +81,8 @@ the tabs searches every setting and takes you to it.
 - **Message details:** a tap on a message shows the full date and time,
   the sender's Matrix ID, the encryption and who has read it. A second tap
   hides them.
-- **A double tap** on a message replies. A tap on a sender's name mentions
-  them.
+- **A double tap** on a message replies, or adds ❤️ with Settings > App >
+  Behaviour > "Double tap reacts". A tap on a sender's name mentions them.
 - **Read state** of your own messages: a clock while sending, one check,
   two checks, and two green checks with the readers once someone read it.
 - **Readers** as names, small pictures or both: Settings > App >
@@ -99,7 +99,8 @@ the tabs searches every setting and takes you to it.
   to a picture or file that has none, or remove it). "Edit history"
   shows every version of an edited message.
 - **Long-press menu:** reply, quote, copy, save, select text, select
-  several messages, forward, copy a link, view the source, pin, report,
+  several messages, forward (to several rooms at once with "Choose
+  several" in the room picker's pull-down menu), copy a link, view the source, pin, report,
   and cancel a running upload.
 - **Your own menu order:** Settings > App > Behaviour > "Longpress option
   order". Drag the entries and the More… line where you want them.
@@ -112,7 +113,9 @@ the tabs searches every setting and takes you to it.
   Everywhere). Your server fetches the page, so it learns the link.
 - **Slash commands:** "/" lists every matching command with a line on what
   it does, only those your role allows. Among them /me, /spoiler, /shrug,
-  /invite, /kick, /ban, /op, /topic, /myroomnick and /whois.
+  /notice, /invite, /kick, /ban, /op, /topic, /myroomnick, /whois, /knock,
+  /startdm, /jumptodate, /myavatar, /disinvite, /delete, /verify, /acl and
+  /md, /discardsession, /blockinvites and /allowinvites.
 - **Completion:** "@" for people, ":" and a few letters for emoji (your
   custom emoji first), "#" for rooms.
 - **A countdown** before an @room message, /leave and /ignore, so you can
@@ -127,16 +130,23 @@ the tabs searches every setting and takes you to it.
   "↓ Newest" brings the live room back.
 - **Room changes read as words** ("Who can join changed"), and profile
   changes name the person ("Anna changed their picture").
-- **Hide joins, leaves and changes:** Settings > App > Behaviour. Removals
-  and bans still show.
+- **Hide joins, leaves and changes:** Settings > App > Behaviour, each
+  kind on its own, and a room's own choice on its page. Removals and bans
+  still show.
 - **Export chat** on the room's page: the loaded chat as plain text into
   Documents.
 - **Delete my messages** on the room's page: your own messages there after
   1 day, 1 week or 1 month.
 - **Hardware keyboard:** Settings > App > Behaviour > "Send with a hardware
-  keyboard" (Enter or Ctrl+Enter). Up in an empty field edits your last
-  message.
-- **Emoji** as Twemoji pictures, with a picker in the keyboard's place and
+  keyboard" (Enter, Shift+Enter or Ctrl+Enter). Up in an empty field edits
+  your last message.
+- **Message looks:** emoji-only messages are drawn big, long messages fold
+  at 15 lines with "Show more", runs of removed messages show as one line,
+  "N hours later" marks a long pause, and the day shows at the top while
+  the chat scrolls. Settings > App: "Send with
+  markdown", "Show formatting", "Replace emoticons with emoji".
+- **Emoji** as Twemoji pictures (or the phone's own emoji font: Settings >
+  App > Appearance > "Twemoji"), with a picker in the keyboard's place and
   your five most used on top.
 - **Custom emoji and stickers** from Matrix image packs. A custom emoji you
   see can be added to your own from the message's menu.

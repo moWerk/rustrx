@@ -680,7 +680,12 @@ pub(crate) fn raw_spoiler(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEven
 fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Message) {
     put(o, "body", msg.body());
     put(o, "edited", msg.is_edited());
-    match msg.msgtype() {
+    msgtype_json(o, msg.msgtype());
+}
+
+/// A message's kind and what goes with it (a file's name, a picture's size).
+fn msgtype_json(o: &mut Map<String, Value>, msgtype: &MessageType) {
+    match msgtype {
         MessageType::Text(t) => {
             put(o, "type", "text");
             if let Some(f) = t.formatted.as_ref().filter(|f| f.format == MessageFormat::Html) {
@@ -754,6 +759,12 @@ fn message_json(o: &mut Map<String, Value>, msg: &matrix_sdk_ui::timeline::Messa
             put(o, "geo_uri", l.geo_uri.as_str());
         }
         MessageType::VerificationRequest(_) => put(o, "type", "verification"),
+        // from the homeserver itself (m.server_notice): a text the UI
+        // marks, so no message can pass for one
+        MessageType::ServerNotice(_) => {
+            put(o, "type", "text");
+            put(o, "server_notice", true);
+        }
         other => {
             put(o, "type", "text");
             if let Some(t) = custom_msgtype(other) {
@@ -1081,13 +1092,17 @@ fn read_markers(receipts: &[(&UserId, u64)], own: &UserId, names: &HashMap<Owned
     let mut list: Vec<&(&UserId, u64)> = receipts.iter().filter(|(u, _)| *u != own).collect();
     list.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     list.into_iter()
-        .map(|(u, _)| {
+        .map(|(u, ts)| {
             let known = names.get(*u);
             let mut m = Map::new();
             put(&mut m, "user_id", u.as_str());
             put(&mut m, "name", known.map_or_else(|| u.localpart(), |r| r.name.as_str()));
             if let Some(a) = known.and_then(|r| r.avatar.as_deref()) {
                 put(&mut m, "avatar", a);
+            }
+            // when they read it (the message's details list it), where the receipt says
+            if *ts > 0 {
+                put(&mut m, "ts", *ts);
             }
             Value::Object(m)
         })
@@ -1343,7 +1358,8 @@ mod tests {
     /// picture where the member is known, the localpart where not.
     /// Planted-bugs: filter with is_other_reader (the sender gone, who then
     /// shows nowhere); leave our own in (twice beside `own_read`); sort
-    /// oldest first; drop the localpart fallback.
+    /// oldest first; drop the localpart fallback; drop the `ts` (the
+    /// details listed no times).
     #[test]
     fn read_markers_are_everyone_but_us_newest_first() {
         let own = user_id!("@y:example.org");
@@ -1357,9 +1373,9 @@ mod tests {
         assert_eq!(
             read_markers(&receipts, own, &names),
             vec![
-                json!({"user_id": "@bob:example.org", "name": "bob"}),
-                json!({"user_id": "@x:example.org", "name": "Xaver"}),
-                json!({"user_id": "@anna:example.org", "name": "Anna", "avatar": "mxc://example.org/a"}),
+                json!({"user_id": "@bob:example.org", "name": "bob", "ts": 30}),
+                json!({"user_id": "@x:example.org", "name": "Xaver", "ts": 30}),
+                json!({"user_id": "@anna:example.org", "name": "Anna", "avatar": "mxc://example.org/a", "ts": 10}),
             ]
         );
         assert!(read_markers(&[(own, 1)], own, &names).is_empty());
@@ -1679,6 +1695,26 @@ mod tests {
 
     fn event(v: Value) -> AnySyncTimelineEvent {
         serde_json::from_value(v).unwrap()
+    }
+
+    /// A server notice (m.server_notice) is a text row marked as one; a
+    /// notice or text never carries the mark.
+    /// Planted-bug: drop the ServerNotice arm (it came as a plain text).
+    #[test]
+    fn a_server_notice_is_marked_and_a_notice_is_not() {
+        let empty = serde_json::Map::new;
+        let mut data = empty();
+        data.insert("server_notice_type".into(), json!("m.server_notice.usage_limit_reached"));
+        let server = MessageType::new("m.server_notice", "limit".into(), data).expect("a server notice");
+        let mut o = Map::new();
+        msgtype_json(&mut o, &server);
+        assert_eq!(o.get("type"), Some(&json!("text")));
+        assert_eq!(o.get("server_notice"), Some(&json!(true)));
+        for t in ["m.notice", "m.text"] {
+            let mut o = Map::new();
+            msgtype_json(&mut o, &MessageType::new(t, "hi".into(), empty()).unwrap());
+            assert!(!o.contains_key("server_notice"), "{t}");
+        }
     }
 
     /// A custom msgtype reaches the UI (a chat effect from Element), the

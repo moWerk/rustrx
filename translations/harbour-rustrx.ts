@@ -3855,9 +3855,13 @@
         <extracomment>settings choice: which key on a hardware keyboard sends a message</extracomment>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-send-key-hint">
-        <source>Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Up in an empty message field edits your last message.</source>
+    <message id="rustrx-la-send-key-hint2">
+        <source>Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Shift+Enter sends from any hardware keyboard, the slide-out one or a Bluetooth one. Up in an empty message field edits your last message.</source>
         <extracomment>under the choice; Up is the arrow key</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-send-key-shift">
+        <source>Shift+Enter</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-me-send-key-off">
@@ -6090,6 +6094,230 @@
     <message id="rustrx-la-share-time-zone-hint">
         <source>In your profile, so others see your local time: %1, the phone&apos;s time zone, changing with it.</source>
         <extracomment>%1 the phone&apos;s time zone (Europe/Berlin)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-command-needs-date">
+        <source>%1 takes a date like 2026-01-31, or nothing to pick one.</source>
+        <extracomment>%1 the command typed, /jumptodate; the date&apos;s form stays as it is (year-month-day)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-knock">
+        <source>Ask to join a room by its address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-myavatar">
+        <source>Change your picture</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-myroomavatar">
+        <source>Change your picture in this room</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-notice">
+        <source>Send as a notice, as bots do</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-roomavatar">
+        <source>Change the room&apos;s picture</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-send-markdown">
+        <source>Send with markdown</source>
+        <extracomment>settings switch: messages are sent with markdown formatting</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-send-markdown-hint">
+        <source>*Bold*, `code`, lists and links in what you type become formatting. When off, messages go exactly as typed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-emoji-replace">
+        <source>Replace emoticons with emoji</source>
+        <extracomment>settings switch: typed emoticons like :) become emoji</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-emoji-replace-hint">
+        <source>:) becomes 🙂, &lt;3 becomes ❤️ and so on, once a space follows.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-double-tap-react">
+        <source>Double tap reacts</source>
+        <extracomment>settings switch: a double tap on a message reacts instead of replying</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-double-tap-react-hint">
+        <source>A double tap on a message adds ❤️ to it, a second one takes it back. When off, a double tap replies.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-formatted-messages">
+        <source>Show formatting</source>
+        <extracomment>settings switch: messages show their formatting (bold, links, lists)</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-formatted-messages-hint">
+        <source>Bold, lists, quotes and pills in messages. When off, messages show their plain text.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-search-mentions">
+        <source>Only mentions of you</source>
+        <extracomment>room search switch: lists only the messages that mention you</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-picker-choose-one">
+        <source>Choose one</source>
+        <extracomment>room picker of Forward, while choosing several: back to a tap forwarding to one room</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-picker-choose-several">
+        <source>Choose several</source>
+        <extracomment>room picker of Forward: tapping rooms then chooses several, forwarded to at once</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fold-less">
+        <source>Show less</source>
+        <extracomment>under a long message shown whole: folds it again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-fold-more">
+        <source>Show more</source>
+        <extracomment>under a long message shown folded: shows all of it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-forwarded-several" numerus="yes">
+        <source>Forwarded to %n rooms</source>
+        <extracomment>a forward to several rooms is done: %n rooms or chats</extracomment>
+        <translation>
+            <numerusform>Forwarded to %n room</numerusform>
+            <numerusform>Forwarded to %n rooms</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-he-forward-rooms" numerus="yes">
+        <source>To %n rooms</source>
+        <extracomment>the last look before forwarding to several rooms: %n rooms or chats</extracomment>
+        <translation>
+            <numerusform>To %n room</numerusform>
+            <numerusform>To %n rooms</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-hours-later" numerus="yes">
+        <source>%n hours later</source>
+        <extracomment>a line between two messages more than an hour apart on the same day: %n whole hours</extracomment>
+        <translation>
+            <numerusform>%n hour later</numerusform>
+            <numerusform>%n hours later</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-removed-run" numerus="yes">
+        <source>%n messages removed</source>
+        <extracomment>several removed messages one after another, shown as one line: %n of them</extracomment>
+        <translation>
+            <numerusform>%n message removed</numerusform>
+            <numerusform>%n messages removed</numerusform>
+        </translation>
+    </message>
+    <message id="rustrx-la-twemoji">
+        <source>Twemoji</source>
+        <extracomment>settings switch: emoji drawn as Twemoji pictures</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-twemoji-hint">
+        <source>Emoji as Twemoji pictures, the same on every phone. When off, the phone&apos;s own emoji font draws them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-joins">
+        <source>Joins and leaves</source>
+        <extracomment>under Hide joins, leaves and changes: the kind of change: members joining and leaving</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-invites">
+        <source>Invitations</source>
+        <extracomment>under Hide joins, leaves and changes: the kind of change: invitations and their answers</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-knocks">
+        <source>Requests to join</source>
+        <extracomment>under Hide joins, leaves and changes: the kind of change: requests to join (knocks) and their answers</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-profiles">
+        <source>Names and pictures of members</source>
+        <extracomment>under Hide joins, leaves and changes: the kind of change: a member&apos;s new display name or picture</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-hide-room">
+        <source>The room&apos;s name, picture and topic</source>
+        <extracomment>under Hide joins, leaves and changes: the kind of change: the room&apos;s own name, picture and topic</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-hide-changes">
+        <source>Joins, leaves and changes</source>
+        <extracomment>room page: choice of whether joins, leaves and changes show in this room&apos;s chat</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-room-hide-changes-hint">
+        <source>Default does what Hide joins, leaves and changes in the app settings says. From the next time the room opens.</source>
+        <extracomment>under the choice Joins, leaves and changes on a room&apos;s page</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-room-hide-default">
+        <source>Default</source>
+        <extracomment>choice of Joins, leaves and changes on a room&apos;s page: as the app settings say</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-room-hide-show">
+        <source>Show</source>
+        <extracomment>choice of Joins, leaves and changes on a room&apos;s page: all of them show</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-room-hide-hide">
+        <source>Hide</source>
+        <extracomment>choice of Joins, leaves and changes on a room&apos;s page: the kinds chosen in the app settings stay out</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-acl">
+        <source>Manage which servers may take part</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-md">
+        <source>Send with markdown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-delete">
+        <source>Remove someone&apos;s recent messages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-disinvite">
+        <source>Take back an invitation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-verify">
+        <source>Verify a person</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-re-redact-recent">
+        <source>Removing their recent messages</source>
+        <extracomment>the countdown of /delete: a person&apos;s recent messages are about to be removed</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-blocking-invites">
+        <source>Asking your server to block all invitations</source>
+        <extracomment>after /blockinvites: the server is asked to turn every invitation away</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-no-allowing-invites">
+        <source>Asking your server to let invitations through</source>
+        <extracomment>after /allowinvites: the server is asked to let invitations through again</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-allowinvites">
+        <source>Let invitations through again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-blockinvites">
+        <source>Block all invitations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-cmd-discardsession">
+        <source>Use a new key for your next message here</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

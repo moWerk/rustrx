@@ -31,9 +31,16 @@ namespace Twemoji {
 void start(const QString &dir);
 // the same, read at once (the tests)
 void init(const QString &dir);
+// "Twemoji" (Settings > App, on by default): off, url() gives "" and
+// inHtml() leaves the text as it is, so the phone's emoji font draws them
+void setEnabled(bool on);
+bool enabled();
 // the picture for one emoji (a grapheme cluster), "file://…", or "" when
-// there is none
+// there is none or Twemoji is off
 QString url(const QString &emoji);
+// the same whatever the switch: whether Twemoji knows it (big emoji), and
+// the picture for what is no text (the chat effects' hearts)
+QString picture(const QString &emoji);
 // HTML (text with tags, entities as they are) with its emoji as pictures
 // of the given height; tags and entities are left alone
 QString inHtml(const QString &html, int height);

@@ -18,6 +18,7 @@ import QtQuick 2.6
 import Rustrx 1.0
 import Sailfish.Silica 1.0
 import "../../components"
+import "../../hidden-kinds.js" as HiddenKinds
 
 // Settings, App: notifications (the app-wide ones; the account's are on
 // Account), how Rustrx looks, and the rest of how it
@@ -307,6 +308,33 @@ SilicaFlickable {
             onClicked: app.highlightFavs = !app.highlightFavs
         }
 
+        // off: messages as their plain text, no formatting, pills or custom
+        // emoji (TimelineModel plainText; FluffyChat's renderHtml)
+        TextSwitch {
+            objectName: "formatted-messages"
+            //: settings switch: messages show their formatting (bold, links, lists)
+            //% "Show formatting"
+            text: qsTrId("rustrx-la-formatted-messages")
+            //% "Bold, lists, quotes and pills in messages. When off, messages show their plain text."
+            description: qsTrId("rustrx-la-formatted-messages-hint")
+            checked: app.settings.formattedMessages
+            automaticCheck: false
+            onClicked: app.settings.formattedMessages = !app.settings.formattedMessages
+        }
+
+        // Cinny's switch: off, the phone's emoji font draws emoji (src/Twemoji)
+        TextSwitch {
+            objectName: "twemoji"
+            //: settings switch: emoji drawn as Twemoji pictures
+            //% "Twemoji"
+            text: qsTrId("rustrx-la-twemoji")
+            //% "Emoji as Twemoji pictures, the same on every phone. When off, the phone's own emoji font draws them."
+            description: qsTrId("rustrx-la-twemoji-hint")
+            checked: app.settings.twemoji
+            automaticCheck: false
+            onClicked: app.settings.twemoji = !app.settings.twemoji
+        }
+
         // Element's chat effects, played over the room page (ChatEffect.qml)
         TextSwitch {
             objectName: "chat-effects"
@@ -548,6 +576,58 @@ SilicaFlickable {
             automaticCheck: false
             onClicked: app.settings.hideChanges = !app.settings.hideChanges
         }
+        // which kinds it hides (the author, 12-07: per type, and per room
+        // on the room's page); all of them by default, as before
+        TextSwitch {
+            objectName: "hide-joins"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: members joining and leaving
+            //% "Joins and leaves"
+            text: qsTrId("rustrx-la-hide-joins")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("joins") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "joins")
+        }
+        TextSwitch {
+            objectName: "hide-invites"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: invitations and their answers
+            //% "Invitations"
+            text: qsTrId("rustrx-la-hide-invites")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("invites") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "invites")
+        }
+        TextSwitch {
+            objectName: "hide-knocks"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: requests to join (knocks) and their answers
+            //% "Requests to join"
+            text: qsTrId("rustrx-la-hide-knocks")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("knocks") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "knocks")
+        }
+        TextSwitch {
+            objectName: "hide-profiles"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: a member's new display name or picture
+            //% "Names and pictures of members"
+            text: qsTrId("rustrx-la-hide-profiles")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("profiles") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "profiles")
+        }
+        TextSwitch {
+            objectName: "hide-room"
+            visible: app.settings.hideChanges
+            //: under Hide joins, leaves and changes: the kind of change: the room's own name, picture and topic
+            //% "The room's name, picture and topic"
+            text: qsTrId("rustrx-la-hide-room")
+            checked: HiddenKinds.parse(app.settings.hideKinds).indexOf("room") >= 0
+            automaticCheck: false
+            onClicked: app.settings.hideKinds = HiddenKinds.toggled(app.settings.hideKinds, "room")
+        }
 
         // how the readers show (read-markers.js); whether they show at all
         // is Privacy's "Show who has read a message" (the author's spec, 12-02)
@@ -611,19 +691,61 @@ SilicaFlickable {
             //% "Send with a hardware keyboard"
             label: qsTrId("rustrx-la-send-key")
             //: under the choice; Up is the arrow key
-            //% "Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Up in an empty message field edits your last message."
-            description: qsTrId("rustrx-la-send-key-hint")
-            value: app.settings.sendKey === "enter" || app.settings.sendKey === "ctrl" ? app.settings.sendKey : ""
+            //% "Enter sends only while the slide-out keyboard is open, Shift+Enter then starts a new line. Shift+Enter sends from any hardware keyboard, the slide-out one or a Bluetooth one. Up in an empty message field edits your last message."
+            description: qsTrId("rustrx-la-send-key-hint2")
+            value: app.settings.sendKey === "enter" || app.settings.sendKey === "shift" || app.settings.sendKey === "ctrl" ? app.settings.sendKey : ""
             choices: [
                 //: the send key choice: Enter starts a new line, as on the screen keyboard
                 //% "Off"
                 { value: "", text: qsTrId("rustrx-me-send-key-off") },
                 //% "Enter"
                 { value: "enter", text: qsTrId("rustrx-me-send-key-enter") },
+                //% "Shift+Enter"
+                { value: "shift", text: qsTrId("rustrx-me-send-key-shift") },
                 //% "Ctrl+Enter"
                 { value: "ctrl", text: qsTrId("rustrx-me-send-key-ctrl") }
             ]
             onChosen: app.settings.sendKey = value
+        }
+
+        // what is typed goes with markdown; off: as typed (commands.js
+        // parse; /spoiler keeps its own)
+        TextSwitch {
+            objectName: "send-markdown"
+            //: settings switch: messages are sent with markdown formatting
+            //% "Send with markdown"
+            text: qsTrId("rustrx-la-send-markdown")
+            //% "*Bold*, `code`, lists and links in what you type become formatting. When off, messages go exactly as typed."
+            description: qsTrId("rustrx-la-send-markdown-hint")
+            checked: app.settings.sendMarkdown
+            automaticCheck: false
+            onClicked: app.settings.sendMarkdown = !app.settings.sendMarkdown
+        }
+
+        // Element's autoReplaceEmoji (qml/emoticons.js), off by default
+        TextSwitch {
+            objectName: "emoji-replace"
+            //: settings switch: typed emoticons like :) become emoji
+            //% "Replace emoticons with emoji"
+            text: qsTrId("rustrx-la-emoji-replace")
+            //% ":) becomes 🙂, <3 becomes ❤️ and so on, once a space follows."
+            description: qsTrId("rustrx-la-emoji-replace-hint")
+            checked: app.settings.emojiReplace
+            automaticCheck: false
+            onClicked: app.settings.emojiReplace = !app.settings.emojiReplace
+        }
+
+        // FluffyChat's double tap; off keeps the double tap's reply
+        TextSwitch {
+            objectName: "double-tap-react"
+            //: settings switch: a double tap on a message reacts instead of replying
+            //% "Double tap reacts"
+            text: qsTrId("rustrx-la-double-tap-react")
+            //% "A double tap on a message adds ❤️ to it, a second one takes it back. When off, a double tap replies."
+            description: qsTrId("rustrx-la-double-tap-react-hint")
+            checked: app.settings.doubleTapReact
+            automaticCheck: false
+            onClicked: app.settings.doubleTapReact = !app.settings.doubleTapReact
         }
 
         // which of a message's entries its long-press menu shows, and in

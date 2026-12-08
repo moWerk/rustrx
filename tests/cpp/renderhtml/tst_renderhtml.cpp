@@ -848,6 +848,115 @@ private slots:
         QFETCH(QString, out);
         QCOMPARE(t.bodyHtml(in), out);
     }
+
+    // Big emoji (0.9.1): a message of emoji only, white space aside, draws
+    // them at bigEmojiSize; text beside them, a symbol Twemoji has no
+    // picture for, or 0 (off) leaves the usual size. Planted-bugs: return
+    // true for an empty text; skip the Twemoji check (letters counted);
+    // forget m_rendered on a new size (the old height stayed).
+    void bigEmoji()
+    {
+        QVERIFY(TimelineModel::emojiOnly(U("\xF0\x9F\x98\x80")));
+        QVERIFY(TimelineModel::emojiOnly(U(" \xF0\x9F\x98\x80 \xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD\n")));
+        QVERIFY(!TimelineModel::emojiOnly(U("hi \xF0\x9F\x98\x80")));
+        QVERIFY(!TimelineModel::emojiOnly(QString()));
+        QVERIFY(!TimelineModel::emojiOnly(U("   ")));
+        QVERIFY(!TimelineModel::emojiOnly(U("1")));
+        t.model.setBigEmojiSize(3 * kEmote);
+        QCOMPARE(t.bodyHtml(U("\xF0\x9F\x98\x80")), twemoji("1f600", 3 * kEmote));
+        QCOMPARE(t.bodyHtml(U("a \xF0\x9F\x98\x80")), QStringLiteral("a ") + twemoji("1f600", kEmote));
+        // the same row again after the size changed: drawn anew
+        QVariantMap item { { "id", "same" }, { "type", "text" }, { "body", U("\xF0\x9F\x98\x80") } };
+        t.model.setItems({ item });
+        QCOMPARE(t.model.data(t.model.index(0), t.role("body_html")).toString(), twemoji("1f600", 3 * kEmote));
+        t.model.setBigEmojiSize(0);
+        QCOMPARE(t.model.data(t.model.index(0), t.role("body_html")).toString(), twemoji("1f600", kEmote));
+    }
+
+    // revision goes up when a row changes in place (a message removed:
+    // its neighbours' run of removed messages is read again), not when
+    // nothing changed. Planted-bug: bump it only when the count changes.
+    void revisionOnInPlaceChange()
+    {
+        QVariantMap a { { "id", "ra" }, { "kind", "event" }, { "type", "text" }, { "body", "x" } };
+        t.model.setItems({ a });
+        const int before = t.model.revision();
+        t.model.setItems({ a });
+        QCOMPARE(t.model.revision(), before);
+        a.insert("type", "redacted");
+        t.model.setItems({ a });
+        QVERIFY(t.model.revision() > before);
+    }
+
+    // a tap on a run of removed messages opens the whole run (runRow's
+    // "open" on each of its rows), not the rows beyond it, and bumps the
+    // revision; a new room forgets it. Planted-bugs: open the tapped row
+    // only; walk past a row that is no removed message.
+    void openRun()
+    {
+        auto row = [](const char *id, const char *type) {
+            return QVariant(QVariantMap { { "id", id }, { "kind", "event" }, { "type", type } });
+        };
+        // oldest first: rows newest first are b2, x3, x2, x1, a1
+        t.model.setItems({ row("a1", "text"), row("x1", "redacted"), row("x2", "redacted"), row("x3", "redacted"), row("b2", "text") });
+        const int before = t.model.revision();
+        t.model.openRun(2);
+        QVERIFY(t.model.revision() > before);
+        QCOMPARE(t.model.runRow(1).value("open").toBool(), true);
+        QCOMPARE(t.model.runRow(2).value("open").toBool(), true);
+        QCOMPARE(t.model.runRow(3).value("open").toBool(), true);
+        QVERIFY(!t.model.runRow(0).contains("open"));
+        QVERIFY(!t.model.runRow(4).contains("open"));
+        t.model.clear();
+        t.model.setItems({ row("x1", "redacted") });
+        QVERIFY(!t.model.runRow(0).contains("open"));
+    }
+
+    // the server notice's mark reaches QML as a role (the delegate's icon).
+    // Planted-bug: leave "server_notice" out of the role names.
+    void serverNoticeRole()
+    {
+        QVERIFY(t.role("server_notice") >= 0);
+        QCOMPARE(t.row({ { "type", "text" }, { "body", "limit" }, { "server_notice", true } }, "server_notice").toBool(), true);
+    }
+
+    // "Show formatting" off: the html role is empty, so the row shows its
+    // plain body; on again, the HTML is back. Planted-bug: ignore
+    // m_plainText in data().
+    void plainText()
+    {
+        QVariantMap item { { "id", "p" }, { "type", "text" }, { "body", "bold" }, { "html", "<b>bold</b>" } };
+        t.model.setItems({ item });
+        QVERIFY(!t.model.data(t.model.index(0), t.role("html")).toString().isEmpty());
+        t.model.setPlainText(true);
+        QVERIFY(t.model.data(t.model.index(0), t.role("html")).toString().isEmpty());
+        QCOMPARE(t.model.data(t.model.index(0), t.role("body_html")).toString(), QStringLiteral("bold"));
+        t.model.setPlainText(false);
+        QVERIFY(!t.model.data(t.model.index(0), t.role("html")).toString().isEmpty());
+    }
+
+    // Only mentions (room search): others' messages with the highlight,
+    // readable and sent; an empty text lists them all; a call (highlighted
+    // by the call push rule) is none. Planted-bugs: keep own highlighted
+    // rows; let a removed one through; drop the call check.
+    void mentions()
+    {
+        auto row = [](const char *id, bool hl, bool own, const char *type, const char *body) {
+            return QVariant(QVariantMap { { "id", id }, { "kind", "event" }, { "event_id", QString("$") + id },
+                                          { "highlight", hl }, { "is_own", own }, { "type", type }, { "body", body } });
+        };
+        t.model.setItems({ row("a", true, false, "text", "hi Mo"), row("b", false, false, "text", "hi all"),
+                           row("c", true, true, "text", "me Mo"), row("d", true, false, "redacted", ""),
+                           row("e", true, false, "notice", "Mo: build failed"), row("f", true, false, "call", "Call") });
+        QVariantList all = t.model.searchMentions(QString(), 10);
+        QCOMPARE(all.size(), 2);
+        // newest first, as the rows (setItems takes them oldest first)
+        QCOMPARE(all.at(0).toMap().value("event_id").toString(), QStringLiteral("$e"));
+        QCOMPARE(all.at(1).toMap().value("event_id").toString(), QStringLiteral("$a"));
+        QCOMPARE(t.model.searchMentions(QStringLiteral("Call"), 10).size(), 0);
+        QCOMPARE(t.model.searchMentions(QStringLiteral("build"), 10).size(), 1);
+        QCOMPARE(t.model.searchMentions(QString(), 1).size(), 1);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRenderHtml)

@@ -24,6 +24,7 @@
 #include <QImageReader>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTextBoundaryFinder>
 #include <QVector>
 
 namespace {
@@ -211,7 +212,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "caption", "shield", "shared_by", "shared_by_name", "answers", "max_selections", "disclosed", "ended", "upload_done", "upload_total",
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
                             "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo",
-                            "live", "live_until", "located_at", "spoiler", "send_error_users" };
+                            "live", "live_until", "located_at", "spoiler", "send_error_users", "server_notice" };
     int role = Qt::UserRole + 1;
     for (const char *n : names) {
         m_roles.insert(role, QByteArray(n));
@@ -246,7 +247,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
     if (role == m_thumbRole)
         return m_thumbs.value(item.value(QStringLiteral("event_id")).toString());
     if (role == m_htmlRole)
-        return cachedHtml(item);
+        return m_plainText ? QString() : cachedHtml(item);
     if (role == m_reactionsRole)
         return cachedReactions(item);
     if (role == m_emotesRole)
@@ -281,7 +282,7 @@ QString TimelineModel::cachedHtml(const QVariantMap &item) const
 {
     Rendered &r = rendered(item);
     if (!r.hasHtml) {
-        r.html = renderHtml(item.value(QStringLiteral("html")).toString(), 0, false, true);
+        r.html = renderHtml(item.value(QStringLiteral("html")).toString(), emojiHeightOf(item), false, true);
         r.hasHtml = true;
     }
     return r.html;
@@ -336,7 +337,7 @@ QString TimelineModel::cachedBody(const QVariantMap &item) const
             if (body.contains(QLatin1String("```")))
                 r.body = fencedBody(body, m_emoteSize);
             if (r.body.isEmpty())
-                r.body = Twemoji::inHtml(StyledText::linkified(body), m_emoteSize);
+                r.body = Twemoji::inHtml(StyledText::linkified(body), emojiHeightOf(item));
         }
         r.hasBody = true;
     }
@@ -941,6 +942,65 @@ void TimelineModel::setEmoteSize(int size)
         emit dataChanged(index(0), index(m_items.size() - 1), { m_htmlRole, m_replyRole, m_bodyHtmlRole });
 }
 
+int TimelineModel::emojiHeightOf(const QVariantMap &item) const
+{
+    if (m_bigEmojiSize <= 0)
+        return m_emoteSize;
+    const QString type = item.value(QStringLiteral("type")).toString();
+    if (type != QLatin1String("text") && type != QLatin1String("notice"))
+        return m_emoteSize;
+    return emojiOnly(item.value(QStringLiteral("body")).toString()) ? m_bigEmojiSize : m_emoteSize;
+}
+
+bool TimelineModel::emojiOnly(const QString &body)
+{
+    // a long text is no emoji-only message; the check stays cheap
+    if (body.isEmpty() || body.size() > 400)
+        return false;
+    QTextBoundaryFinder graphemes(QTextBoundaryFinder::Grapheme, body);
+    int from = 0, emoji = 0;
+    while (graphemes.toNextBoundary() >= 0) {
+        const int to = graphemes.position();
+        const QString g = body.mid(from, to - from);
+        from = to;
+        if (g.trimmed().isEmpty())
+            continue;
+        if (Twemoji::picture(g).isEmpty())
+            return false;
+        ++emoji;
+    }
+    return emoji > 0;
+}
+
+void TimelineModel::redraw()
+{
+    m_rendered.clear();
+    if (!m_items.isEmpty())
+        emit dataChanged(index(0), index(m_items.size() - 1), { m_htmlRole, m_replyRole, m_bodyHtmlRole, m_reactionsRole,
+                                                                m_captionHtmlRole, m_threadHtmlRole });
+}
+
+void TimelineModel::setBigEmojiSize(int size)
+{
+    if (size == m_bigEmojiSize || size < 0)
+        return;
+    m_bigEmojiSize = size;
+    m_rendered.clear();
+    emit bigEmojiSizeChanged();
+    if (!m_items.isEmpty())
+        emit dataChanged(index(0), index(m_items.size() - 1), { m_htmlRole, m_bodyHtmlRole });
+}
+
+void TimelineModel::setPlainText(bool plain)
+{
+    if (plain == m_plainText)
+        return;
+    m_plainText = plain;
+    emit plainTextChanged();
+    if (!m_items.isEmpty())
+        emit dataChanged(index(0), index(m_items.size() - 1), { m_htmlRole });
+}
+
 void TimelineModel::setSmallEmojiSize(int size)
 {
     if (size == m_smallEmojiSize || size <= 0)
@@ -1019,14 +1079,21 @@ int TimelineModel::rowLastEditable() const
     return -1;
 }
 
-bool TimelineModel::searchMatches(const QVariantMap &item, const QString &text)
+// a sent message one can read: no date, join or state line, nothing
+// removed or unreadable
+static bool searchable(const QVariantMap &item)
 {
-    if (text.isEmpty() || item.value(QStringLiteral("kind")).toString() != QLatin1String("event")
+    if (item.value(QStringLiteral("kind")).toString() != QLatin1String("event")
             || item.value(QStringLiteral("event_id")).toString().isEmpty())
         return false;
     const QString type = item.value(QStringLiteral("type")).toString();
-    if (type == QLatin1String("membership") || type == QLatin1String("state") || type == QLatin1String("redacted")
-            || type == QLatin1String("utd") || type == QLatin1String("unknown"))
+    return !(type == QLatin1String("membership") || type == QLatin1String("state") || type == QLatin1String("redacted")
+             || type == QLatin1String("utd") || type == QLatin1String("unknown"));
+}
+
+bool TimelineModel::searchMatches(const QVariantMap &item, const QString &text)
+{
+    if (text.isEmpty() || !searchable(item))
         return false;
     for (const char *key : { "body", "caption", "filename", "sender_name", "sender" })
         if (item.value(QLatin1String(key)).toString().contains(text, Qt::CaseInsensitive))
@@ -1046,6 +1113,35 @@ QVariantList TimelineModel::search(const QString &text, int limit) const
     for (int i = 0; i < m_items.size() && out.size() < limit; ++i) {
         const QVariantMap m = m_items.at(i).toMap();
         if (!searchMatches(m, t))
+            continue;
+        out.append(QVariantMap {
+            { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
+            { QStringLiteral("sender"), m.value(QStringLiteral("sender")) },
+            { QStringLiteral("sender_name"), m.value(QStringLiteral("sender_name")) },
+            { QStringLiteral("body"), m.value(QStringLiteral("body")) },
+            { QStringLiteral("ts"), m.value(QStringLiteral("ts")) },
+        });
+    }
+    return out;
+}
+
+bool TimelineModel::mentionMatches(const QVariantMap &item, const QString &text)
+{
+    if (!item.value(QStringLiteral("highlight")).toBool() || item.value(QStringLiteral("is_own")).toBool())
+        return false;
+    // a call notifies (the push rule for calls) but mentions nobody
+    if (item.value(QStringLiteral("type")).toString() == QLatin1String("call"))
+        return false;
+    return text.isEmpty() ? searchable(item) : searchMatches(item, text);
+}
+
+QVariantList TimelineModel::searchMentions(const QString &text, int limit) const
+{
+    QVariantList out;
+    const QString t = text.trimmed();
+    for (int i = 0; i < m_items.size() && out.size() < limit; ++i) {
+        const QVariantMap m = m_items.at(i).toMap();
+        if (!mentionMatches(m, t))
             continue;
         out.append(QVariantMap {
             { QStringLiteral("event_id"), m.value(QStringLiteral("event_id")) },
@@ -1220,7 +1316,31 @@ QVariantMap TimelineModel::runRow(int row) const
         const QString k = QString::fromLatin1(key);
         out.insert(k, item.value(k));
     }
+    // a removed message of a run the reader opened (openRun)
+    if (!m_runsOpen.isEmpty() && m_runsOpen.contains(item.value(QStringLiteral("id")).toString()))
+        out.insert(QStringLiteral("open"), true);
     return out;
+}
+
+static bool isRemoved(const QVariantMap &m)
+{
+    return m.value(QStringLiteral("kind")).toString() == QLatin1String("event")
+            && m.value(QStringLiteral("type")).toString() == QLatin1String("redacted");
+}
+
+void TimelineModel::openRun(int row)
+{
+    if (row < 0 || row >= m_items.size() || !isRemoved(m_items.at(row).toMap()))
+        return;
+    int from = row, to = row;
+    while (from > 0 && isRemoved(m_items.at(from - 1).toMap()))
+        --from;
+    while (to + 1 < m_items.size() && isRemoved(m_items.at(to + 1).toMap()))
+        ++to;
+    for (int i = from; i <= to; ++i)
+        m_runsOpen.insert(m_items.at(i).toMap().value(QStringLiteral("id")).toString());
+    ++m_revision;
+    emit revisionChanged();
 }
 
 // The whole timeline, oldest first (the model holds it newest first);
@@ -1407,6 +1527,12 @@ void TimelineModel::apply(const QVector<QString> &ids, const QVariantList &targe
     }
     if (m_items.size() != before)
         emit countChanged();
+    // a row changed in place (a message removed) changes its neighbours'
+    // lines too (the delegate's run of removed messages)
+    if (changed || inserted || removed || moved) {
+        ++m_revision;
+        emit revisionChanged();
+    }
     updateReadFrom();
     qCDebug(Perf::category).noquote().nospace() << "perf: set_items items=" << m_items.size() << " changed=" << changed
             << " inserted=" << inserted << " removed=" << removed << " moved=" << moved
@@ -1442,6 +1568,7 @@ QVector<QPair<QString, bool>> TimelineModel::clearMediaPaths()
 void TimelineModel::clear()
 {
     m_rendered.clear();
+    m_runsOpen.clear();
     m_spoilersOpen.clear();
     m_store.clear();
     m_stream = m_seq = 0;

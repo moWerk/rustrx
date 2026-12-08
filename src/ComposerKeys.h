@@ -29,7 +29,13 @@
 // Shift+Enter is a new line while the slide-out keyboard is open (Jolla's
 // on-screen keyboard has a Qt.Key_Return key; whether it reaches the field
 // as a key event is not checked, so its Enter is never taken while the
-// slide is closed), "ctrl" Ctrl+Enter sends (no on-screen keyboard has Ctrl).
+// slide is closed), "shift" Shift+Enter sends and Enter stays a new line
+// (nheko's choice) from a hardware keyboard: the slide, or a Bluetooth or
+// USB one (the author, 12-07). A key from a keyboard device carries its
+// scan code; the on-screen keyboard's keys come through the input method
+// without one (qtwayland's text-input passes none), so its Shift with
+// Enter never sends. "ctrl" Ctrl+Enter sends (no on-screen keyboard has
+// Ctrl).
 class ComposerKeys : public QObject
 {
     Q_OBJECT
@@ -43,7 +49,9 @@ public:
 
     explicit ComposerKeys(QObject *parent = nullptr) : QObject(parent) {}
 
-    static Action decide(int key, Qt::KeyboardModifiers mods, const QString &sendKey, bool slideOpen, bool upEdits)
+    // hardware: the key came from a keyboard device (a scan code)
+    static Action decide(int key, Qt::KeyboardModifiers mods, const QString &sendKey, bool slideOpen, bool upEdits,
+                         bool hardware = false)
     {
         mods &= Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier;
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
@@ -52,6 +60,8 @@ public:
                     return Send;
                 if (mods == Qt::ShiftModifier)
                     return Newline;
+            } else if (sendKey == QLatin1String("shift") && (slideOpen || hardware) && mods == Qt::ShiftModifier) {
+                return Send;
             } else if (sendKey == QLatin1String("ctrl") && mods == Qt::ControlModifier) {
                 return Send;
             }
@@ -92,7 +102,7 @@ protected:
         if (watched != m_target || event->type() != QEvent::KeyPress)
             return QObject::eventFilter(watched, event);
         auto *key = static_cast<QKeyEvent *>(event);
-        switch (decide(key->key(), key->modifiers(), m_sendKey, m_slideOpen, m_upEdits)) {
+        switch (decide(key->key(), key->modifiers(), m_sendKey, m_slideOpen, m_upEdits, key->nativeScanCode() != 0)) {
         case Send:
             emit sendPressed();
             return true;

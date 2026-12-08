@@ -27,7 +27,8 @@ import "../sender-colours.js" as SenderColours
 // are searched too. "Search older messages" pages back through the room's
 // page (searchOlder), a bounded number of pages, with a stop; the results
 // follow as they come. A tap goes back to the chat at that message, the
-// same jump as a reply's quote.
+// same jump as a reply's quote. "Only mentions of you" (nheko's filter)
+// keeps the messages that mention you, all of them while nothing is typed.
 Page {
     id: page
 
@@ -36,6 +37,11 @@ Page {
     // what is typed
     property string typed
     property var results: []
+    // only the messages that mention the user (searchMentions)
+    property bool mentionsOnly
+    // something to list: a text typed, or the mentions
+    readonly property bool asking: typed.trim().length > 0 || mentionsOnly
+    onMentionsOnlyChanged: refresh()
     // paging back: on, and the pages loaded in this run
     property bool running
     property int pagesDone
@@ -47,12 +53,14 @@ Page {
     readonly property bool atStart: { var r = roomPage(); return !!r && r.atStart }
 
     function refresh() {
-        results = rustrx.openRoomId === roomId ? rustrx.timeline.search(typed, Tunables.searchMaxResults) : []
+        if (rustrx.openRoomId !== roomId) { results = []; return }
+        results = mentionsOnly ? rustrx.timeline.searchMentions(typed, Tunables.searchMaxResults)
+                               : rustrx.timeline.search(typed, Tunables.searchMaxResults)
     }
     onTypedChanged: debounce.restart()
     Component.onCompleted: if (typed.length) debounce.restart()
     Timer { id: debounce; interval: Tunables.searchDebounceMs; onTriggered: page.refresh() }
-    Connections { target: rustrx.timeline; onCountChanged: if (page.typed.trim().length) debounce.restart() }
+    Connections { target: rustrx.timeline; onCountChanged: if (page.asking) debounce.restart() }
 
     function start() {
         pagesDone = 0
@@ -117,6 +125,14 @@ Page {
             EnterKey.iconSource: "image://theme/icon-m-enter-close"
             EnterKey.onClicked: focus = false
         }
+        TextSwitch {
+            //: room search switch: lists only the messages that mention you
+            //% "Only mentions of you"
+            text: qsTrId("rustrx-la-room-search-mentions")
+            checked: page.mentionsOnly
+            automaticCheck: false
+            onClicked: page.mentionsOnly = !page.mentionsOnly
+        }
     }
 
     SilicaListView {
@@ -171,7 +187,7 @@ Page {
         // more once the room's start is in
         footer: Column {
             width: list.width
-            visible: page.typed.trim().length > 0
+            visible: page.asking
             BusyIndicator {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: BusyIndicatorSize.Small
@@ -206,7 +222,7 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: page.typed.trim().length > 0 && page.results.length === 0 && !debounce.running && !page.running
+            enabled: page.asking && page.results.length === 0 && !debounce.running && !page.running
             //: room search: nothing matches what was typed
             //% "No messages found"
             text: qsTrId("rustrx-la-room-search-none")

@@ -74,7 +74,7 @@ public:
     void sendFile(const QString &roomId, const QString &path, const QString &caption,
                   const QString &threadRoot, int account = -1, bool spoiler = false);
     void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
-                   const QString &caption);
+                   const QString &caption, const QString &replyTo = QString());
     void setRoomAvatar(const QString &roomId, const QString &path);
     void setOwnAvatar(const QString &path);
     void setOwnRoomAvatar(const QString &roomId, const QString &path);

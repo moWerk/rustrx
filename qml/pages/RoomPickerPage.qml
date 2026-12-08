@@ -25,6 +25,10 @@ import "../components"
 // allAccounts: the rooms of every logged-in account, each row naming its
 // account (sharing); without it the shown account's (forwarding stays in
 // the message's account).
+// pickSeveral: the pull-down menu offers "Choose several" (Forward, as Element
+// X forwards to several rooms at once): then a tap chooses a room or lets
+// it go, with SelectPage's check mark, and the bar's Forward button hands
+// the choice on (pickedSeveral).
 Page {
     id: page
 
@@ -40,20 +44,65 @@ Page {
     readonly property bool several: allAccounts && rustrx.accounts.length > 1
 
     signal picked(int account, string roomId, string name, string avatarPath, real avatarVersion)
+    // the rooms chosen, in the order they were tapped: { account, roomId,
+    // name, avatarPath, avatarVersion } each
+    signal pickedSeveral(var rooms)
+
+    property bool pickSeveral
+    property bool choosing
+    // room id -> its entry, and their order
+    property var chosen: ({})
+    property var order: []
+    function toggle(entry) {
+        var c = chosen, o = order.slice()
+        if (c[entry.roomId]) {
+            delete c[entry.roomId]
+            o.splice(o.indexOf(entry.roomId), 1)
+        } else {
+            c[entry.roomId] = entry
+            o.push(entry.roomId)
+        }
+        chosen = c
+        order = o
+    }
+    function handOn() {
+        var out = []
+        for (var i = 0; i < order.length; i++) out.push(chosen[order[i]])
+        if (out.length) pickedSeveral(out)
+    }
 
     Component.onCompleted: if (allAccounts) rustrx.followAllTargets(true)
     Component.onDestruction: if (allAccounts) rustrx.followAllTargets(false)
 
     SilicaListView {
         id: list
-        anchors.fill: parent
+        anchors { top: parent.top; left: parent.left; right: parent.right; bottom: bar.top }
+        clip: page.choosing
         // every joined room and chat, whatever the main page's filter
         model: page.allAccounts ? rustrx.allTargets : rustrx.targets
+
+        PullDownMenu {
+            visible: page.pickSeveral
+            MenuItem {
+                //: room picker of Forward, while choosing several: back to a tap forwarding to one room
+                //% "Choose one"
+                text: page.choosing ? qsTrId("rustrx-me-picker-choose-one")
+                                    //: room picker of Forward: tapping rooms then chooses several, forwarded to at once
+                                    //% "Choose several"
+                                    : qsTrId("rustrx-me-picker-choose-several")
+                onClicked: {
+                    page.choosing = !page.choosing
+                    page.chosen = ({})
+                    page.order = []
+                }
+            }
+        }
 
         header: Column {
             width: list.width
             PageHeader {
-                title: page.title
+                // SelectPage's title, the rooms chosen
+                title: page.choosing ? qsTrId("rustrx-he-selected", page.order.length) : page.title
                 description: page.description
             }
             SearchField {
@@ -78,7 +127,16 @@ Page {
             width: list.width
             height: match ? Theme.itemSizeMedium : 0
             visible: match
-            onClicked: page.picked(row.account, model.room_id, model.name || "", model.avatar_path || "", model.avatar_v || 0)
+            // order is a new array at each choice (chosen stays the same object)
+            readonly property bool chosen: page.choosing && page.order.indexOf(model.room_id) >= 0
+            onClicked: {
+                if (page.choosing) {
+                    page.toggle({ account: row.account, roomId: model.room_id, name: model.name || "",
+                                  avatarPath: model.avatar_path || "", avatarVersion: model.avatar_v || 0 })
+                    return
+                }
+                page.picked(row.account, model.room_id, model.name || "", model.avatar_path || "", model.avatar_v || 0)
+            }
 
             OwnAvatar {
                 id: avatar
@@ -96,14 +154,24 @@ Page {
                 anchors {
                     left: avatar.right
                     leftMargin: Theme.paddingLarge
-                    right: chip.visible ? chip.left : parent.right
-                    rightMargin: chip.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
+                    right: chip.visible ? chip.left : check.visible ? check.left : parent.right
+                    rightMargin: chip.visible || check.visible ? Theme.paddingMedium : Theme.horizontalPageMargin
                     verticalCenter: parent.verticalCenter
                 }
                 text: model.name || ""
                 // the account by name, so it also reads with the colours off
                 description: page.several ? service.accountLabel(row.account) : ""
                 highlighted: row.highlighted
+            }
+            // SelectPage's check, lit while chosen
+            Image {
+                id: check
+                visible: page.choosing
+                anchors { right: parent.right; rightMargin: Theme.horizontalPageMargin; verticalCenter: parent.verticalCenter }
+                source: "image://theme/icon-m-acknowledge?" + (row.chosen ? Theme.highlightColor : Theme.secondaryColor)
+                sourceSize.width: Theme.iconSizeSmall
+                sourceSize.height: Theme.iconSizeSmall
+                opacity: row.chosen ? 1.0 : Theme.opacityLow
             }
             AccountChip {
                 id: chip
@@ -127,5 +195,19 @@ Page {
         }
 
         VerticalScrollDecorator { }
+    }
+
+    // while choosing several: Forward, as SelectPage's bar has it
+    Item {
+        id: bar
+        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+        height: page.choosing ? Theme.itemSizeLarge : 0
+        visible: page.choosing
+        IconButton {
+            anchors.centerIn: parent
+            icon.source: "image://theme/icon-m-forward"
+            enabled: page.order.length > 0
+            onClicked: page.handOn()
+        }
     }
 }

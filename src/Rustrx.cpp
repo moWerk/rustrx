@@ -1611,7 +1611,7 @@ void Rustrx::probeServer(const QString &user, const QString &homeserver)
     command({{"cmd", "probe_server"}, {"user", user}, {"homeserver", homeserver}});
 }
 
-void Rustrx::openRoom(const QString &roomId, bool hideChanges)
+void Rustrx::openRoom(const QString &roomId, const QStringList &hide)
 {
     if (m_openRoomId != roomId) {
         m_roomPerf.start();
@@ -1621,7 +1621,7 @@ void Rustrx::openRoom(const QString &roomId, bool hideChanges)
         m_openRoomId = roomId;
         emit openRoomChanged();
     }
-    command({{"cmd", "open_room"}, {"room_id", roomId}, {"hide_changes", hideChanges}});
+    command({{"cmd", "open_room"}, {"room_id", roomId}, {"hide", hide}});
     askDmPresence(m_cur, m_cur->lists->roomInfo(roomId));
 }
 
@@ -1643,13 +1643,13 @@ void Rustrx::askRecentDmPresence(Account *a)
             commandTo(a->key, { { "cmd", "get_presence" }, { "user_id", user } });
 }
 
-void Rustrx::openRoomAt(const QString &roomId, const QString &eventId, bool hideChanges)
+void Rustrx::openRoomAt(const QString &roomId, const QString &eventId, const QStringList &hide)
 {
     if (m_openRoomId != roomId || eventId.isEmpty())
         return;
     // the live rows go: what comes next is the focused timeline's
     m_timeline->clear();
-    command({ { "cmd", "open_room" }, { "room_id", roomId }, { "hide_changes", hideChanges }, { "at_event", eventId } });
+    command({ { "cmd", "open_room" }, { "room_id", roomId }, { "hide", hide }, { "at_event", eventId } });
 }
 
 void Rustrx::closeRoom()
@@ -1767,6 +1767,9 @@ void Rustrx::sendText(const QString &roomId, const QString &body, const QString 
         cmd.insert("markdown", options.value("markdown").toBool());
     if (options.value("emote").toBool())
         cmd.insert("emote", true);
+    // /notice (commands.js)
+    if (options.value("notice").toBool())
+        cmd.insert("notice", true);
     // a chat effect's msgtype (commands.js, /confetti and the like); the
     // core takes only Element's six
     if (!options.value("effect").toString().isEmpty())
@@ -1792,6 +1795,26 @@ QString Rustrx::emojify(const QString &html, int height) const
 QString Rustrx::emojiUrl(const QString &emoji) const
 {
     return Twemoji::url(emoji);
+}
+
+QString Rustrx::twemojiPicture(const QString &emoji) const
+{
+    return Twemoji::picture(emoji);
+}
+
+bool Rustrx::twemoji() const
+{
+    return Twemoji::enabled();
+}
+
+void Rustrx::setTwemoji(bool on)
+{
+    if (on == Twemoji::enabled())
+        return;
+    Twemoji::setEnabled(on);
+    m_timeline->redraw();
+    m_thread->redraw();
+    emit twemojiChanged();
 }
 
 // the media side, kept in Media
@@ -1987,9 +2010,10 @@ void Rustrx::sendFile(const QString &roomId, const QString &path, const QString 
     m_media->sendFile(roomId, path, caption, threadRoot, m_cur->key, spoiler);
 }
 
-void Rustrx::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption)
+void Rustrx::sendVoice(const QString &roomId, const QString &path, qint64 durationMs, const QString &caption,
+                       const QString &replyTo)
 {
-    m_media->sendVoice(roomId, path, durationMs, caption);
+    m_media->sendVoice(roomId, path, durationMs, caption, replyTo);
 }
 
 void Rustrx::getMedia(const QString &roomId, const QString &eventId, bool thumb)

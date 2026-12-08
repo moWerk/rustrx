@@ -80,8 +80,9 @@ impl Core {
             Logout => self.logout().await,
 
             // --- the open room (timeline.rs, threads.rs, push.rs, packs.rs) ---
-            OpenRoom { room_id, hide_changes, at_event } => {
-                self.open_room(&room_id, hide_changes.unwrap_or(false), given(&at_event)).await
+            OpenRoom { room_id, hide_changes, hide, at_event } => {
+                let hidden = super::timeline::hidden_mask(hide_changes.unwrap_or(false), hide.as_deref().unwrap_or(&[]));
+                self.open_room(&room_id, hidden, given(&at_event)).await
             }
             CloseRoom => {
                 self.close_room().await;
@@ -91,12 +92,13 @@ impl Core {
             PaginateForward { room_id, count } => self.paginate_forward(&room_id, count).await,
             EventAtTime { room_id, ts } => self.event_at_time(&room_id, ts).await,
             TimelineResync { room_id, thread_root } => self.timeline_resync(&room_id, given(&thread_root)).await,
-            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms, effect } => {
+            SendText { room_id, body, reply_to, markdown, emotes, thread_root, emote, mentions, rooms, effect, notice } => {
                 match given(&effect) {
                     Some(effect) => self.send_effect(&room_id, &body, effect, given(&reply_to)).await,
                     None => {
+                        let kind = TextKind::of(emote.unwrap_or(false), notice.unwrap_or(false));
                         self.send_text(&room_id, &body, given(&reply_to), markdown.unwrap_or(true), emotes.as_ref(),
-                                       given(&thread_root), emote.unwrap_or(false), mentions.as_deref().unwrap_or(&[]),
+                                       given(&thread_root), kind, mentions.as_deref().unwrap_or(&[]),
                                        rooms.as_deref().unwrap_or(&[]))
                             .await
                     }
@@ -146,10 +148,11 @@ impl Core {
             PushRemove { endpoint } => self.push_remove(&endpoint).await,
             PushCheck { endpoint } => self.push_check(&endpoint).await,
             PushHandle { room_id, event_id } => self.push_handle(&room_id, &event_id).await,
-            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root, spoiler } => {
+            SendFile { room_id, path, mime, caption, w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, thread_root, spoiler, reply_to } => {
                 let voice = voice.unwrap_or(false);
                 let blurhash = blurhash.filter(|b| crate::serialize::blurhash_ok(b));
-                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root), spoiler.unwrap_or(false))
+                self.send_file(&room_id, path, given(&mime), given(&caption), w, h, thumb_path, thumb_w, thumb_h, blurhash, voice, duration_ms, given(&thread_root), spoiler.unwrap_or(false),
+                               given(&reply_to))
                     .await
             }
             React { room_id, event_id, key } => self.react(&room_id, &event_id, &key).await,

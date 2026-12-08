@@ -67,9 +67,25 @@ QtObject {
     // its More… page; "" the default (menu-order.js, App > Behaviour)
     property alias messageMenuOrder: look.messageMenuOrder
     // a hardware keyboard's send key: "" Enter is a new line, "enter" Enter
-    // sends while the slide-out keyboard is open, "ctrl" Ctrl+Enter sends
+    // sends while the slide-out keyboard is open, "shift" Shift+Enter
+    // sends then, "ctrl" Ctrl+Enter sends
     // (App > Behaviour; src/ComposerKeys.h)
     property alias sendKey: look.sendKey
+    // 0.9.1 messaging (App): typed messages go with markdown (off: as
+    // typed); messages show their formatting (off: their plain text); ":)"
+    // and the like become emoji while typing; a double tap reacts with ❤️
+    // instead of replying
+    property alias sendMarkdown: look.sendMarkdown
+    property alias formattedMessages: look.formattedMessages
+    property alias emojiReplace: look.emojiReplace
+    property alias doubleTapReact: look.doubleTapReact
+    // emoji as Twemoji pictures; off: the phone's emoji font (App > Appearance)
+    property alias twemoji: look.twemoji
+    // which kinds "Hide joins, leaves and changes" hides (hidden-kinds.js,
+    // space-separated), and each room's own choice over it ({ roomId:
+    // "show" | "hide" }, JSON; the room's page)
+    property alias hideKinds: look.hideKinds
+    property alias roomHideChanges: look.roomHideChanges
     // the kind of tab the main page was left on
     property alias lastTabKind: look.lastTabKind
     // the camera page opens a room's camera in the mode it was left in
@@ -181,6 +197,13 @@ QtObject {
         property bool pauseMusicInCalls: true
         property string messageMenuOrder: ""
         property string sendKey: ""
+        property bool sendMarkdown: true
+        property bool formattedMessages: true
+        property bool emojiReplace: false
+        property bool doubleTapReact: false
+        property bool twemoji: true
+        property string hideKinds: "joins invites knocks profiles room"
+        property string roomHideChanges: "{}"
         property string lastTabKind: "rooms"
         property bool cameraVideo: false
         property real voiceRate: 1

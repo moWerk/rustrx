@@ -82,7 +82,16 @@ Page {
             title: qsTrId("rustrx-he-forward-to"),
             //: the room picker's line under "Forward to": %n messages chosen
             //% "%n messages"
-            description: qsTrId("rustrx-la-forward-count", order.length)
+            description: qsTrId("rustrx-la-forward-count", order.length),
+            pickSeveral: true
+        })
+        picker.pickedSeveral.connect(function (rooms) {
+            stack.push(confirmUrl, {
+                account: rooms[0].account, roomId: rooms[0].roomId, roomName: rooms[0].name,
+                avatarPath: rooms[0].avatarPath, avatarVersion: rooms[0].avatarVersion, targets: rooms,
+                text: Transcript.build(items).text,
+                eventIds: order, fromRoom: from, backTo: back
+            })
         })
         picker.picked.connect(function (account, roomId, name, avatarPath, avatarVersion) {
             stack.push(confirmUrl, {

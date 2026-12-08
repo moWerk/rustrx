@@ -144,11 +144,23 @@ QtObject {
             var picker = open(Qt.resolvedUrl("../pages/RoomPickerPage.qml"), {
                 //% "Forward to"
                 title: qsTrId("rustrx-he-forward-to"),
-                description: String(info.body || "").split("\n")[0]
+                description: String(info.body || "").split("\n")[0],
+                pickSeveral: true
             }, from)
+            var media = info.msgType === "image" || info.msgType === "video" || info.msgType === "sticker"
+                        || info.msgType === "file" || info.msgType === "audio"
+            picker.pickedSeveral.connect(function (rooms) {
+                stack.push(confirmUrl, {
+                    account: rooms[0].account, roomId: rooms[0].roomId, roomName: rooms[0].name,
+                    avatarPath: rooms[0].avatarPath, avatarVersion: rooms[0].avatarVersion, targets: rooms,
+                    text: media ? "" : String(info.body || ""),
+                    fileName: media && !(info.thumb && (info.msgType === "image" || info.msgType === "sticker"))
+                              ? String(info.filename || info.body || "") : "",
+                    picture: String(info.thumb || ""),
+                    eventId: info.eventId, fromRoom: info.roomId, backTo: back
+                })
+            })
             picker.picked.connect(function (account, roomId, name, avatarPath, avatarVersion) {
-                var media = info.msgType === "image" || info.msgType === "video" || info.msgType === "sticker"
-                            || info.msgType === "file" || info.msgType === "audio"
                 stack.push(confirmUrl, {
                     account: account, roomId: roomId, roomName: name,
                     avatarPath: avatarPath, avatarVersion: avatarVersion,

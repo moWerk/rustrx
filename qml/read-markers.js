@@ -62,3 +62,14 @@ function file(person, cached) {
     if (!person.avatar) return ""
     return String(cached(person.avatar) || "").replace(/^file:\/\//, "")
 }
+
+// when each of the names in "read by" (the core's read_by_ids, in their
+// order) read up to here: their receipt's time from read_markers, 0 where
+// it has none
+function readTimes(ids, markers) {
+    var at = {}
+    for (var i = 0; markers && i < markers.length; i++) at[markers[i].user_id] = markers[i].ts || 0
+    var out = []
+    for (var j = 0; ids && j < ids.length; j++) out.push(at[ids[j]] || 0)
+    return out
+}

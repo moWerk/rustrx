@@ -122,6 +122,9 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool sessionSaved READ sessionSaved CONSTANT)
     // the first room list of this login has arrived (empty or not)
     Q_PROPERTY(bool roomsLoaded READ roomsLoaded NOTIFY roomsLoadedChanged)
+    // emoji as Twemoji pictures (Settings > App "Twemoji"); off, the
+    // phone's emoji font draws them; the open timelines are drawn anew
+    Q_PROPERTY(bool twemoji READ twemoji WRITE setTwemoji NOTIFY twemojiChanged)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY stateChanged)
     Q_PROPERTY(bool loggingIn READ loggingIn NOTIFY stateChanged)
     // logged in from the login page in this run (not a restored session):
@@ -556,13 +559,14 @@ public:
     // list's rows), at most once a minute each (Presence::claim)
     Q_INVOKABLE void askPresence(const QString &userId);
     Q_INVOKABLE void probeServer(const QString &user, const QString &homeserver);
-    // hideChanges: joins, leaves and room changes stay out of its timeline
-    // (Settings > App > Behaviour; the core's hidden_change)
-    Q_INVOKABLE void openRoom(const QString &roomId, bool hideChanges = false);
+    // hide: the kinds of change that stay out of its timeline ("joins",
+    // "invites", "knocks", "profiles", "room"; app.hiddenKinds, Settings >
+    // App > Behaviour or the room's own choice; the core's hidden_mask)
+    Q_INVOKABLE void openRoom(const QString &roomId, const QStringList &hide = QStringList());
     // the open room's history around an event instead of its newest
     // messages (a jump to a date): the rows go at once, the next ones are
     // the history there; openRoom brings the newest messages back
-    Q_INVOKABLE void openRoomAt(const QString &roomId, const QString &eventId, bool hideChanges = false);
+    Q_INVOKABLE void openRoomAt(const QString &roomId, const QString &eventId, const QStringList &hide = QStringList());
     Q_INVOKABLE void closeRoom();
     // emotes: the custom emoji the text uses, shortcode to mxc address
     // threadRoot: into that thread
@@ -620,6 +624,11 @@ public:
     // and one emoji's picture ("" when there is none)
     Q_INVOKABLE QString emojify(const QString &html, int height) const;
     Q_INVOKABLE QString emojiUrl(const QString &emoji) const;
+    // Twemoji's picture whatever the switch (the chat effects' art, and
+    // whether a key is an emoji)
+    Q_INVOKABLE QString twemojiPicture(const QString &emoji) const;
+    bool twemoji() const;
+    void setTwemoji(bool on);
     // spoiler: a picture or video covered until tapped (MSC4193)
     Q_INVOKABLE void sendFile(const QString &roomId, const QString &path, const QString &caption = QString(),
                               const QString &threadRoot = QString(), bool spoiler = false);
@@ -638,8 +647,9 @@ public:
     Q_INVOKABLE void dropEmojiCrop(const QString &path);
     // whether the crop's square decodes: emojiCropChecked, error "" when it does
     Q_INVOKABLE void checkEmojiCrop(const QString &path);
+    // replyTo: the message it answers (recorded while replying), or ""
     Q_INVOKABLE void sendVoice(const QString &roomId, const QString &path, qint64 durationMs,
-                               const QString &caption = QString());
+                               const QString &caption = QString(), const QString &replyTo = QString());
     Q_INVOKABLE void getMedia(const QString &roomId, const QString &eventId, bool thumb);
     // a copy in the folder for its kind (Pictures, Videos, Music,
     // Documents, else Downloads; SaveFolder.h), where other apps may read
@@ -751,6 +761,7 @@ signals:
     void knocksRequested();
     void verificationRequested(const QString &flowId);
     void roomsLoadedChanged();
+    void twemojiChanged();
     void settingsChanged();
     void outdatedChanged();
     void roomFilterChanged();

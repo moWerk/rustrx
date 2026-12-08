@@ -300,6 +300,7 @@ mod verification;
 pub(crate) use spaces::join_rule_name;
 #[cfg(test)]
 pub(crate) use timeline::emote_stem;
+pub(crate) use timeline::TextKind;
 
 impl Core {
     /// A core on `rt`; `owned` is the runtime behind it when the core is

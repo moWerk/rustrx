@@ -411,6 +411,23 @@ private slots:
         QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
         QVERIFY(s_names.size() > 3000);
     }
+
+    // "Twemoji" off (0.9.2): no pictures in text or for url(), the text
+    // stays as it is for the phone's font; picture() still knows them
+    // (big emoji, the chat effects); on again, all as before.
+    // Planted-bugs: inHtml() without the check (pictures stayed); url()
+    // without it (the picker kept the pictures); picture() with it (big
+    // emoji and the effects' hearts lost).
+    void switchedOff()
+    {
+        Twemoji::setEnabled(false);
+        QVERIFY(!Twemoji::enabled());
+        QCOMPARE(Twemoji::inHtml(U("hi 😀"), 20), U("hi 😀"));
+        QCOMPARE(Twemoji::url(U("😀")), QString());
+        QCOMPARE(Twemoji::picture(U("😀")), QStringLiteral("file://%1/1f600.png").arg(kDir));
+        Twemoji::setEnabled(true);
+        QCOMPARE(Twemoji::inHtml(U("😀"), 20), img("1f600"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTwemoji)
