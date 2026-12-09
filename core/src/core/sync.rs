@@ -109,6 +109,27 @@ fn sync_rest(fails: u32) -> Duration {
     SYNC_REST_FIRST.saturating_mul(1 << doublings).min(SYNC_REST_MAX)
 }
 
+/// How long the sync service rests before starting again after it ended
+/// on an error (`failed`; None: not an error, the offline mode or the
+/// quick-fail rest above decide). The service stays in Error for good
+/// otherwise: a 401 right after a token refresh (two refreshes at once in
+/// the SDK, the second ending the token the first retry used) left the
+/// session without sync and every later command silent until a restart
+/// (C2, 0.9.3 tests). A session the server really ended comes back with
+/// a refused refresh, which session_watch ends. The first error after a
+/// run of SYNC_SETTLED starts again at once; errors in a row rest from
+/// SYNC_REST_FIRST, doubling, at most SYNC_REST_MAX. `errors` counts them.
+fn error_rest(failed: bool, ran_for: Option<Duration>, errors: &mut u32) -> Option<Duration> {
+    if !failed {
+        return None;
+    }
+    if ran_for.is_some_and(|d| d >= SYNC_SETTLED) {
+        *errors = 0;
+    }
+    *errors = errors.saturating_add(1);
+    Some(if *errors == 1 { Duration::ZERO } else { sync_rest(SYNC_QUICK_FAILS.saturating_add(*errors - 2)) })
+}
+
 /// The sync state differs from the one sent last (which it becomes).
 fn sync_state_changed(sent: &mut Option<(&'static str, Option<String>)>, name: &'static str, message: &Option<String>) -> bool {
     if sent.as_ref().is_some_and(|(n, m)| *n == name && m == message) {
@@ -172,6 +193,7 @@ impl Core {
                 // up; from the third the service rests, longer each time.
                 let mut running_since: Option<std::time::Instant> = None;
                 let mut quick_fails = 0u32;
+                let mut errors = 0u32;
                 let mut sent = None;
                 loop {
                     let state = match current.take() {
@@ -205,6 +227,18 @@ impl Core {
                         // again, or it was synced like any room of the list
                         self.resubscribe_open_room(&svc).await;
                         running_since = Some(std::time::Instant::now());
+                    } else if let Some(rest) = matches!(state, SyncState::Error(_))
+                        .then(|| error_rest(true, running_since.take().map(|s| s.elapsed()), &mut errors))
+                        .flatten()
+                    {
+                        tracing::warn!(errors, secs = rest.as_secs(), "sync service: ended on an error, starting again");
+                        tokio::time::sleep(rest).await;
+                        // ended meanwhile (session_watch, a logout): the
+                        // teardown stops the service, nothing starts it
+                        if self.generation().await != generation {
+                            break;
+                        }
+                        svc.start().await;
                     } else if let Some(since) = running_since.take() {
                         if since.elapsed() < SYNC_QUICK_FAIL {
                             quick_fails += 1;
@@ -813,6 +847,29 @@ mod tests {
         assert_eq!(join_asks(some(&["!a:x"]), some(&["!b:x"])), some(&["!a:x", "!b:x"]));
         assert_eq!(join_asks(None, some(&["!b:x"])), None);
         assert_eq!(join_asks(some(&["!a:x"]), None), None);
+    }
+
+    /// An error starts the service again: at once the first time, then
+    /// resting longer each time, at once again after a settled run; other
+    /// states are not this rest's. Planted-bugs: None for an error (the
+    /// service stays in Error, the 0.9.3 401), or the count reset after a
+    /// run of SYNC_QUICK_FAIL (a 401 that comes back after a few seconds
+    /// restarts at once for ever).
+    #[test]
+    fn an_error_starts_the_sync_again_resting_longer() {
+        let mut errors = 0;
+        let few = Some(SYNC_QUICK_FAIL * 2);
+        assert_eq!(error_rest(false, few, &mut errors), None);
+        assert_eq!(error_rest(true, None, &mut errors), Some(Duration::ZERO));
+        assert_eq!(error_rest(true, few, &mut errors), Some(SYNC_REST_FIRST));
+        assert_eq!(error_rest(true, few, &mut errors), Some(SYNC_REST_FIRST * 2));
+        for _ in 0..40 {
+            error_rest(true, few, &mut errors);
+        }
+        assert_eq!(error_rest(true, few, &mut errors), Some(SYNC_REST_MAX));
+        assert_eq!(error_rest(true, Some(SYNC_SETTLED), &mut errors), Some(Duration::ZERO));
+        assert_eq!(error_rest(false, Some(SYNC_SETTLED), &mut errors), None);
+        assert_eq!(errors, 1);
     }
 
     #[test]

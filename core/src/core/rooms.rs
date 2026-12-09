@@ -7,6 +7,7 @@ use super::*;
 use matrix_sdk::ruma::directory::RoomTypeFilter;
 use matrix_sdk::ruma::room::RoomType;
 use matrix_sdk::ruma::events::tag::{TagInfo, TagName, Tags, UserTagName};
+use matrix_sdk::ruma::events::space::{child::SpaceChildEventContent, parent::SpaceParentEventContent};
 use matrix_sdk::ruma::{OwnedRoomOrAliasId, OwnedServerName, RoomAliasId};
 use std::str::FromStr;
 
@@ -538,7 +539,7 @@ impl Core {
     /// A new room or space, put into `parent` when given; answered by "joined".
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn create_room(
-        &self,
+        &'static self,
         name: Option<&str>,
         topic: Option<&str>,
         public: bool,
@@ -613,11 +614,38 @@ impl Core {
             levels["events_default"] = json!(POWER_ADMIN);
         }
         req.power_level_content_override = Some(matrix_sdk::ruma::serde::Raw::new(&levels)?.cast_unchecked());
+        // the new room's parent goes into its creation; the space's child
+        // event after it. The SDK's add_child_to_space read the new room's
+        // power levels and members, which no sync had brought yet, and
+        // failed every time (0.9.3 tests)
+        let own_server = client.user_id().map(|u| u.server_name().to_owned());
+        let in_space = match parent {
+            Some(p) => {
+                let id = OwnedRoomId::try_from(p)?;
+                let route = match client.get_room(&id) {
+                    Some(s) => s.route().await.unwrap_or_default(),
+                    None => Vec::new(),
+                };
+                req.initial_state.push(space_parent_state(&id, space_via(route, own_server.clone())));
+                Some(id)
+            }
+            None => None,
+        };
         let room = client.create_room(req).await?;
-        if let Some(p) = parent {
-            let service = self.space_service().await?;
-            if let Err(e) = service.add_child_to_space(room.room_id().to_owned(), OwnedRoomId::try_from(p)?).await {
+        if let Some(id) = in_space {
+            let added = match client.get_room(&id) {
+                Some(s) => s
+                    .send_state_event_for_key(room.room_id(), SpaceChildEventContent::new(space_via(Vec::new(), own_server)))
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| anyhow!("{e}")),
+                None => Err(anyhow!("the space is not known")),
+            };
+            if let Err(e) = added {
                 tracing::info!(room = %room.room_id(), "space: adding the new room: {e}");
+            } else if self.state.lock().await.space_lists.contains_key(id.as_str()) {
+                // an open space page shows it (as space_add_child)
+                self.space_open(id.as_str()).await.ok();
             }
         }
         self.emit(json!({"ev": "joined", "room_id": room.room_id().as_str(), "is_space": space}));
@@ -1111,9 +1139,42 @@ pub(crate) fn user_tag_names(tags: &Tags) -> Vec<String> {
     names
 }
 
+/// The servers a space event names to reach a room: the room's route,
+/// else our own server (a room just made has no members known yet, and a
+/// child without a server counts as no child at all).
+fn space_via(route: Vec<OwnedServerName>, own: Option<OwnedServerName>) -> Vec<OwnedServerName> {
+    if route.is_empty() { own.into_iter().collect() } else { route }
+}
+
+/// A new room's m.space.parent, in its creation: canonical, as Element
+/// makes a room in a space (createRoom.ts).
+fn space_parent_state(space: &RoomId, via: Vec<OwnedServerName>) -> matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnyInitialStateEvent> {
+    let mut content = SpaceParentEventContent::new(via);
+    content.canonical = true;
+    InitialStateEvent::new(space.to_owned(), content).to_raw_any()
+}
+
 #[cfg(test)]
 mod tag_tests {
     use super::*;
+
+    /// A room made in a space names the space as its parent from the
+    /// start, and the servers are never empty. Planted-bugs: an empty via
+    /// for a room without known members (the SDK's route of a new room),
+    /// or the parent without the space's id as state key.
+    #[test]
+    fn a_new_room_in_a_space_has_its_parent_and_a_server() {
+        let own: OwnedServerName = "tchncs.de".try_into().unwrap();
+        let other: OwnedServerName = "matrix.org".try_into().unwrap();
+        assert_eq!(space_via(Vec::new(), Some(own.clone())), vec![own.clone()]);
+        assert_eq!(space_via(vec![other.clone()], Some(own.clone())), vec![other]);
+        let space = OwnedRoomId::try_from("!space:tchncs.de").unwrap();
+        let ev: Value = space_parent_state(&space, vec![own]).deserialize_as().unwrap();
+        assert_eq!(ev["type"], "m.space.parent");
+        assert_eq!(ev["state_key"], "!space:tchncs.de");
+        assert_eq!(ev["content"]["via"], json!(["tchncs.de"]));
+        assert_eq!(ev["content"]["canonical"], true);
+    }
 
     /// Planted-bug: no strip_prefix in user_tag ("u.u.Work" on the wire,
     /// a second tag in Element), or the length checked without the prefix.

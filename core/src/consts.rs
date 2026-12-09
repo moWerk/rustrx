@@ -48,6 +48,9 @@ pub(crate) const SYNC_QUICK_FAILS: u32 = 3;
 /// its first rest, doubled on each further failure up to the longest
 pub(crate) const SYNC_REST_FIRST: Duration = Duration::from_secs(5);
 pub(crate) const SYNC_REST_MAX: Duration = Duration::from_secs(300);
+/// a sync service that ran this long before an error starts again at
+/// once; errors after shorter runs rest as above
+pub(crate) const SYNC_SETTLED: Duration = Duration::from_secs(60);
 /// a join that takes longer is given up (a room on another server may
 /// take a while; the SDK alone retried a refusal without end)
 pub(crate) const JOIN_TIMEOUT: Duration = Duration::from_secs(120);

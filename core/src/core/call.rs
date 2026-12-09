@@ -843,11 +843,14 @@ impl Core {
 
         let dm = room.is_direct().await.unwrap_or(false);
         let ongoing = room.has_active_room_call();
-        // a call room's call is always there to join, through the lobby,
-        // and rings or notifies nobody (Element's video rooms: intent
-        // join_existing, the lobby never skipped, models/Call.ts)
+        // a call room's call is always there to join and we ask for no
+        // ring or notification (Element's video rooms: intent
+        // join_existing, models/Call.ts; Element Call's own preset still
+        // notifies on the first join, docs/CALLS.md); the tap on the room
+        // is the join: Element's lobby stayed under the call page's cover,
+        // where nobody could press its Join (0.9.3 tests)
         let call_room = room.is_call();
-        let skip_lobby = skip_lobby && !call_room;
+        let skip_lobby = call_skips_lobby(skip_lobby, call_room);
         let intent = call_intent(dm, ongoing, voice, call_room);
         let intent_name = format!("{intent:?}");
         let encryption = if room.encryption_state().is_encrypted() {
@@ -989,6 +992,15 @@ pub(crate) fn dev_call(call_id: &str) -> bool {
     call_id.starts_with("rustrx-dev-ring-")
 }
 
+/// Whether Element Call skips its lobby: asked (tests), or a call room,
+/// whose intent join_existing keeps the lobby otherwise. Element Call's
+/// presets (UrlConfiguration.ts) skip it for the direct chats' intents
+/// only; a group room's start_call and join_existing keep it, and its
+/// Join shows only once someone else is in the call (the page's cover).
+fn call_skips_lobby(asked: bool, call_room: bool) -> bool {
+    asked || call_room
+}
+
 /// Element Call's intent for a call we open: a direct chat's own kinds;
 /// a call room's call, like any running one, is joined, never started
 /// (Element's video rooms).
@@ -1033,6 +1045,17 @@ mod tests {
         assert_eq!(call_notify(true, false), None);
         assert_eq!(call_notify(false, true), Some("ring"));
         assert_eq!(call_notify(false, false), Some("notification"));
+    }
+
+    /// A call room's tap joins: its lobby is skipped. Planted-bug: the
+    /// lobby kept for call rooms (`asked && !call_room`, 0.9.3: nobody
+    /// ever joined, the lobby stayed under the call page's cover).
+    #[test]
+    fn a_call_room_skips_the_lobby() {
+        assert!(call_skips_lobby(false, true));
+        assert!(call_skips_lobby(true, true));
+        assert!(call_skips_lobby(true, false));
+        assert!(!call_skips_lobby(false, false));
     }
 
     /// The answer decides: not asked, ask; yes, open; "as it is" (the

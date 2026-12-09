@@ -740,9 +740,23 @@ row, the SDK's `Room::is_call`) has the camera mark in the room list (lit
 while its call runs), opens as a chat like any room, and its page has the
 call row always: "Call room, tap to join its call", or the running
 call's. The tap opens Element Call (`call_start`) with intent
-join_existing whether or not anyone is in it, its lobby never skipped and
-no ring or notification sent: as Element's video rooms (models/Call.ts),
-so nothing goes live by a tap in the room list. The create page's "Call
+join_existing whether or not anyone is in it, Rustrx asking for no ring
+or notification (no `sendNotificationType`), as Element's video rooms
+(models/Call.ts), and joins at once: the lobby is skipped (`skipLobby`,
+`call_skips_lobby` in call.rs), since the tap on the call row is the
+join. Until 0.9.3's fix the lobby was kept as in Element, and stayed
+under the call page's cover (lifted only once someone else is in the
+call), where nobody could press its Join, so nobody ever joined. Joining
+shows camera and microphone on, as Element Call's defaults; the first
+one in waits under the cover until someone else joins. Element Call's
+own preset sends a notification (`sendNotificationType` "notification",
+UrlConfiguration.ts; the URL can only ask for ring or notification, not
+none) when the first person joins: the other phone showed it as an
+incoming call notification, not a ring (0.9.3 test, 12-09). Element
+Call's group intents (start_call, join_existing in a room that is not a
+call room) keep their lobby too, by the same presets (read from the
+source, not tested). A tap in the room list only opens the chat, so
+nothing goes live from the list. The create page's "Call
 room" makes one (the creation's `type`, call memberships open to members
 as in every room Rustrx makes, widgets to admins: Element's
 createRoom.ts). Element's older Jitsi video rooms (`io.element.video`)
