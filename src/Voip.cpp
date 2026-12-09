@@ -352,6 +352,14 @@ Voip::Voip(QObject *parent) : QObject(parent)
         qInfo() << "voip: ICE did not come back";
         finish(QStringLiteral("ice_failed"), true, m_connectedAt ? QStringLiteral("ice_timeout") : QStringLiteral("ice_failed"));
     });
+    m_answerWait.setSingleShot(true);
+    m_answerWait.setInterval(Keys::kVoipAnswerCapsWaitMs);
+    connect(&m_answerWait, &QTimer::timeout, this, [this]() {
+        if (!m_answerPending)
+            return;
+        qWarning() << "voip: no Opus on our audio pad yet, the answer goes without waiting";
+        answerWhenReady(m_pipeGen.load());
+    });
     m_turnTimer.setSingleShot(true);
     m_turnTimer.setInterval(Keys::kVoipTurnWaitMs);
     connect(&m_turnTimer, &QTimer::timeout, this, [this]() {
@@ -752,6 +760,7 @@ void Voip::finish(const QString &reason, bool tellPeer, const QString &wireReaso
     // later real call send 440 Hz and play nothing)
     m_testTone = false;
     m_toneWave.clear();
+    m_testMicDelayMs = 0;
     m_testPlayMs = 0;
     m_testQueueMs = 0;
     m_testVideo = false;
@@ -767,6 +776,8 @@ void Voip::reset()
     m_statsTimer.stop();
     m_turnTimer.stop();
     m_iceFailTimer.stop();
+    m_answerWait.stop();
+    m_answerPending = false;
     m_waitingForTurn = false;
     m_localCandidates.clear();
     m_remoteCandidates.clear();
@@ -1060,6 +1071,7 @@ bool Voip::startPipeline()
     m_pipeGen.ref();
     m_farLinked.store(0);
     m_farVideoLinked.store(0);
+    m_opusOut.store(0);
     // the answerer takes the offer's payload types (Firefox: Opus 109, VP8 120)
     const int opus = m_offerer ? -1 : payloadType(m_remoteOffer, QStringLiteral("audio"), QStringLiteral("opus"));
     m_opusPt = opus > 0 ? opus : 111;
@@ -1075,6 +1087,9 @@ bool Voip::startPipeline()
     const QString source = m_testTone
             ? QStringLiteral("audiotestsrc is-live=true wave=%2 freq=%1 volume=0.3").arg(m_toneHz)
                   .arg(m_toneWave.isEmpty() ? QStringLiteral("sine") : m_toneWave)
+                  + (m_testMicDelayMs > 0 ? QStringLiteral(" ! queue max-size-buffers=0 max-size-bytes=0 max-size-time=0 min-threshold-time=%1")
+                                                    .arg(qint64(m_testMicDelayMs) * 1000000)
+                                          : QString())
             : QStringLiteral("pulsesrc stream-properties=\"props,media.role=(string)phone\"");
     // with echo cancelling, the microphone goes through this process
     // (capture -> Speex -> aec) and on into the encoder
@@ -1115,6 +1130,31 @@ bool Voip::startPipeline()
     // and picture, the key of sdp_stream_metadata
     if (GstPad *audioPad = gst_element_get_static_pad(m_webrtc, "sink_0")) {
         setPadMsid(audioPad);
+        // with key presses, rtpdtmfmux passes rtpdtmfsrc's caps
+        // (telephone-event) on to this pad as that starts, before the
+        // microphone's first Opus or, on a busy machine, after it; and
+        // webrtcbin answers with the codecs of the pad's last caps: an
+        // answer made then had no Opus (its audio m-line refused), and the
+        // call no sound either way (a few calls in each run of
+        // tests/cpp/voip). So only Opus caps reach the pad (a key's
+        // packets need none: the mux sends no caps as it switches to
+        // them), and the answer waits for them (answerWhenReady)
+        if (m_dtmfPt > 0)
+            gst_pad_add_probe(audioPad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, [](GstPad *, GstPadProbeInfo *info, gpointer self) -> GstPadProbeReturn {
+                GstEvent *ev = GST_PAD_PROBE_INFO_EVENT(info);
+                if (!ev || GST_EVENT_TYPE(ev) != GST_EVENT_CAPS)
+                    return GST_PAD_PROBE_OK;
+                GstCaps *caps = nullptr;
+                gst_event_parse_caps(ev, &caps);
+                const GstStructure *st = caps && gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
+                const gchar *encoding = st ? gst_structure_get_string(st, "encoding-name") : nullptr;
+                if (!encoding || g_ascii_strcasecmp(encoding, "OPUS") != 0)
+                    return GST_PAD_PROBE_DROP;
+                Voip *v = static_cast<Voip *>(self);
+                if (v->m_opusOut.testAndSetOrdered(0, 1))
+                    QMetaObject::invokeMethod(v, "answerWhenReady", Qt::QueuedConnection, Q_ARG(int, v->m_pipeGen.load()));
+                return GST_PAD_PROBE_OK;
+            }, this, nullptr);
         // key presses beside Opus in the description (the pad's own caps
         // name Opus only)
         if (m_dtmfPt > 0 && g_object_class_find_property(G_OBJECT_GET_CLASS(audioPad), "transceiver")) {
@@ -1286,9 +1326,24 @@ void Voip::applyRemote(const QString &type, const QString &sdp)
     m_remoteCandidates.clear();
     addRemoteCandidates(waiting);
     if (offer) {
-        GstPromise *p = gst_promise_new_with_change_func(&Voip::onAnswerReply, this, nullptr);
-        g_signal_emit_by_name(m_webrtc, "create-answer", nullptr, p);
+        m_answerPending = true;
+        m_answerWait.start();
+        answerWhenReady(m_pipeGen.load());
     }
+}
+
+// our answer to the far end's offer, once our audio pad carried Opus (with
+// key presses; see startPipeline), or kVoipAnswerCapsWaitMs on regardless
+void Voip::answerWhenReady(int gen)
+{
+    if (gen != m_pipeGen.load() || !m_answerPending || !m_webrtc)
+        return;
+    if (m_dtmfPt > 0 && !m_opusOut.load() && m_answerWait.isActive())
+        return;
+    m_answerPending = false;
+    m_answerWait.stop();
+    GstPromise *p = gst_promise_new_with_change_func(&Voip::onAnswerReply, this, nullptr);
+    g_signal_emit_by_name(m_webrtc, "create-answer", nullptr, p);
 }
 
 void Voip::addRemoteCandidates(const QVariantList &candidates)

@@ -177,6 +177,9 @@ public:
     void setTestWave(const QString &wave) { m_toneWave = wave; }
     void setTestPlayBuffer(int ms) { m_testPlayMs = ms; }
     void setTestPlayQueue(int ms) { m_testQueueMs = ms; }
+    // tests: the tone this late (ms) into the call, as a microphone slow
+    // to start; for the next call only
+    void setTestMicDelay(int ms) { m_testMicDelayMs = ms; }
     // the call plays through a low-latency output (CallRoute): the far
     // end's player then holds little and leaves the pacing to the jitter
     // buffer; elsewhere it stays as it always was
@@ -305,6 +308,7 @@ private slots:
     void onStats(int packetsIn, int packetsOut, const QString &pair, int gen);
     void onMediaError(const QString &what, int gen);
     void onNegotiateCreated(const QString &sdp, int gen);
+    void answerWhenReady(int gen);
     // the loudspeaker while video shows, back to the earlier route after
     void rethinkVideoRoute();
 
@@ -380,6 +384,7 @@ private:
     int m_toneHz = 440;
     QString m_toneWave;
     int m_testPlayMs = 0;
+    int m_testMicDelayMs = 0;
     int m_testQueueMs = 0;
     qint64 m_connectedAt = 0;
     QString m_endReason;
@@ -448,6 +453,8 @@ private:
     QTimer m_statsTimer;       // packet counts while connected
     QTimer m_turnTimer;        // stop waiting for TURN credentials
     QTimer m_iceFailTimer;     // failed ICE ends the call after this
+    QTimer m_answerWait;       // an answer stops waiting for Opus (answerWhenReady)
+    bool m_answerPending = false;   // the far end's offer applied, our answer not yet asked
     double m_lastLevel = -100;
     int m_packetsIn = 0, m_packetsOut = 0;
     int m_candidatesAdded = 0;
@@ -460,6 +467,8 @@ private:
     int m_remoteMlines = 0;     // the remote description's m-lines, 0 before it
     // the far end's audio has its player; another pad goes to a fakesink
     QAtomicInt m_farLinked;
+    // our audio pad has carried Opus (a CAPS event), on GStreamer's thread
+    QAtomicInt m_opusOut;
     QAtomicInt m_lowLatencyOut;
     // the stats line's last time, its trouble counts, whether packets stalled
     qint64 m_lastStatsLog = 0;

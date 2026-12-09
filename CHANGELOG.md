@@ -38,6 +38,7 @@ for every version, with the download.
 - The crash when quitting Rustrx.
 - Sync could stop for good after a token refresh until Rustrx was restarted; it now starts again by itself.
 - A room made with "New room in this space" now lands in the space.
+- A classic call could connect without sound either way; the answer now always carries the voice codec.
 
 ## 0.9.2 (2026-12-08)
 

@@ -284,8 +284,17 @@ descriptions, so `withTelephoneEvent` adds the line to ours, the one sent
 and the one set as our local description (rtpbin's payload map is read
 from it: without, the far end's keys were dropped here). A browser offers
 telephone-event at 8 kHz too; only the 48 kHz one is taken. The far end's
-keys are counted, not played. Tested in tests/cpp/voip
-(`offersKeysByDefault`, `keysReachTheFarEnd`, `noKeysWhereTheFarEndHasNone`). Transfer
+keys are counted, not played. `rtpdtmfsrc` sends its caps
+(telephone-event) to webrtcbin's audio pad as the pipeline starts, before
+the microphone's first Opus, and webrtcbin answers with the codecs of that
+pad's last caps: an answer made in that moment named telephone-event only,
+and the call had no sound either way (0.9.3; on this machine a few calls
+in each run of tests/cpp/voip; on a busy machine its caps also came
+after Opus). So only Opus caps reach that pad (a probe drops the others;
+a key's packets need none there), and an answer waits until they have,
+at most 3 s (`Keys::kVoipAnswerCapsWaitMs`, then as before; 0.9.4). Tested in tests/cpp/voip (`offersKeysByDefault`,
+`keysReachTheFarEnd`, `noKeysWhereTheFarEndHasNone`,
+`anAnswerWaitsForTheMicrophone`). Transfer
 (MSC2747, `m.call.replaces`) is not built: it needs a third person, a
 second call beside the first, and nothing in Rustrx keeps two calls.
 

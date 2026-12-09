@@ -352,6 +352,9 @@ static const int kVoipAnswerGraceMs = 10000;
 static const int kVoipQuitHangupMs = 1500;
 static const int kVoipCandidateBatchMs = 300;
 static const int kVoipTurnWaitMs = 3000;
+// an answer waits at most this long for the first Opus on our audio pad
+// (Voip::answerWhenReady), then goes out without it as before
+static const int kVoipAnswerCapsWaitMs = 3000;
 // ICE that has failed gets this long to come back before the call ends: an
 // answer can take 20 s and more over federation, and the answerer's checks
 // give up after some 8 s without the caller's replies (browsers wait ~30 s)

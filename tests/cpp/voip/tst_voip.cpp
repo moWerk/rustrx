@@ -196,6 +196,31 @@ private slots:
         QCOMPARE(w.b.endReason(), QStringLiteral("hangup"));
     }
 
+    // A microphone slow to start (the answerer's tone 1.5 s late): with key
+    // presses offered (Rustrx's default), rtpdtmfsrc's caps reach our audio
+    // pad first, and webrtcbin answers with that pad's codecs, so the
+    // answer must wait for Opus. Each call test answered within that window
+    // now and then (0.9.3: one or two of them failed per suite run here, no
+    // sound either way). Planted-bug: answerWhenReady not waiting (the
+    // answer has telephone-event only).
+    void anAnswerWaitsForTheMicrophone()
+    {
+        Wire w;
+        w.b.setTestMicDelay(1500);
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        w.b.answer();
+        QTRY_VERIFY_WITH_TIMEOUT(w.sent.contains(QStringLiteral("b:m.call.answer")), 10000);
+        const QString answer = lastSent(w, QStringLiteral("b:m.call.answer")).value("answer").toMap().value("sdp").toString();
+        QVERIFY2(Voip::payloadType(answer, QStringLiteral("audio"), QStringLiteral("opus")) > 0, qPrintable(answer));
+        QVERIFY2(Voip::telephoneEventPt(answer) > 0, qPrintable(answer));
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.a.status().value("remote_level_db").toDouble() > -40, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(w.b.status().value("remote_level_db").toDouble() > -40, 10000);
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+    }
+
     // An answer that takes a while to reach the caller (23 s from tchncs.de
     // to matrix.org, the author's first test of 0.6): the answerer's ICE
     // gives up after some 8 s without the caller's replies, and the call
