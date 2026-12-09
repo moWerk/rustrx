@@ -513,7 +513,9 @@ impl Core {
         // rows); it drops every msgtype outside the spec's, so a chat
         // effect's message (Element's /confetti with text) is let through
         // here, or it never showed, and one's own vanished once sent
-        builder = builder.event_filter(move |ev, rules| row_filter(ev, rules, hidden));
+        // a call room's call notifications are no rows (call_room_notice)
+        let call_room = room.is_call();
+        builder = builder.event_filter(move |ev, rules| row_filter(ev, rules, hidden, call_room));
         Ok(Arc::new(builder.build().await?))
     }
 
@@ -1988,10 +1990,22 @@ pub(crate) const EFFECT_MSGTYPES: [&str; 6] = [
 ];
 
 /// Which events are rows: the SDK's, a chat effect's message, and without
-/// the membership and room changes `hide_changes` hides.
+/// the membership and room changes `hide_changes` hides, the technical
+/// state no one reads (technical_state), and in a call room its call
+/// notifications (`call_room`, call.rs call_room_notice).
 pub(crate) fn row_filter(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent,
-                         rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules, hidden: u8) -> bool {
-    (matrix_sdk_ui::timeline::default_event_filter(ev, rules) || effect_message(ev)) && hidden & hidden_kind(ev) == 0
+                         rules: &matrix_sdk::ruma::room_version_rules::RoomVersionRules, hidden: u8, call_room: bool) -> bool {
+    (matrix_sdk_ui::timeline::default_event_filter(ev, rules) || effect_message(ev))
+        && hidden & hidden_kind(ev) == 0
+        && !technical_state(ev)
+        && !super::call::call_room_notice(&ev.event_type().to_string(), call_room)
+}
+
+/// State that is never a row: a room's m.space.parent (every room made in
+/// a space carries one, and it showed as "m.space.parent changed", 0.9.3).
+/// The space's own m.space.child keeps its line ("The space's rooms changed").
+pub(crate) fn technical_state(ev: &matrix_sdk::ruma::events::AnySyncTimelineEvent) -> bool {
+    matches!(ev, matrix_sdk::ruma::events::AnySyncTimelineEvent::State(_)) && ev.event_type().to_string() == "m.space.parent"
 }
 
 /// A message of one of the chat effects' msgtypes, not an edit: a row of
@@ -2610,10 +2624,10 @@ mod tests {
             let e = ev(json!({"msgtype": t, "body": "hi"}));
             assert!(!matrix_sdk_ui::timeline::default_event_filter(&e, &rules), "the SDK lets {t} through now");
             assert!(effect_message(&e), "{t}");
-            assert!(row_filter(&e, &rules, 0) && row_filter(&e, &rules, HIDE_ALL), "{t}");
+            assert!(row_filter(&e, &rules, 0, false) && row_filter(&e, &rules, HIDE_ALL, false), "{t}");
         }
-        assert!(row_filter(&ev(json!({"msgtype": "m.text", "body": "hi"})), &rules, HIDE_ALL));
-        assert!(!row_filter(&ev(json!({"msgtype": "org.example.custom", "body": "x"})), &rules, 0));
+        assert!(row_filter(&ev(json!({"msgtype": "m.text", "body": "hi"})), &rules, HIDE_ALL, false));
+        assert!(!row_filter(&ev(json!({"msgtype": "org.example.custom", "body": "x"})), &rules, 0, false));
         assert!(!effect_message(&ev(json!({"msgtype": "org.example.custom", "body": "x"}))));
         assert!(!effect_message(&ev(json!({"msgtype": "m.text", "body": "🎉"}))));
         let edit = ev(json!({"msgtype": "nic.custom.confetti", "body": "* hi",
@@ -2650,6 +2664,37 @@ mod tests {
             ev["unsigned"] = json!({ "prev_content": p });
         }
         serde_json::from_value(ev).expect("a state event")
+    }
+
+    /// A room's m.space.parent is no row, whatever is hidden; a space's
+    /// m.space.child and other state stay. In a call room its call
+    /// notifications are no rows, a message is; elsewhere the notification
+    /// is the "Call" row. Planted-bugs: leave technical_state out of
+    /// row_filter; match "m.space." (the child goes too); pass call_room
+    /// as true for every room.
+    #[test]
+    fn technical_state_and_call_room_notices_are_no_rows() {
+        let rules = matrix_sdk::ruma::room_version_rules::RoomVersionRules::V11;
+        let a = "@a:x";
+        let parent = state_event("m.space.parent", a, "!s:x", json!({ "via": ["x"], "canonical": true }), None);
+        assert!(technical_state(&parent));
+        assert!(!row_filter(&parent, &rules, 0, false));
+        let child = state_event("m.space.child", a, "!r:x", json!({ "via": ["x"] }), None);
+        assert!(!technical_state(&child));
+        assert!(row_filter(&child, &rules, 0, false));
+        assert!(row_filter(&state_event("m.room.topic", a, "", json!({ "topic": "T" }), None), &rules, 0, false));
+        let notice: matrix_sdk::ruma::events::AnySyncTimelineEvent = serde_json::from_value(json!({
+            "type": "org.matrix.msc4075.rtc.notification", "event_id": "$n", "sender": a, "origin_server_ts": 1,
+            "content": { "notification_type": "notification", "sender_ts": 1, "lifetime": 30000,
+                         "m.relation": { "rel_type": "m.reference", "event_id": "$c" } },
+        })).unwrap();
+        assert!(!row_filter(&notice, &rules, 0, true));
+        assert!(row_filter(&notice, &rules, 0, false), "elsewhere the notification is the Call row");
+        let text: matrix_sdk::ruma::events::AnySyncTimelineEvent = serde_json::from_value(json!({
+            "type": "m.room.message", "event_id": "$m", "sender": a, "origin_server_ts": 1,
+            "content": { "msgtype": "m.text", "body": "hi" },
+        })).unwrap();
+        assert!(row_filter(&text, &rules, 0, true));
     }
 
     /// "Hide joins, leaves and changes": joins, leaves, invitations, knocks,
@@ -2715,8 +2760,8 @@ mod tests {
         assert_eq!(hidden_mask(false, &["joins".into(), "room".into(), "everything".into()]), HIDE_JOINS | HIDE_ROOM);
         let rules = matrix_sdk::ruma::room_version_rules::RoomVersionRules::V11;
         let join = state_event("m.room.member", a, a, member("join"), None);
-        assert!(row_filter(&join, &rules, HIDE_ROOM));
-        assert!(!row_filter(&join, &rules, HIDE_JOINS));
+        assert!(row_filter(&join, &rules, HIDE_ROOM, false));
+        assert!(!row_filter(&join, &rules, HIDE_JOINS, false));
     }
 
     /// A power levels event in the open room sends room_settings again

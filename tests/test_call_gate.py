@@ -312,6 +312,64 @@ def test_when_someone_else_is_in_the_call(msg, want):
     assert member_joined(msg) == want
 
 
+def own_joined(msg):
+    src = read("qml/call-gate.js").replace(".pragma library", "")
+    script = src + "\nprocess.stdout.write(JSON.stringify(ownJoinedIn(%s)))" % (
+        json.dumps(json.dumps(msg) if not isinstance(msg, str) else msg))
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def page_send(data, response):
+    m = {"api": "fromWidget", "widgetId": "w", "requestId": "r", "action": "send_event", "data": data}
+    if response is not None:
+        m["response"] = response
+    return m
+
+
+OWN = {"type": "org.matrix.msc3401.call.member", "state_key": "_@me:hs_DEV_m.call", "content": LIVE}
+
+
+@needs_node
+@pytest.mark.parametrize("msg, want", [
+    # the driver's answer to our membership: sent (planted-bug: no check,
+    # the call room's cover never goes)
+    (page_send(OWN, {"room_id": "!r:hs", "event_id": "$e"}), True),
+    (page_send(dict(OWN, type="m.rtc.member"), {"event_id": "$e"}), True),
+    # the request alone, not answered yet (planted-bug: the request lifts
+    # the cover before the membership is out)
+    (page_send(OWN, None), False),
+    # refused (planted-bug: an error answer counts as sent)
+    (page_send(OWN, {"error": {"message": "Not allowed to send event"}}), False),
+    # the delayed leave Element Call schedules first: no event id, empty
+    # (planted-bug: any answered membership send)
+    (page_send(dict(OWN, content={}), {"delay_id": "d"}), False),
+    (page_send(dict(OWN, content={}), {"event_id": "$l"}), False),
+    # a delayed membership (no event id yet) is not sent (planted-bug: the
+    # event id not checked)
+    (page_send(OWN, {"delay_id": "d"}), False),
+    # another event sent, or the driver's own messages
+    (page_send({"type": "m.room.message", "content": {"body": "x"}}, {"event_id": "$m"}), False),
+    (dict(page_send(OWN, {"event_id": "$e"}), api="toWidget"), False),
+    ("not json", False),
+])
+def test_our_own_join_is_through(msg, want):
+    assert own_joined(msg) == want
+
+
+def test_a_call_room_lifts_the_cover_on_our_own_join():
+    """In a call room the cover goes once our membership is sent; in other
+    calls only someone else's join lifts it (planted-bugs: ownJoined
+    without callRoom in coverLifted, ordinary calls show Element Call's
+    lobby again; the hook missing from onCallMessage)."""
+    page = read("qml/pages/CallPage.qml")
+    assert "readonly property bool callRoom: !!(rustrx.roomInfo(roomId) || {}).call_room" in page
+    msg = page[page.index("onCallMessage: {"):]
+    msg = msg[:msg.index("\n        }\n")]
+    assert "page.callRoom && !page.ownJoined && CallGate.ownJoinedIn(data)" in msg
+    assert "page.ownJoined = true" in msg
+
+
 def test_the_cover_hides_the_view_until_someone_joins():
     """The web view stays hidden (opacity, so it goes on rendering) under
     the page's background and a busy indicator until the driver shows
@@ -325,7 +383,7 @@ def test_the_cover_hides_the_view_until_someone_joins():
     busy = page[page.index("    BusyIndicator {"):]
     busy = busy[:busy.index("\n    }\n")]
     assert "BusyIndicatorSize.Large" in busy and "running: !page.coverLifted" in busy
-    assert "readonly property bool coverLifted: peerJoined || fatalError" in page
+    assert "readonly property bool coverLifted: peerJoined || fatalError || (callRoom && ownJoined)" in page
     assert page.index("    BusyIndicator {") < page.index("    WebView {")
     msg = page[page.index("onCallMessage: {"):]
     msg = msg[:msg.index("\n        }\n")]
@@ -406,3 +464,19 @@ def test_a_fatal_error_lifts_the_cover():
     con = con[:con.index('message === "rustrx:close"')]
     assert "CallGate.fatalError(data.level, data.text)" in con and "page.fatalError = true" in con
     assert "page.peerJoined ?" not in page and "!page.peerJoined\n" not in page
+
+
+def test_the_call_rows_text_reads_its_own_item():
+    """The room page's call row picks its text from its own properties
+    (inIt, callRoom) by id: `parent.parent` from the label is Silica's
+    BackgroundItem's content item, which has neither, so an empty call
+    room read "Call in progress, tap to join" and an open call never read
+    "In this room's call" (0.9.3, the author). Planted-bug: parent.parent
+    back in the label."""
+    page = read("qml/pages/RoomPage.qml")
+    row = page[page.index("            BackgroundItem {\n                id: callRow"):]
+    row = row[:row.index("\n            }\n")]
+    assert "parent.parent" not in row
+    assert "text: callRow.inIt" in row and ": callRow.callRoom && !(page.roomInfo && page.roomInfo.in_call)" in row
+    assert 'qsTrId("rustrx-la-call-room-start")' in row
+    assert '//% "Call room, tap to start the call"' in row

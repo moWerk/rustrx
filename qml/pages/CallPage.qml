@@ -79,7 +79,13 @@ WebViewPage {
     // Element Call stopped on its own error screen before anyone joined
     // (CallGate.fatalError): the cover lifts so that screen shows
     property bool fatalError
-    readonly property bool coverLifted: peerJoined || fatalError
+    // a call room (MSC3417): its call is always there, and the first one
+    // in waits in it alone; the cover goes once our own membership is
+    // sent (CallGate.ownJoinedIn), so Element Call's own view shows while
+    // waiting (the author, 12-09). Other calls wait for someone else
+    readonly property bool callRoom: !!(rustrx.roomInfo(roomId) || {}).call_room
+    property bool ownJoined
+    readonly property bool coverLifted: peerJoined || fatalError || (callRoom && ownJoined)
     // ended (Element Call hung up, the driver stopped) while the chat was
     // above: the page goes when it is shown again
     property bool ended
@@ -246,6 +252,10 @@ WebViewPage {
             if (!page.peerJoined && CallGate.memberJoinedIn(data, rustrx.userId, Date.now())) {
                 page.peerJoined = true
                 console.log("call page: someone else joined, the call shows")
+            }
+            if (page.callRoom && !page.ownJoined && CallGate.ownJoinedIn(data)) {
+                page.ownJoined = true
+                console.log("call page: joined the call room's call, the call shows")
             }
             web.sendAsyncMessage("rustrx:toWidget", { data: data })
         }

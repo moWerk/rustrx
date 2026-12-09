@@ -990,6 +990,7 @@ Page {
             // a call is running here: join it, or, from the chat attached to
             // this room's open call page, back to it
             BackgroundItem {
+                id: callRow
                 readonly property bool inIt: !!app.elementCallPage && app.elementCallPage.roomId === roomId
                 // not while our own call there shows above (a native one is
                 // the room's call too)
@@ -1008,17 +1009,17 @@ Page {
                     Icon {
                         anchors.verticalCenter: parent.verticalCenter
                         source: "image://theme/icon-m-call"
-                        highlighted: parent.parent.highlighted
+                        highlighted: callRow.highlighted
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: parent.parent.inIt
+                        text: callRow.inIt
                               //% "In this room's call. Tap to return to it."
                               ? qsTrId("rustrx-la-call-element-return")
-                              : parent.parent.callRoom && !(page.roomInfo && page.roomInfo.in_call)
-                              //: a call room's row on its chat page while nobody is in its call
-                              //% "Call room, tap to join its call"
-                              ? qsTrId("rustrx-la-call-room-join")
+                              : callRow.callRoom && !(page.roomInfo && page.roomInfo.in_call)
+                              //: a call room's row on its chat page while no call runs there (the tap starts it)
+                              //% "Call room, tap to start the call"
+                              ? qsTrId("rustrx-la-call-room-start")
                               //% "Call in progress, tap to join"
                               : qsTrId("rustrx-la-call-join")
                         color: Theme.highlightColor

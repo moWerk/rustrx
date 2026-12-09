@@ -18,8 +18,8 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 
-// The rooms this account left (Settings, Account), as the store knows
-// them: the latest left first. A tap shows the room's history read only
+// The rooms and spaces this account left (Settings, Account), as the
+// store knows them: the latest left first; a space says so. A tap shows the room's history read only
 // (RoomPage.readOnly); the menu rejoins where the room lets anyone in
 // (through the join page) or forgets it on the server, after a countdown;
 // the pulley forgets all of them at once (the archive cleared).
@@ -135,7 +135,9 @@ Page {
                     verticalCenter: parent.verticalCenter
                 }
                 text: modelData.name || modelData.room_id
-                description: page.leftText(modelData)
+                // a left space says so, as "Rooms you share" and the join page's results do
+                description: [modelData.is_space ? qsTrId("rustrx-la-kind-space") : "", page.leftText(modelData)]
+                             .filter(function (t) { return t.length > 0 }).join(" · ")
                 highlighted: row.highlighted
             }
         }

@@ -225,7 +225,7 @@ pub(crate) struct RingRooms {
     rooms: Option<HashMap<String, bool>>,
 }
 
-const RING_TYPES: [&str; 3] = ["org.matrix.msc4075.rtc.notification", "m.rtc.notification", "org.matrix.msc4075.call.notify"];
+pub(crate) const RING_TYPES: [&str; 3] = ["org.matrix.msc4075.rtc.notification", "m.rtc.notification", "org.matrix.msc4075.call.notify"];
 /// The state events a call participant announces itself with (Element
 /// Call's MatrixRTC membership, the unstable name and the stable one).
 pub(crate) const CALL_MEMBER_TYPES: [&str; 2] = ["org.matrix.msc3401.call.member", "m.call.member"];
@@ -489,6 +489,10 @@ impl Core {
         client.add_event_handler(move |raw: Raw<AnySyncMessageLikeEvent>, room: Room| async move {
             let Ok(Some(kind)) = raw.get_field::<String>("type") else { return };
             if !RING_TYPES.contains(&kind.as_str()) {
+                return;
+            }
+            if call_room_notice(&kind, room.is_call()) {
+                tracing::info!(room = %room.room_id(), "call: a call room's notification, ignored");
                 return;
             }
             let sender = raw.get_field::<String>("sender").ok().flatten().unwrap_or_default();
@@ -819,7 +823,7 @@ impl Core {
     /// `allow`: the user's answer where calls are closed to members and
     /// ours to open (call_opening); not asked yet (None), such a room
     /// answers "calls_closed" and nothing starts, a running call stays.
-    pub(crate) async fn call_start(&'static self, room_id: &str, voice: bool, skip_lobby: bool, allow: Option<bool>) -> Result<()> {
+    pub(crate) async fn call_start(&'static self, room_id: &str, voice: bool, allow: Option<bool>) -> Result<()> {
         let room = self.room(room_id).await?;
         if let Ok(levels) = self.effective_levels(&room).await {
             let access = call_access(&levels, room.own_user_id());
@@ -846,11 +850,8 @@ impl Core {
         // a call room's call is always there to join and we ask for no
         // ring or notification (Element's video rooms: intent
         // join_existing, models/Call.ts; Element Call's own preset still
-        // notifies on the first join, docs/CALLS.md); the tap on the room
-        // is the join: Element's lobby stayed under the call page's cover,
-        // where nobody could press its Join (0.9.3 tests)
+        // notifies on the first join, docs/CALLS.md)
         let call_room = room.is_call();
-        let skip_lobby = call_skips_lobby(skip_lobby, call_room);
         let intent = call_intent(dm, ongoing, voice, call_room);
         let intent_name = format!("{intent:?}");
         let encryption = if room.encryption_state().is_encrypted() {
@@ -865,14 +866,7 @@ impl Core {
             encryption,
             ..Default::default()
         };
-        let config = VirtualElementCallWidgetConfig {
-            intent: Some(intent),
-            // the phone's audio routing (earpiece, speaker, headset) stays with the system
-            controlled_audio_devices: Some(true),
-            hide_screensharing: Some(true),
-            skip_lobby: skip_lobby.then_some(true),
-            ..Default::default()
-        };
+        let config = call_widget_config(intent);
         let settings = WidgetSettings::new_virtual_element_call_widget(props, config)
             .map_err(|e| anyhow!("call widget: {e}"))?;
         let url = settings
@@ -929,7 +923,7 @@ impl Core {
             old.stop();
         }
         drop(st);
-        tracing::info!(room = %rid, ?intent_name, ?encryption_name, skip_lobby, "call widget started");
+        tracing::info!(room = %rid, ?intent_name, ?encryption_name, "call widget started");
         self.emit(json!({"ev": "call_url", "room_id": rid.as_str(), "url": url.as_str()}));
         Ok(())
     }
@@ -987,18 +981,38 @@ impl Core {
     }
 }
 
+/// Whether an event is a call room's call notification, which Rustrx
+/// ignores (0.9.3, the author): Element Call sends one on every first join
+/// of a call room (its preset's sendNotificationType, which the URL cannot
+/// turn off), but a call room's call is always there to join; no
+/// notification, no call page, no ring, and no "Call" row in its timeline
+/// (timeline.rs row_filter).
+pub(crate) fn call_room_notice(kind: &str, call_room: bool) -> bool {
+    call_room && RING_TYPES.contains(&kind)
+}
+
 /// Whether a call id is one that dev_ring made up (tests only).
 pub(crate) fn dev_call(call_id: &str) -> bool {
     call_id.starts_with("rustrx-dev-ring-")
 }
 
-/// Whether Element Call skips its lobby: asked (tests), or a call room,
-/// whose intent join_existing keeps the lobby otherwise. Element Call's
-/// presets (UrlConfiguration.ts) skip it for the direct chats' intents
-/// only; a group room's start_call and join_existing keep it, and its
-/// Join shows only once someone else is in the call (the page's cover).
-fn call_skips_lobby(asked: bool, call_room: bool) -> bool {
-    asked || call_room
+/// Element Call's settings for a call we open. Its lobby is always
+/// skipped: every start in Rustrx is a tap that already means start or
+/// join (a room's call entry or row, a ring's answer), and the lobby,
+/// kept by Element Call's presets for the group intents (start_call,
+/// join_existing; UrlConfiguration.ts), stayed under the call page's
+/// cover until someone else joined: a group call's starter waited there
+/// alone, never sent a membership, and nobody was rung (0.9.3 test,
+/// 12-09); the one answering had to press Join call again.
+fn call_widget_config(intent: Intent) -> VirtualElementCallWidgetConfig {
+    VirtualElementCallWidgetConfig {
+        intent: Some(intent),
+        // the phone's audio routing (earpiece, speaker, headset) stays with the system
+        controlled_audio_devices: Some(true),
+        hide_screensharing: Some(true),
+        skip_lobby: Some(true),
+        ..Default::default()
+    }
 }
 
 /// Element Call's intent for a call we open: a direct chat's own kinds;
@@ -1029,6 +1043,21 @@ fn call_notify(joining: bool, one_to_one: bool) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    /// A call room's call notification (any of the three names) is
+    /// ignored; the same event in any other room, and a call room's other
+    /// events, are not. Planted-bugs: drop the call_room check (every
+    /// notification ignored); return true for any event of a call room.
+    #[test]
+    fn a_call_rooms_notification_is_ignored() {
+        for kind in RING_TYPES {
+            assert!(call_room_notice(kind, true), "{kind}");
+            assert!(!call_room_notice(kind, false), "{kind}");
+        }
+        for kind in ["m.room.message", "m.call.invite", "org.matrix.msc3401.call.member"] {
+            assert!(!call_room_notice(kind, true), "{kind}");
+        }
+    }
+
     /// A call room's call is joined and rings nobody, running or not.
     /// Planted-bugs: drop `|| call_room` in call_intent (a call room's
     /// first visitor starts a call that notifies the room), or ring from
@@ -1047,15 +1076,18 @@ mod tests {
         assert_eq!(call_notify(false, false), Some("notification"));
     }
 
-    /// A call room's tap joins: its lobby is skipped. Planted-bug: the
-    /// lobby kept for call rooms (`asked && !call_room`, 0.9.3: nobody
-    /// ever joined, the lobby stayed under the call page's cover).
+    /// Every call we open skips Element Call's lobby, whatever its
+    /// intent. Planted-bugs: skip it for call rooms only (an ordinary
+    /// group call's starter waited under the cover and rang nobody,
+    /// 12-09); leave it to Element Call's presets (`skip_lobby: None`).
     #[test]
-    fn a_call_room_skips_the_lobby() {
-        assert!(call_skips_lobby(false, true));
-        assert!(call_skips_lobby(true, true));
-        assert!(call_skips_lobby(true, false));
-        assert!(!call_skips_lobby(false, false));
+    fn every_call_skips_the_lobby() {
+        for intent in [Intent::StartCall, Intent::JoinExisting, Intent::StartCallDm, Intent::StartCallDmVoice,
+                       Intent::JoinExistingDm] {
+            let c = call_widget_config(intent.clone());
+            assert_eq!(c.skip_lobby, Some(true), "{intent:?}");
+            assert_eq!(c.controlled_audio_devices, Some(true));
+        }
     }
 
     /// The answer decides: not asked, ask; yes, open; "as it is" (the

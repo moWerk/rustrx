@@ -423,8 +423,8 @@ impl Core {
             SetTimeZone { tz } => self.set_time_zone(given(&tz)).await,
 
             // --- calls (call.rs) and requests to join (knock.rs) ---
-            CallStart { room_id, voice, skip_lobby, allow_calls } => {
-                self.call_start(&room_id, voice.unwrap_or(false), skip_lobby.unwrap_or(false), allow_calls)
+            CallStart { room_id, voice, allow_calls } => {
+                self.call_start(&room_id, voice.unwrap_or(false), allow_calls)
                     .await
             }
             CallMessage { data } => self.call_message(&data).await,

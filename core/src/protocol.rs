@@ -653,11 +653,12 @@ pub(crate) enum Command {
     SetTimeZone { tz: Option<String> },
     // --- calls (Element Call in a WebView) ---
     /// Answered by "call_url"; then "call_message" events for the page.
-    /// `skip_lobby` joins at once, without Element Call's lobby (tests).
+    /// A `skip_lobby` key (older test tooling) is ignored since 0.9.3: every
+    /// call skips Element Call's lobby (call.rs call_widget_config).
     /// Where calls are closed to members and we may open them, nothing
     /// starts: "calls_closed" asks first, and `allow_calls` is the answer
     /// (true: open them to everyone; false: call as it is).
-    CallStart { room_id: String, voice: Option<bool>, skip_lobby: Option<bool>, allow_calls: Option<bool> },
+    CallStart { room_id: String, voice: Option<bool>, allow_calls: Option<bool> },
     /// A widget API postMessage from the page, passed to the driver as is.
     CallMessage { data: String },
     CallEnd,

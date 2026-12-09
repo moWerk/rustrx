@@ -208,18 +208,23 @@ fn is_redacted(ev: &Value) -> bool {
     ev.pointer("/unsigned/redacted_because").is_some_and(|v| !v.is_null())
 }
 
-fn seen(ev: &TimelineEvent, own: &UserId) -> Seen {
+/// `call_room`: the room is a call room, whose call notifications (an
+/// encrypted one notifies by the server's rules) count for nothing
+/// (call.rs call_room_notice, 0.9.3: the room's line came up on each join)
+fn seen(ev: &TimelineEvent, own: &UserId, call_room: bool) -> Seen {
     let v = crate::serialize::raw_value(ev.raw());
     let is_own = v.get("sender").and_then(Value::as_str) == Some(own.as_str());
     let (mut notifies, mut mentions) = (false, false);
+    let kind = v.get("type").and_then(Value::as_str).unwrap_or_default();
+    let ignored = super::call::call_room_notice(kind, call_room);
     // a redacted event keeps its push actions, with nothing left to notify
-    if !is_redacted(&v) {
+    if !is_redacted(&v) && !ignored {
         for a in ev.push_actions().unwrap_or_default() {
             notifies |= a.should_notify();
             mentions |= a.is_highlight();
         }
     }
-    let unread = marks_unread(&v, own);
+    let unread = marks_unread(&v, own) && !ignored;
     let id = ev.event_id().map(ToOwned::to_owned);
     // an edit or a redacted message is not one of the inbox's
     let mention = match &id {
@@ -300,10 +305,11 @@ pub(crate) async fn counts(room: &Room) -> Unread {
     let Some(cache) = client.event_cache() else { return not_walked() };
     let Ok((room_cache, _)) = cache.room(room.room_id()).await else { return not_walked() };
     let stop_newest = stop_short(prev.as_ref(), receipt.as_ref());
+    let call_room = room.is_call();
     let mut walked = Vec::new();
     let _ = room_cache
         .rfind_map_event_in_memory_by(|ev| {
-            let s = seen(ev, &own);
+            let s = seen(ev, &own, call_room);
             let stop = s.own || (s.id.is_some() && (s.id == receipt || (stop_newest.is_some() && s.id == stop_newest)));
             walked.push(s);
             stop.then_some(())
@@ -551,6 +557,26 @@ mod tests {
         // "+" only where there is a number
         let (c, a9, _) = settle(None, Some(&r), &[state(5)], Counts::default());
         assert!(floor(&a9) && !Unread { counts: c, floor: true }.unread_floor());
+    }
+
+    /// A call room's call notification neither notifies nor counts, even
+    /// with the server's notify action (an encrypted one has it); the same
+    /// event elsewhere keeps it. Planted-bug: seen() without the call_room
+    /// check (the room's line came up on each join, 12-09).
+    #[test]
+    fn a_call_rooms_notification_counts_for_nothing() {
+        use matrix_sdk::ruma::push::Action;
+        let own = user_id!("@me:x");
+        let raw: matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent> =
+            serde_json::from_value(json!({
+                "type": "org.matrix.msc4075.rtc.notification", "event_id": "$n", "sender": "@a:x",
+                "origin_server_ts": 1, "content": { "notification_type": "notification" },
+            })).unwrap();
+        let mut ev = TimelineEvent::from_plaintext(raw);
+        ev.set_push_actions(vec![Action::Notify]);
+        let s = seen(&ev, own, true);
+        assert!(!s.notifies && !s.mentions && !s.unread);
+        assert!(seen(&ev, own, false).notifies);
     }
 
     #[test]

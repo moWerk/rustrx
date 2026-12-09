@@ -254,7 +254,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### Calls (docs/CALLS.md)
 | cmd | fields | answered by |
 |---|---|---|
-| `call_start` | `room_id`, `voice?`, `skip_lobby?` (tests), `allow_calls?` (the answer to `calls_closed`: true opens calls to everyone, false calls as it is) | `call_url`, then `call_message`; where members may not take part and we may change that, without `allow_calls` only `calls_closed` (nothing starts, a running call stays); with false where we may not take part ourselves, `error` |
+| `call_start` | `room_id`, `voice?`, `skip_lobby?` (ignored since 0.9.3: the lobby is always skipped), `allow_calls?` (the answer to `calls_closed`: true opens calls to everyone, false calls as it is) | `call_url`, then `call_message`; where members may not take part and we may change that, without `allow_calls` only `calls_closed` (nothing starts, a running call stays); with false where we may not take part ourselves, `error` |
 | `call_message` | `data` (a widget API postMessage from the page) | `call_message` |
 | `call_end` | | `call_ended` |
 | `call_decline` | `room_id`, `event_id` (the ring) | |

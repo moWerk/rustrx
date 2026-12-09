@@ -56,6 +56,28 @@ function memberJoinedIn(json, ownUserId, nowMs) {
     return false
 }
 
+// Whether a message of the widget driver to Element Call (JSON, as the
+// call page passes it on) is the driver's answer to our own join: the
+// page's send_event of a call membership (state, or MSC4143's m.rtc.member)
+// with content, answered with the sent event's id, not an error. Only
+// this page sends through its driver, so it is this device's membership,
+// sent: in a call room the call page's cover goes then (the author,
+// 12-09), the first one in sees Element Call's own view. A delayed send
+// (MSC4140, the leave Element Call schedules) has a delay_id, no event id.
+function ownJoinedIn(json) {
+    var m
+    try { m = JSON.parse(json) } catch (e) { return false }
+    if (!m || m.api !== "fromWidget" || m.action !== "send_event" || !m.data) return false
+    var r = m.response
+    if (!r || typeof r !== "object" || r.error !== undefined || !r.event_id) return false
+    var ev = m.data
+    if (memberTypes.indexOf(ev.type) < 0) return false
+    var c = ev.content
+    if (!c || typeof c !== "object" || Object.keys(c).length === 0) return false
+    if (c.memberships !== undefined && !(c.memberships instanceof Array && c.memberships.length > 0)) return false
+    return true
+}
+
 // Element Call stopped on its own error screen (a fatal error): the call
 // page lifts its cover, so that screen shows instead of the spinner. Every
 // fatal error ends in Element Call's error boundary, which replaces the

@@ -153,6 +153,14 @@ impl Core {
             match status? {
                 NotificationStatus::Event(item) => {
                     if let RawNotificationEvent::Timeline(raw) = &item.raw_event {
+                        // a call room's call notification shows nothing (call_room_notice)
+                        let kind = raw.get_field::<String>("type").ok().flatten().unwrap_or_default();
+                        let call_room = client.get_room(&room_id).is_some_and(|r| r.is_call());
+                        if super::call::call_room_notice(&kind, call_room) {
+                            self.push_retract(provisional, &room_id, &event_id);
+                            tracing::info!("push: a call room's call notification, nothing shown");
+                            return Ok(());
+                        }
                         if let Some(ev) = VoipEvent::of(raw) {
                             if wake {
                                 let sender_name = item.sender_display_name.clone().unwrap_or_else(|| ev.sender.clone());
@@ -202,6 +210,11 @@ impl Core {
             client.sync_once(settings).await?;
             let room = client.get_room(&room_id).context("push: unknown room")?;
             let event = room.event(&event_id, None).await?;
+            let kind = event.raw().get_field::<String>("type").ok().flatten().unwrap_or_default();
+            if super::call::call_room_notice(&kind, room.is_call()) {
+                tracing::info!("push: a call room's call notification, nothing shown");
+                return Ok(());
+            }
             // (the sync above passed it on already when it was in its batch)
             let call = if wake { self.voip_in_room(event.raw(), &room).await } else { VoipEvent::of(event.raw()) };
             if call.is_some_and(|ev| !ev.is_invite()) {

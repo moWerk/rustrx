@@ -1973,9 +1973,9 @@
         <source>Call in progress, tap to join</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-la-call-room-join">
-        <source>Call room, tap to join its call</source>
-        <extracomment>a call room's row on its chat page while nobody is in its call</extracomment>
+    <message id="rustrx-la-call-room-start">
+        <source>Call room, tap to start the call</source>
+        <extracomment>a call room's row on its chat page while no call runs there (the tap starts it)</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-bt-call-go">

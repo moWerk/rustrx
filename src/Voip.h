@@ -139,9 +139,9 @@ public:
     // telephone-event of about 160 ms
     Q_INVOKABLE void dial(const QString &key);
     // our offers carry telephone-event (the dial pad where the far end
-    // takes it too); off: only a far end's offer with it brings the dial
-    // pad (a browser's does), until offering it is seen to work with
-    // Element and the bridges
+    // takes it too), as Element's do: on by default (0.9.3, the author),
+    // so the pad works between two Rustrx phones; off only in tests (a far
+    // end without it)
     void setOfferDtmf(bool on) { m_offerDtmf = on; }
     // a key's RFC 4733 event number, -1 for none
     static int dtmfEvent(QChar key);
@@ -388,7 +388,7 @@ private:
     bool m_quiet = false;
     bool m_held = false;
     bool m_heldByPeer = false;
-    bool m_offerDtmf = false;
+    bool m_offerDtmf = true;
     bool m_remoteDtmf = false;   // the far end's last offer has our telephone-event
     int m_dtmfPt = 0;            // our telephone-event payload type, 0 none
     bool m_dtmfAgreed = false;   // the far end's description has it too

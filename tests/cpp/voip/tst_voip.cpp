@@ -798,6 +798,25 @@ private slots:
         QCOMPARE(Voip::dtmfEvent(QLatin1Char('x')), -1);
     }
 
+    // Rustrx offers telephone-event on every call it places, unasked (as
+    // Element does), so two Rustrx phones get the dial pad; the answer
+    // takes it. Planted-bug: m_offerDtmf false by default (the 0.9.2 state).
+    void offersKeysByDefault()
+    {
+        Wire w;
+        w.a.place(QStringLiteral("!dm:example.org"), QStringLiteral("@b:example.org"), QStringLiteral("B"));
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("incoming"), 5000);
+        const QString offer = lastSent(w, QStringLiteral("a:m.call.invite")).value("offer").toMap().value("sdp").toString();
+        QVERIFY2(Voip::telephoneEventPt(offer) == 101, qPrintable(offer));
+        w.b.answer();
+        QTRY_COMPARE_WITH_TIMEOUT(w.a.state(), QStringLiteral("connected"), 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("connected"), 15000);
+        QVERIFY(w.a.canDial());
+        QVERIFY(w.b.canDial());
+        w.a.hangup();
+        QTRY_COMPARE_WITH_TIMEOUT(w.b.state(), QStringLiteral("idle"), 3000);
+    }
+
     // A far end without telephone-event: no dial pad, and our answers add
     // none, a renegotiation's either (we offered it, the far end's own
     // offer later has none). Planted-bug: the answer munged regardless

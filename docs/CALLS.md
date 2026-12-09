@@ -271,10 +271,10 @@ call goes on with what comes after).
 
 **Dial pad (0.9.3).** Where the far end takes key presses (RFC 4733
 `telephone-event` at 48 kHz in both descriptions: an answer takes the
-offer's; Rustrx's own offers carry it, payload type 101, only where
-`setOfferDtmf` turns it on, so far in tests, until offering it is seen
-working with Element and the bridges; a renegotiation's answer names it
-only where that offer does), the call page has
+offer's; Rustrx's own offers carry it, payload type 101, on every call
+it places, as Element's do (0.9.3, the author: so the pad works between
+two Rustrx phones; `setOfferDtmf(false)` only in tests); a
+renegotiation's answer names it only where that offer does), the call page has
 the phone app's dial pad switch (`icon-m-dialpad`) and Silica's `Keypad`
 above the buttons; each key goes out as a telephone-event of 160 ms
 (`Keys::kVoipDtmfMs`) from an `rtpdtmfsrc` beside the Opus payloader
@@ -285,7 +285,7 @@ and the one set as our local description (rtpbin's payload map is read
 from it: without, the far end's keys were dropped here). A browser offers
 telephone-event at 8 kHz too; only the 48 kHz one is taken. The far end's
 keys are counted, not played. Tested in tests/cpp/voip
-(`keysReachTheFarEnd`, `noKeysWhereTheFarEndHasNone`). Transfer
+(`offersKeysByDefault`, `keysReachTheFarEnd`, `noKeysWhereTheFarEndHasNone`). Transfer
 (MSC2747, `m.call.replaces`) is not built: it needs a third person, a
 second call beside the first, and nothing in Rustrx keeps two calls.
 
@@ -738,24 +738,41 @@ yet: a classic call picked by "Direct Matrix call".
 `org.matrix.msc3417.call` (Element's video rooms; `call_room` in the room
 row, the SDK's `Room::is_call`) has the camera mark in the room list (lit
 while its call runs), opens as a chat like any room, and its page has the
-call row always: "Call room, tap to join its call", or the running
-call's. The tap opens Element Call (`call_start`) with intent
+call row always: "Call room, tap to start the call" while no call runs
+there, "Call in progress, tap to join" while one does. The tap opens
+Element Call (`call_start`) with intent
 join_existing whether or not anyone is in it, Rustrx asking for no ring
 or notification (no `sendNotificationType`), as Element's video rooms
-(models/Call.ts), and joins at once: the lobby is skipped (`skipLobby`,
-`call_skips_lobby` in call.rs), since the tap on the call row is the
-join. Until 0.9.3's fix the lobby was kept as in Element, and stayed
-under the call page's cover (lifted only once someone else is in the
-call), where nobody could press its Join, so nobody ever joined. Joining
-shows camera and microphone on, as Element Call's defaults; the first
-one in waits under the cover until someone else joins. Element Call's
-own preset sends a notification (`sendNotificationType` "notification",
+(models/Call.ts), and joins at once (the lobby is skipped, below).
+Joining shows camera and microphone on, as Element Call's defaults; in a
+call room the call page lifts its cover as soon as our own membership is
+sent (`CallGate.ownJoinedIn`: the driver's answer to Element Call's
+send_event of the membership, with its event id), so the first one in
+sees Element Call's own view while waiting; other calls keep the cover
+until someone else is in the call. Element Call's own preset sends a
+notification (`sendNotificationType` "notification",
 UrlConfiguration.ts; the URL can only ask for ring or notification, not
 none) when the first person joins: the other phone showed it as an
-incoming call notification, not a ring (0.9.3 test, 12-09). Element
-Call's group intents (start_call, join_existing in a room that is not a
-call room) keep their lobby too, by the same presets (read from the
-source, not tested). A tap in the room list only opens the chat, so
+incoming call notification and a "Call" row (0.9.3 test, 12-09). Since
+0.9.3 the receiving side ignores a call room's call notifications
+(`call_room_notice` in call.rs: the sync's ring handler and both push
+paths drop it, `row_filter` in timeline.rs leaves the "Call" row out
+of a call room's timeline, and `seen` in unread.rs counts it neither
+unread nor notifying, since in an encrypted room the server's rules
+mark it to notify and the room's line came up with "1" on the first
+test of the fix): no notification, no call page, no ring.
+
+**The lobby (0.9.3).** Every call Rustrx opens skips Element Call's lobby
+(`skipLobby`, `call_widget_config` in call.rs): each start is a tap that
+already means start or join. Element Call's presets keep the lobby for
+the group intents (start_call, join_existing), and it stayed under the
+call page's cover: tested 12-09 in a private room of the two phones
+(not direct, not a call room), the C2's start (intent StartCall) sat
+under "Call is being established" for over a minute, sent no membership
+and rang nobody; started with the lobby skipped, the jp26 rang at once,
+and its answer (intent JoinExisting) showed the lobby with "Join call"
+to press again (the cover lifted, since the C2 was in the call). Call
+rooms had the same bug first (nobody ever joined). A tap in the room list only opens the chat, so
 nothing goes live from the list. The create page's "Call
 room" makes one (the creation's `type`, call memberships open to members
 as in every room Rustrx makes, widgets to admins: Element's
@@ -903,7 +920,7 @@ cross-origin request (`delegate_delayed_leave`); Element Call goes on.
 
 Test tooling: `Rustrx::dev()` over D-Bus (see `src/Rustrx.h`), enabled
 by a file `dev-commands` in the data folder; `call_start` takes
-`skip_lobby`. Native calls: `{"rtc": "direct"|"answer"|"mute"|"hangup"|"status",
+`skip_lobby` (ignored since 0.9.3, every call skips the lobby). Native calls: `{"rtc": "direct"|"answer"|"mute"|"hangup"|"status",
 "room_id", "on"}` (src/DevHook.h), "direct" as the "Direct Matrix call" entry
 places it. The page logs the widget API's flow (actions only) and
 Element Call's errors to the debug log.

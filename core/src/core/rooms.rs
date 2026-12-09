@@ -234,8 +234,9 @@ impl Core {
 
     /// The rooms this account left or was removed from, as the store
     /// knows them (rooms left on this login, or reported left by the
-    /// server since): "left_rooms", the latest left first. Spaces are not
-    /// listed.
+    /// server since): "left_rooms", the latest left first. Left spaces are
+    /// listed too (`is_space`, 0.9.3: else a left space could never be
+    /// forgotten in the app).
     pub(crate) async fn left_rooms(&self) -> Result<()> {
         use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
         use matrix_sdk::ruma::events::StateEventType;
@@ -244,7 +245,7 @@ impl Core {
         let dir = self.data_dir.join(AVATAR_DIR);
         let mut rows = Vec::new();
         for room in client.rooms() {
-            if !matches!(room.state(), RoomState::Left | RoomState::Banned) || room.is_space() {
+            if !matches!(room.state(), RoomState::Left | RoomState::Banned) {
                 continue;
             }
             let member = match room.get_state_event(StateEventType::RoomMember, own.as_str()).await {
@@ -259,6 +260,7 @@ impl Core {
             row["avatar_path"] = json!(avatar);
             row["alias"] = json!(room.canonical_alias().map(|a| a.to_string()));
             row["is_dm"] = json!(room.is_direct().await.unwrap_or(false));
+            row["is_space"] = json!(room.is_space());
             row["join_rule"] = json!(join_rule_name(room.join_rule().as_ref()));
             row["via"] = json!(room.room_id().server_name().map(|s| vec![s.to_string()]).unwrap_or_default());
             rows.push(row);
