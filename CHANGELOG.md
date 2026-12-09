@@ -5,6 +5,40 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.3 (2026-12-09)
+
+**Search and export**
+- Search across rooms finds older messages of encrypted rooms too: an encrypted index on the phone, filled while it charges on Wi-Fi (Settings > App > Storage & bandwidth; it finds whole words).
+- Export chat writes the whole history, back to the first message, as text, a web page and JSON into Documents, pictures and files optionally.
+- Danger Zone: "Export keys and log out" saves the room keys and a note, then logs out; nothing is deleted unless the keys file reads back.
+
+**Messages**
+- Mention chips over the message field: a tap removes the mention, Backspace removes a mentioned name at once.
+- Code blocks in colour, for 24 languages.
+- Gallery messages: several pictures or videos in one message, shown as a grid; "Send as one gallery" on the attachment page.
+
+**Calls**
+- Call rooms (Element's video rooms): a camera mark in the room list, lit while a call runs; a tap joins. They can be created too.
+- Hold, and a dial pad, in the call page's button row; the dial pad works between Rustrx phones too.
+- Every call starts or joins with one tap, without Element Call's lobby.
+- Ringtone and message sound of your choice, also per room; ringer volume and silent mode still rule.
+
+**Rooms, spaces and accounts**
+- Hide a space's or a tag's rooms from the lists; "Hidden spaces and tags" brings them back.
+- Left spaces show in Left rooms and can be forgotten.
+- Restricted joins with an editable list of spaces; change a role or a permission across all of a space's rooms at once.
+- Create an account in the app, reset a forgotten password, and pick a homeserver from a list.
+- Settings > Account > Notifications: "Check notifications" walks through every step and sends a test push; "Push rules" shows and edits every rule.
+
+**Appearance and privacy**
+- Monochrome: names, accounts and checks in shades of the ambience's colour.
+- Pictures in invitations can be switched off; it and the autoload choice are shared with your other devices.
+
+**Fixed**
+- The crash when quitting Rustrx.
+- Sync could stop for good after a token refresh until Rustrx was restarted; it now starts again by itself.
+- A room made with "New room in this space" now lands in the space.
+
 ## 0.9.2 (2026-12-08)
 
 **Messages**

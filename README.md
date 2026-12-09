@@ -17,7 +17,7 @@ connecting fibres, because Rust.
 
 **Contents:**
 [Why Rustrx](#why-rustrx) ·
-[What's new](#whats-new-in-092) ·
+[What's new](#whats-new-in-093) ·
 [Features](#features) ·
 [Install](#install) ·
 [Reporting problems](#reporting-problems) ·
@@ -41,27 +41,24 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.2
+## What's new in 0.9.3
 
-Most of what the other Matrix clients had and Rustrx lacked:
+The rest of what the other Matrix clients had:
 
-- **Messages:** forward to several rooms, edit polls and a poll history,
-  add or remove captions, spoilers on pictures and videos, voice speed,
-  large emoji-only messages, folding long messages, a floating date, more
-  slash commands, and web addresses in formatted messages are links
-  (thanks Cahoots).
-- **Rooms and people:** invitation and low-priority filters, accept or
-  decline all invitations, "Rooms you share", role badges, a direct
-  chat's header opens the person, rooms without federation, "Block all
-  invitations".
-- **Encryption:** stricter key sharing with a clear reason and a Block
-  action on a held-back message, per-device verify and block, a new room
-  key, recovery with a passphrase, your Matrix ID as a QR code.
-- **Settings:** App sorted by where a setting acts (Chat view, Room /
-  Channel list, ...); Account opens with the security ring and holds the
-  account's notification switches.
-- **The cover** counts a low-priority room only by its mentions (thanks
-  Sharks).
+- **Search and export:** search finds older messages of encrypted rooms
+  through an encrypted index on the phone; export a whole chat as text,
+  web page and JSON; export the keys and log out.
+- **Messages:** mention chips, code blocks in colour, gallery messages.
+- **Calls:** call rooms, hold, a dial pad, ringtones per room, and every
+  call starts or joins with one tap.
+- **Rooms and spaces:** hide a space's rooms from the lists, change a role
+  or permission across a space, left spaces can be forgotten.
+- **Accounts and notifications:** sign up and reset a password in the app,
+  a homeserver list, "Check notifications" with a test push, a push rules
+  editor.
+- **Appearance:** monochrome mode.
+- **Fixed:** the crash on quit, and sync stopping for good after a token
+  refresh.
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
