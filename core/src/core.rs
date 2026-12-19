@@ -228,6 +228,12 @@ pub(crate) struct Core {
     /// background, push bringing the messages; sync.rs): its stopped state
     /// is not reported as a lost connection
     sync_paused: std::sync::atomic::AtomicBool,
+    /// one "sync_pause" or "sync_resume" at a time, each held for its whole
+    /// body (sync.rs; every command runs as its own task)
+    sync_pause_lock: Mutex<()>,
+    /// bumped by every "sync_resume" as it starts: a pause whose checks
+    /// were still running when a resume came drops itself (sync.rs)
+    resume_seq: std::sync::atomic::AtomicU64,
     data_dir: PathBuf,
     emitter: Emitter,
     state: Mutex<State>,
@@ -346,7 +352,8 @@ impl Core {
         let voip_seen = std::sync::Mutex::new(call::VoipSeen::load(&data_dir.join(call::VOIP_SEEN_FILE)));
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
-               sync_paused: std::sync::atomic::AtomicBool::new(false),
+               sync_paused: std::sync::atomic::AtomicBool::new(false), sync_pause_lock: Mutex::new(()),
+               resume_seq: std::sync::atomic::AtomicU64::new(0),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
                ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(rtc::CallSlot::default()), auto_delete: auto_delete::AutoDelete::default(),
                auto_save: auto_save::AutoSave::default(), qr_check: Mutex::new(None),
