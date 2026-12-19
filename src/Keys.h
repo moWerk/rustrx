@@ -261,9 +261,11 @@ static const int kMallocArenas = 2;
 static const int kTrimAfterMs = 3000;
 // The push pause (Rustrx.cpp): with push registered, the sync stops once
 // the app has been out of front (a cover, the screen off) this long; a
-// push, the front or the safety check (every kPushPauseSafetyMs of wall
-// time, looked at every kPushPauseCheckMs) starts it again. The file in
-// the data folder switches the pause off, for tests.
+// push, the front or the safety check starts it again. The safety check
+// looks every kPushPauseCheckMs and resumes at the first check after
+// kPushPauseSafetyMs of wall time (only while the phone is awake: a timer
+// does not wake a sleeping phone). The file in the data folder switches
+// the pause off, for tests.
 static const int kPushPauseAfterMs = 60 * 1000;
 static const qint64 kPushPauseSafetyMs = 30 * 60 * 1000;
 static const int kPushPauseCheckMs = 5 * 60 * 1000;

@@ -221,3 +221,38 @@ push server and the distributor, and `message()` recognises it by both
 ids and fetches nothing. It proves the gateway and the distributor, not
 the homeserver (the pusher line covers that). The gateway and the push
 server see one more push without content, as with any message.
+
+## The push pause (0.9.5)
+
+With push registered, an open Rustrx out of front pauses its sync, so the
+phone can rest while Foghorn holds the one connection.
+
+- **When it pauses.** A minute (`Keys::kPushPauseAfterMs`) after the app
+  leaves the front (a cover, or the screen off), for each account whose
+  push is available, switched on and registered, on sliding sync. The app
+  sends `sync_pause` and the core stops the account's sync service; its
+  stopped state is not shown as a lost connection.
+- **What resumes it.** The front; a push (the sync brings the message and
+  its notification as usual); a counts-only push (a chat read in another
+  client, so its notification goes at once); push going away
+  (unregistered, switched off); the safety check. Each sends
+  `sync_resume`. Out of front, the app pauses again a minute later.
+- **What never pauses.** The core refuses while a call rings or runs (in
+  the WebView or native), while this phone runs a live location share, and
+  while a message or file is still being sent; the app asks again a minute
+  later. The stand-in and a push-woken process never pause, and classic
+  sync is left alone. A pause and a resume run one at a time
+  (`sync_pause_lock`), and a resume that comes while a pause is still in
+  its checks wins (`resume_seq`), so a push at the pause's minute is not
+  lost.
+- **The off switch for tests.** A file `push-pause-off` in the data
+  folder (`Keys::kPushPauseOffFile`) switches the pause off.
+- **A dead push channel.** A paused sync relies on push. The safety check
+  looks every five minutes (`Keys::kPushPauseCheckMs`) and resumes a sync
+  paused for half an hour of wall time (`Keys::kPushPauseSafetyMs`). It is
+  a timer, so it runs only while the phone is awake: a sleeping phone does
+  not wake for it, and with a dead push channel the messages wait for the
+  first wakeup after the half hour (mce's wake windows, the screen, another
+  app). Incoming calls while paused also depend on the push; that the
+  homeserver's push rules push a ring (`m.call.invite` and the MatrixRTC
+  `rtc.notification`) is being tested on the phone.

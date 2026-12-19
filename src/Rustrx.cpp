@@ -331,8 +331,11 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_pushPause->setSingleShot(true);
     m_pushPause->setInterval(Keys::kPushPauseAfterMs);
     connect(m_pushPause, &QTimer::timeout, this, &Rustrx::pushPauseNow);
-    // wall time, not the timer's: a sleeping phone stops timers, and the
-    // safety check is about how long messages could go unseen
+    // the safety check: a paused sync runs again at the first check after
+    // Keys::kPushPauseSafetyMs of wall time (a sleeping phone stops timers,
+    // and wall time counts the sleep). The check is a timer too, so it runs
+    // only while the phone is awake: with a dead push channel, messages wait
+    // for the next wakeup after that (mce's wake windows, a push, the screen)
     m_pushPauseCheck = new QTimer(this);
     m_pushPauseCheck->setInterval(Keys::kPushPauseCheckMs);
     connect(m_pushPauseCheck, &QTimer::timeout, this, [this]() {
