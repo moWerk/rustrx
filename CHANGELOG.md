@@ -5,6 +5,22 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.5 (2026-12-19)
+
+Two wishes of the author and two pull requests by Paludan.
+
+**Sharing what you just took**
+- A photo or video taken with the camera in the last minute: an open chat offers it in a pill above the message field, "Share new photo" or "Share new video". A tap opens the send page with it, the cross on its right drops it, and it goes by itself once its minute is over. What you typed in the field becomes its caption.
+- "Add more" on the send page, a button above Send and in the pull-down menu, picks more pictures or videos. Several go as one gallery message and show as a grid of thumbnails before you send. It also works for pictures and videos shared to Rustrx from other apps.
+
+**Push and battery** (Paludan's pull request #8)
+- With push, an open Rustrx stops its own connection a minute after it leaves the front (a cover, or the screen off) and lets push bring the messages. A push, a chat read in another client or Rustrx back in front starts it again. A call, a live location share or a message still being sent keeps it running.
+- Settings > App > Notifications has a switch for it, "Pause the connection while out of view", on by default.
+
+**Notifications** (Paludan's pull request #9)
+- A notification never shows your own message, or your reaction from another device, as the news. When the newest is your own, it shows the count, and the message follows quietly once it is there.
+- A notification with only the count offers no reaction buttons.
+
 ## 0.9.4 (2026-12-15)
 
 The audit release, and the last of the work planned before 1.0. Since November Rustrx went from a first evening's client to calls, several accounts, push, spaces, search, export and its own sign-up; 0.9.4 went over all of it once more, as code and as a new user would meet it. From here on only reports from users and the quiet weeks before 1.0.

@@ -41,34 +41,17 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.4
+## What's new in 0.9.5
 
-The audit release, and the last of the work planned before 1.0:
-
-- **The audit:** the code searched for duplicates and dead code (19
-  places now share one implementation), then the whole app clicked
-  through as a brand-new user (41 findings, the bugs fixed, the look and
-  wording questions decided by the author), then tested between two
-  phones.
-- **German:** the whole app, including previews, notifications, the state
-  lines in a chat and Export chat. Want your language? Open an issue:
-  you get a draft to read and correct.
-- **Login and accounts:** back to Rustrx after a browser login or sign-up,
-  a plain wrong-password line, two accounts on one phone can verify each
-  other.
-- **Encryption:** a one-time nudge to turn on Key-Backup, the
-  Recovery-Key shown once, a clear page while the phone's key store is not
-  ready.
-- **Rooms:** search back to a date, a join page that looks addresses up
-  while you type, invitations counted where they show, declined ones gone
-  from Left rooms.
-- **Messages:** "Voice message" instead of file names, threads without
-  quoted fallbacks, a refused file no longer blocks the chat.
-- **Calls and notifications:** the volume keys set a call's volume, alarms
-  no longer mute Rustrx, notifications name the account when there are
-  several, a push stays quiet until its message is there.
-- **Fixed:** the background stand-in on phones without Qt's minimal
-  platform plugin (thanks Mephisto), and many smaller things.
+- **Share what you just took:** a photo or video taken in the last
+  minute shows as a pill above the message field, one tap to send it.
+- **Add more:** the send page picks more pictures and videos, sent as one
+  gallery message.
+- **Push saves battery:** with push, an open Rustrx out of front pauses
+  its own connection and lets push bring the messages (a switch in
+  Settings, on by default; Paludan's pull request).
+- **Notifications:** your own messages and reactions are never shown as
+  the news (Paludan's pull request).
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -310,6 +293,11 @@ the tabs searches every setting and takes you to it.
   are fetched again when needed.
 - **Save received media**, opt in: Settings > App > Storage & bandwidth,
   or per room on the room's page. Files up to 20 MB from others.
+- **Share what you just took:** a photo or video taken with the camera in
+  the last minute shows as a pill above the message field; a tap sends it,
+  the cross drops it.
+- **Add more** on the send page picks more pictures or videos, sent as one
+  gallery message.
 - **The share sheet:** "Send to a room" from the gallery, the browser and
   other apps, with a look at what goes where before it goes.
 
@@ -337,6 +325,10 @@ the tabs searches every setting and takes you to it.
     without a window notifies within seconds while the phone is awake,
     and checks every five minutes while it sleeps. It starts with the
     phone, and its line in the events view opens or quits it.
+- **The push pause:** with push, an open Rustrx out of front pauses its
+  own connection after a minute and lets push bring the messages:
+  Settings > App > Notifications > "Pause the connection while out of
+  view", on by default.
 - **The background line** in the events view shows the stand-in runs:
   Settings > App > Notifications > "Show the background line".
 - **Notification privacy:** Settings > Privacy > "Message text in
@@ -534,8 +526,8 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.4, the audit release: everything planned before 1.0 is
-  done. From "let's build a client" to 0.2.0 in one evening, used daily
+- **Now:** 0.9.5. Everything planned before 1.0 was done with 0.9.4, the
+  audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.
 - **Tested** with several accounts at once, on matrix.org, tchncs.de and a
@@ -549,7 +541,8 @@ instead of looking at what other clients do:
   video to direct calls; 0.9 the inbox, search across rooms and the app
   lock; 0.9.1 native MatrixRTC calls and headsets (Paludan's pull
   requests); 0.9.2 and 0.9.3 the rest of the comparison with
-  other clients; 0.9.4 the audit.
+  other clients; 0.9.4 the audit; 0.9.5 sharing the photo just taken
+  and the push pause.
 - **Next:** nothing new is planned before 1.0: reports from users and
   their fixes only (0.9.x).
 - **1.0** comes after some quiet weeks.
@@ -610,7 +603,8 @@ poetaster, projectmoon, Sharks and Tealk. Some of them did more:
   calls and answers Element X users, and #7 made calls follow USB-C,
   wired and Bluetooth headsets. His train-call find also halved the delay
   of every call on the Jolla Phone 2026, and he asked for clear names for
-  the two kinds of call.
+  the two kinds of call. #8 lets an open Rustrx rest while push brings
+  the messages, and #9 keeps one's own messages out of notifications.
 
 The same list is on Settings > About.
 
