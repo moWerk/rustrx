@@ -156,15 +156,16 @@ pub(crate) fn sender_avatar_file(dir: &std::path::Path, mxc: &str) -> std::path:
 /// The id of the room's latest remote event, for a read receipt on a room
 /// without an open timeline.
 pub(crate) fn latest_event_id(room: &Room) -> Option<matrix_sdk::ruma::OwnedEventId> {
-    match room.latest_event() {
+    remote_id(&room.latest_event())
+}
+
+fn remote_id(value: &LatestEventValue) -> Option<matrix_sdk::ruma::OwnedEventId> {
+    match value {
         LatestEventValue::Remote(ev) => ev.event_id().map(ToOwned::to_owned),
         _ => None,
     }
 }
 
-/// One line for the room list: what the last message was, who sent it in
-/// a group (`None` sender for direct chats and own messages say "You"),
-/// and that sender's picture (its mxc address; none for one's own).
 /// A direct chat for calls: marked direct and at most two joined, so a call
 /// there is one-to-one and rings the other member. The one definition, for
 /// the native call (rtc.rs) and the UI ("direct_call", app.nativeIn; review
@@ -173,18 +174,42 @@ pub(crate) async fn direct_call_room(room: &Room) -> bool {
     room.is_direct().await.unwrap_or(false) && room.joined_members_count() <= 2
 }
 
-pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Option<String>, Option<OwnedMxcUri>) {
-    let value = room.latest_event();
-    let (text, sender) = match &value {
-        LatestEventValue::None => return (None, None, None),
-        LatestEventValue::RemoteInvite { .. } => (Some(Preview::kind("Invitation", "invitation")), None),
+/// Whether the room's latest event is one's own, sent here or from another
+/// device: a notification must not show it as the news (Service.qml's
+/// notify; 2026-12-17: one's own reaction, sent from another device, came in
+/// with the message it answered and read as the other side's in a DM, where
+/// the preview has no sender).
+fn latest_is_own(value: &LatestEventValue, own: &UserId) -> bool {
+    match value {
+        LatestEventValue::Remote(ev) => own_sender(ev.sender().as_ref().map(|s| s.as_str()), own.as_str()),
+        LatestEventValue::LocalIsSending(_) | LatestEventValue::LocalHasBeenSent { .. } | LatestEventValue::LocalCannotBeSent(_) => true,
+        _ => false,
+    }
+}
+
+fn own_sender(sender: Option<&str>, own: &str) -> bool {
+    sender == Some(own)
+}
+
+/// A room list line before the names are looked up: nothing, a membership
+/// change (its words need the room's members), or a text and its sender.
+enum PreviewBase {
+    Nothing,
+    Membership(Box<matrix_sdk::ruma::events::room::member::SyncRoomMemberEvent>),
+    Text(Option<Preview>, Option<OwnedUserId>),
+}
+
+fn preview_base(value: &LatestEventValue, own: &UserId) -> PreviewBase {
+    match value {
+        LatestEventValue::None => PreviewBase::Nothing,
+        LatestEventValue::RemoteInvite { .. } => PreviewBase::Text(Some(Preview::kind("Invitation", "invitation")), None),
         LatestEventValue::Remote(ev) => match ev.raw().deserialize() {
             // a membership change says whose: "Anna joined", no sender in front
             Ok(AnySyncTimelineEvent::State(matrix_sdk::ruma::events::AnySyncStateEvent::RoomMember(m))) => {
-                return (Some(membership_preview(room, &m).await), None, None);
+                PreviewBase::Membership(Box::new(m))
             }
-            Ok(event) => (event_preview(&event), ev.sender()),
-            Err(_) => (None, None),
+            Ok(event) => PreviewBase::Text(event_preview(&event), ev.sender()),
+            Err(_) => PreviewBase::Text(None, None),
         },
         LatestEventValue::LocalIsSending(local)
         | LatestEventValue::LocalHasBeenSent { value: local, .. }
@@ -194,8 +219,34 @@ pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Optio
                 Ok(_) => None,
                 Err(_) => None,
             };
-            (text, Some(room.own_user_id().to_owned()))
+            PreviewBase::Text(text, Some(own.to_owned()))
         }
+    }
+}
+
+/// What a room row takes from its latest event, all from ONE value: the
+/// event's id (what a notification's reaction answers), whether it is
+/// one's own, and its line. The SDK replaces the latest event while a row
+/// is built (room_json awaits in between), so reading it once per field
+/// tore rows (2026-12-19: the preview still one's own message while
+/// `latest_own` and `latest_event_id` already told of the reply, so the
+/// notification showed one's own text and no correction followed).
+fn latest_fields(value: &LatestEventValue, own: &UserId) -> (Option<matrix_sdk::ruma::OwnedEventId>, bool, PreviewBase) {
+    (remote_id(value), latest_is_own(value, own), preview_base(value, own))
+}
+
+/// One line for the room list: what the last message was, who sent it in
+/// a group (`None` sender for direct chats and own messages say "You"),
+/// and that sender's picture (its mxc address; none for one's own).
+pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Option<String>, Option<OwnedMxcUri>) {
+    preview_named(room, preview_base(&room.latest_event(), room.own_user_id()), is_dm).await
+}
+
+async fn preview_named(room: &Room, base: PreviewBase, is_dm: bool) -> (Option<Preview>, Option<String>, Option<OwnedMxcUri>) {
+    let (text, sender) = match base {
+        PreviewBase::Nothing => return (None, None, None),
+        PreviewBase::Membership(m) => return (Some(membership_preview(room, &m).await), None, None),
+        PreviewBase::Text(text, sender) => (text, sender),
     };
     let Some(mut text) = text else { return (None, None, None) };
     // the sender only matters in a group
@@ -399,7 +450,11 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         }
     }
     let is_dm = room.is_direct().await.unwrap_or(false);
-    let (preview, preview_sender, sender_mxc) = preview(room, is_dm).await;
+    // the latest event read once: every field below that tells of it comes
+    // from this one value (latest_fields)
+    let latest = room.latest_event();
+    let (latest_id, latest_own, base) = latest_fields(&latest, room.own_user_id());
+    let (preview, preview_sender, sender_mxc) = preview_named(room, base, is_dm).await;
     // the sender's picture once the avatars task has it (it marks the room
     // changed then)
     let sender_avatar = sender_mxc.map(|u| sender_avatar_file(avatar_dir, u.as_str())).filter(|f| f.exists());
@@ -408,7 +463,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
     let muted = room.state() == RoomState::Joined
         && settings.get_user_defined_room_notification_mode(room.room_id()).await == Some(RoomNotificationMode::Mute);
     // the own last message was read by someone else
-    let own_read = match room.latest_event() {
+    let own_read = match &latest {
         LatestEventValue::Remote(ev) if ev.sender().as_deref() == Some(room.own_user_id()) => match ev.event_id() {
             Some(id) => room
                 .load_event_receipts(
@@ -505,6 +560,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "preview_args": preview.as_ref().map(|p| p.args.as_slice()).filter(|a| !a.is_empty()),
         "preview_sender": preview_sender,
         "preview_sender_own": preview.as_ref().is_some_and(|p| p.own),
+        "latest_own": latest_own,
         "preview_sender_avatar": sender_avatar.map(|f| f.to_string_lossy().into_owned()),
         "topic": room.topic(),
         "alias": room.canonical_alias().map(|a| a.to_string()),
@@ -548,9 +604,9 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "highlights": counts.highlight_count.max(ours.mentions),
         // the unread mentions the inbox lists (core/inbox.rs), newest first
         "inbox": crate::core::inbox::row_items(room.own_user_id(), room.room_id()),
-        "ts": room.latest_event_timestamp().map(ms),
+        "ts": latest.timestamp().map(ms),
         // what a notification's reaction answers
-        "latest_event_id": latest_event_id(room).map(|e| e.to_string()),
+        "latest_event_id": latest_id.map(|e| e.to_string()),
         "state": match room.state() { RoomState::Invited => "invited", RoomState::Joined => "joined", _ => "other" },
         "encrypted": room.encryption_state().is_encrypted(),
         "is_space": room.is_space(),
@@ -1603,6 +1659,48 @@ fn poll_disclosed(kind: &PollKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The latest event is one's own only when its sender is this account.
+    /// Planted-bug: compare with `!=` (every other person's message would
+    /// lose its text in the notification, one's own would show).
+    #[test]
+    fn the_latest_event_is_ones_own_by_its_sender() {
+        assert!(own_sender(Some("@me:example.org"), "@me:example.org"));
+        assert!(!own_sender(Some("@them:example.org"), "@me:example.org"));
+        assert!(!own_sender(None, "@me:example.org"));
+    }
+
+    /// A row's latest id, "own" and line all come from one value: one's
+    /// own message gives its own id, own and its text; the reply that
+    /// replaced it gives the reply's id, not own and the reply's text.
+    /// Planted-bug: take the line from another value than the id and
+    /// "own" (the torn row of 2026-12-19: one's own text with the reply's
+    /// id and own=false).
+    #[test]
+    fn a_rows_latest_fields_come_from_one_value() {
+        use matrix_sdk::ruma::serde::Raw;
+        let me = user_id!("@me:example.org");
+        let remote = |id: &str, sender: &str, body: &str| {
+            let v = json!({"type": "m.room.message", "event_id": id, "sender": sender, "origin_server_ts": 1,
+                "content": {"msgtype": "m.text", "body": body}});
+            let raw: Raw<AnySyncTimelineEvent> = Raw::from_json(serde_json::value::to_raw_value(&v).unwrap());
+            LatestEventValue::Remote(matrix_sdk_base::deserialized_responses::TimelineEvent::from_plaintext(raw))
+        };
+        let shown = |value: &LatestEventValue| {
+            let (id, own, base) = latest_fields(value, me);
+            let (text, sender) = match base {
+                PreviewBase::Text(text, sender) => (text.map(|p| p.text), sender.map(|s| s.to_string())),
+                _ => (None, None),
+            };
+            (id.map(|i| i.to_string()), own, text, sender)
+        };
+        let mine = remote("$mine", "@me:example.org", "see you at eight");
+        assert_eq!(shown(&mine), (Some("$mine".to_owned()), true, Some("see you at eight".to_owned()), Some("@me:example.org".to_owned())));
+        let reply = remote("$reply", "@them:example.org", "sounds good");
+        assert_eq!(shown(&reply), (Some("$reply".to_owned()), false, Some("sounds good".to_owned()), Some("@them:example.org".to_owned())));
+        // nothing yet: no id, not own, no line
+        assert!(matches!(latest_fields(&LatestEventValue::None, me), (None, false, PreviewBase::Nothing)));
+    }
     use crate::consts::PREVIEW_CHARS;
 
     /// An invitation's reason: one line, capped, blank is none.

@@ -217,7 +217,13 @@ signals:
     void hiddenChanged();
     void newKnock(const QString &roomId, const QString &roomName, bool isSpace,
                   const QString &name, const QString &reason);
-    void newMessages(const QString &roomId, const QString &roomName, int count);
+    // fresh: the room's newest message came with the count and is not
+    // one's own, so the notification may show it; else it shows the count
+    // and latestCame follows once that message is there
+    void newMessages(const QString &roomId, const QString &roomName, int count, bool fresh);
+    // the message a notification was posted without (the wait ran out, or
+    // the newest was one's own) is now the room's newest
+    void latestCame(const QString &roomId);
     // the server's own count of a room rose: the homeserver pushed a message
     // (UnifiedPush::notifyingSeen; ours, counted here, may be higher where
     // the server notifies nothing)
@@ -382,7 +388,13 @@ private:
     QHash<QString, QString> m_latestSeen;
     QHash<QString, QPair<QString, int>> m_awaitLatest;
     QTimer *m_awaitTimer = nullptr;
-    void announce(const QString &id, const QString &name, int n, const QString &latest);
+    // the rooms announced without their message: a voice message still
+    // encrypted when the wait ran out showed one's own earlier message
+    // (2026-12-17): the SDK skips an undecrypted event for the newest one
+    // the room -> the newest message the notification was posted with
+    // ("" none); told when a newest that is someone else's comes instead
+    QHash<QString, QString> m_lateLatest;
+    void announce(const QString &id, const QString &name, int n, const QString &latest, bool own);
     void flushAwaited();
     QHash<QString, QVariantMap> m_roomsById;
     RoomModel *m_rooms;
