@@ -184,6 +184,9 @@ signals:
     void changed();
     // a push for this room and event (the woken process fetches it)
     void pushed(const QString &roomId, const QString &eventId);
+    // a push with counts only: a room read elsewhere, mostly (a paused
+    // sync wakes for it, so the read room's notification goes)
+    void countsPushed();
     // a core command to send
     void command(const QVariantMap &cmd);
     void testPushDone(const QString &result);

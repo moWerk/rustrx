@@ -142,6 +142,9 @@ fn sync_state_changed(sent: &mut Option<(&'static str, Option<String>)>, name: &
 impl Core {
     pub(crate) async fn start_sync(&'static self, client: Client) -> Result<()> {
         let generation = self.generation().await;
+        // a pause belongs to the service it stopped: a new login's service
+        // starts unpaused, or its states would go unreported
+        self.sync_paused.store(false, std::sync::atomic::Ordering::SeqCst);
         if matches!(client.sliding_sync_version(), Version::None) {
             let c = client.clone();
             let task = self.rt.spawn(async move {
@@ -210,6 +213,11 @@ impl Core {
                         SyncState::Error(e) => ("error", Some(e.to_string())),
                         _ => ("offline", None),
                     };
+                    // a pause stops the service on purpose: neither a lost
+                    // connection to show nor an error to start again from
+                    if self.sync_paused.load(std::sync::atomic::Ordering::SeqCst) && !matches!(state, SyncState::Running) {
+                        continue;
+                    }
                     // the first value and the stream's first item are mostly
                     // the same state: sent (and logged) once
                     if sync_state_changed(&mut sent, name, &message) {
@@ -788,9 +796,231 @@ impl Core {
     }
 }
 
+/// Why the sync must not pause now, if it must not: a call (ringing or
+/// running, in the WebView or native), a live location share this phone
+/// runs, or a message or file still on its way out. Each needs the sync
+/// (a call's signalling, the share's beacons, the send queue's echoes).
+fn pause_blocked(call: bool, live_share: bool, sending: bool) -> Option<&'static str> {
+    if call {
+        Some("call")
+    } else if live_share {
+        Some("live location")
+    } else if sending {
+        Some("sending")
+    } else {
+        None
+    }
+}
+
+/// Something in the send queue is still being sent: an echo without an
+/// error (one the server refused waits for the user, not for the sync).
+async fn still_sending(client: &Client) -> bool {
+    use matrix_sdk::send_queue::LocalEchoContent;
+    let Ok(echoes) = client.send_queue().local_echoes().await else { return false };
+    echoes.values().flatten().any(|echo| match &echo.content {
+        LocalEchoContent::Event { send_error, .. } => send_error.is_none(),
+        _ => true,
+    })
+}
+
+/// The pause's and the resume's shared state, borrowed from Core's
+/// `sync_paused`, `sync_pause_lock` and `resume_seq`: their order, apart
+/// from the checks and the service, so a test can step through it.
+/// Every command runs as its own task (commands.rs), so a resume (a push)
+/// can come while a pause is still in its checks; without this, the resume
+/// found nothing paused and the pause stopped the sync after it, leaving
+/// the pushed message unfetched until the next push, the front or the
+/// safety check.
+struct PauseGate<'a> {
+    paused: &'a std::sync::atomic::AtomicBool,
+    lock: &'a Mutex<()>,
+    resume_seq: &'a std::sync::atomic::AtomicU64,
+}
+
+impl PauseGate<'_> {
+    /// The pause: `checks` answers with the service to stop or why not
+    /// now, and `stop` stops it. A resume that started after this pause
+    /// did wins: the pause drops itself ("resumed"). Ok(true) when this
+    /// call stopped the service, Ok(false) when it was paused already.
+    async fn pause<S, C, F, Fut>(&self, checks: C, stop: F) -> std::result::Result<bool, &'static str>
+    where
+        C: std::future::Future<Output = std::result::Result<S, &'static str>>,
+        F: FnOnce(S) -> Fut,
+        Fut: std::future::Future<Output = ()>,
+    {
+        use std::sync::atomic::Ordering::SeqCst;
+        let seq = self.resume_seq.load(SeqCst);
+        let _one = self.lock.lock().await;
+        let service = checks.await?;
+        if self.resume_seq.load(SeqCst) != seq {
+            return Err("resumed");
+        }
+        if self.paused.swap(true, SeqCst) {
+            return Ok(false);
+        }
+        stop(service).await;
+        Ok(true)
+    }
+
+    /// The resume: the sequence goes up before the lock is waited for, so
+    /// a pause still in its checks sees it; `start` starts the service if
+    /// a pause had stopped it. True when it did.
+    async fn resume<F, Fut>(&self, start: F) -> bool
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = ()>,
+    {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.resume_seq.fetch_add(1, SeqCst);
+        let _one = self.lock.lock().await;
+        if !self.paused.swap(false, SeqCst) {
+            return false;
+        }
+        start().await;
+        true
+    }
+}
+
+impl Core {
+    fn pause_gate(&self) -> PauseGate<'_> {
+        PauseGate { paused: &self.sync_paused, lock: &self.sync_pause_lock, resume_seq: &self.resume_seq }
+    }
+
+    /// "sync_pause": the app is in the background and push brings the
+    /// messages (the app decides when, Rustrx.cpp), so the sync service
+    /// stops. A push or the app in front starts it again ("sync_resume").
+    /// Classic sync and a running call, share or send are left alone, and
+    /// a resume that came during the checks wins (PauseGate).
+    pub(crate) async fn sync_pause(&'static self) -> Result<()> {
+        let checks = async {
+            let service = self.state.lock().await.sync_service.clone();
+            let Some(service) = service else { return Err("classic sync") };
+            let call = self.state.lock().await.call.is_some() || self.rtc.lock().await.occupied();
+            let live_share = !location::kept_load(&self.data_dir.join(location::LIVE_KEPT_FILE)).is_empty();
+            let sending = match self.client().await {
+                Ok(client) => still_sending(&client).await,
+                Err(_) => false,
+            };
+            match pause_blocked(call, live_share, sending) {
+                Some(why) => Err(why),
+                None => Ok(service),
+            }
+        };
+        match self.pause_gate().pause(checks, |service| async move { service.stop().await }).await {
+            Ok(stopped) => {
+                if stopped {
+                    tracing::info!("sync pause: paused");
+                }
+                self.emit(json!({"ev": "sync_paused", "paused": true}));
+            }
+            Err(why) => {
+                tracing::info!(why, "sync pause: not now");
+                self.emit(json!({"ev": "sync_paused", "paused": false, "why": why}));
+            }
+        }
+        Ok(())
+    }
+
+    /// "sync_resume": the sync service again after a pause; nothing to do
+    /// without one.
+    pub(crate) async fn sync_resume(&'static self) -> Result<()> {
+        let start = || async {
+            let service = self.state.lock().await.sync_service.clone();
+            if let Some(service) = service {
+                service.start().await;
+            }
+        };
+        if self.pause_gate().resume(start).await {
+            tracing::info!("sync pause: resumed");
+        }
+        self.emit(json!({"ev": "sync_paused", "paused": false}));
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sync pauses only when nothing needs it, and a call wins over
+    /// the rest in the reason given.
+    /// Planted-bug: drop the `live_share` branch (a share's beacons would
+    /// stop while the app is in the background).
+    #[test]
+    fn the_sync_pauses_only_when_nothing_needs_it() {
+        assert_eq!(pause_blocked(false, false, false), None);
+        assert_eq!(pause_blocked(true, false, false), Some("call"));
+        assert_eq!(pause_blocked(false, true, false), Some("live location"));
+        assert_eq!(pause_blocked(false, false, true), Some("sending"));
+        assert_eq!(pause_blocked(true, true, true), Some("call"));
+    }
+
+    /// A resume that comes while a pause is still in its checks (a push at
+    /// the pause's minute) wins: the pause drops itself, the service is
+    /// never stopped and the sync stays unpaused.
+    /// Planted-bug: drop the `resume_seq` check in PauseGate::pause (the
+    /// pause stops the service the push just needed).
+    #[test]
+    fn a_resume_during_the_pause_checks_wins() {
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        rt.block_on(async {
+            let (paused, lock, seq) = (AtomicBool::new(false), Mutex::new(()), AtomicU64::new(0));
+            let gate = PauseGate { paused: &paused, lock: &lock, resume_seq: &seq };
+            let (stops, starts) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let (in_checks, in_checks_rx) = tokio::sync::oneshot::channel::<()>();
+            let (go, go_rx) = tokio::sync::oneshot::channel::<()>();
+            let checks = async {
+                let _ = in_checks.send(());
+                let _ = go_rx.await;
+                Ok(())
+            };
+            let pause = gate.pause(checks, |()| async { stops.fetch_add(1, SeqCst); });
+            let resume = async {
+                in_checks_rx.await.unwrap();
+                // the resume starts (and waits for the lock), then the
+                // pause's checks end
+                let started = gate.resume(|| async { starts.fetch_add(1, SeqCst); });
+                let release = async {
+                    tokio::task::yield_now().await;
+                    let _ = go.send(());
+                };
+                tokio::join!(started, release).0
+            };
+            let (paused_answer, resumed) = tokio::join!(pause, resume);
+            assert_eq!(paused_answer, Err("resumed"));
+            assert!(!resumed, "nothing was paused to resume");
+            assert_eq!(stops.load(SeqCst), 0, "the pause stopped the service after the resume came");
+            assert_eq!(starts.load(SeqCst), 0);
+            assert!(!paused.load(SeqCst));
+        });
+    }
+
+    /// Pause, resume and pause again, one after the other: each acts (an
+    /// old resume does not hold off a later pause), and a second pause in
+    /// a row stops nothing.
+    /// Planted-bug: compare `resume_seq` with 0 instead of the value read
+    /// at the pause's entry (no pause after the first resume).
+    #[test]
+    fn pause_and_resume_in_turn_each_act() {
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        rt.block_on(async {
+            let (paused, lock, seq) = (AtomicBool::new(false), Mutex::new(()), AtomicU64::new(0));
+            let gate = PauseGate { paused: &paused, lock: &lock, resume_seq: &seq };
+            let (stops, starts) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let stop = |()| async { stops.fetch_add(1, SeqCst); };
+            let start = || async { starts.fetch_add(1, SeqCst); };
+            assert_eq!(gate.pause(async { Ok(()) }, stop).await, Ok(true));
+            assert_eq!(gate.pause(async { Ok(()) }, stop).await, Ok(false));
+            assert!(gate.resume(start).await);
+            assert!(!gate.resume(start).await);
+            assert_eq!(gate.pause(async { Ok(()) }, stop).await, Ok(true));
+            assert_eq!(gate.pause(async { Err::<(), _>("call") }, stop).await, Err("call"));
+            assert_eq!((stops.load(SeqCst), starts.load(SeqCst)), (2, 1));
+            assert!(paused.load(SeqCst));
+        });
+    }
 
     /// The same state twice in a row is sent once; a change, a new error
     /// text and a state coming back are sent again.

@@ -1155,5 +1155,7 @@ QVariantMap UnifiedPush::message(const QVariantMap &args)
     qInfo() << "push: message" << (eventId.isEmpty() ? "without an event (counts only)" : "for an event");
     if (!roomId.isEmpty() && !eventId.isEmpty())
         emit pushed(roomId, eventId);
+    else if (eventId.isEmpty())
+        emit countsPushed();
     return answer;
 }

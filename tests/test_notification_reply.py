@@ -225,3 +225,17 @@ def test_a_notification_without_its_message_gets_it_quietly():
     assert "publishRoom(n, account, roomId, latest)" in latest
     assert latest.index("noPreview(n)") < latest.index("publishRoom(")
 
+# --- a counts push wakes a paused sync (2026-12-17) ---
+
+def test_a_counts_push_wakes_a_paused_sync():
+    """Read in another client: the homeserver pushes counts only. A paused
+    sync ran on only at the next message, so the read room's notification
+    stayed (2026-12-17); it runs again for it now, and pauses a minute later.
+    Planted-bugs: no countsPushed connection; resuming without the
+    syncPaused check."""
+    rx = read("src/Rustrx.cpp")
+    hook = rx[rx.index("&UnifiedPush::countsPushed"):]
+    hook = hook[:hook.index("});")]
+    assert "if (a->syncPaused)" in hook
+    assert 'pushPauseResume(a, "counts push")' in hook
+    assert hook.index("if (a->syncPaused)") < hook.index("pushPauseResume(")

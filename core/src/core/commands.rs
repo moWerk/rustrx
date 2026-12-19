@@ -86,6 +86,8 @@ impl Core {
                 Ok(())
             }
             SetClassicSync { classic } => self.set_classic_sync(classic).await,
+            SyncPause => self.sync_pause().await,
+            SyncResume => self.sync_resume().await,
             Logout => self.logout().await,
 
             // --- the open room (timeline.rs, threads.rs, push.rs, packs.rs) ---

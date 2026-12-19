@@ -206,6 +206,10 @@ impl<C> CallSlot<C> {
     fn get(&self) -> Option<&C> {
         self.call.as_ref().map(|(_, c)| c)
     }
+    /// A call is there (ringing, connecting or running).
+    pub(crate) fn occupied(&self) -> bool {
+        self.call.is_some()
+    }
 }
 
 /// The "rtc" event's name for a call's state.
