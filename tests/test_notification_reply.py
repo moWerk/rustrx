@@ -189,7 +189,23 @@ def test_a_notification_does_not_show_ones_own_latest_event():
     assert "var shown = fresh !== false && !info.latest_own" in svc
     assert 'var last = shown ? lineText(info) : ""' in svc
     row = (ROOT / "core/src/serialize.rs").read_text(encoding="utf-8")
-    assert '"latest_own": latest_is_own(room),' in row
+    assert '"latest_own": latest_own,' in row
+    # the row's latest fields from one read of the latest event (2026-12-19)
+    assert "latest_fields(&latest, room.own_user_id())" in row
+
+
+def test_a_count_only_notification_offers_no_reaction_to_ones_own():
+    """When notify() shows only the count, the room's latest event is one's
+    own (or the older one the SDK kept): its id must not reach the
+    notification's actions or offered emoji, else a reaction button reacts
+    to one's own message (moWerk's review of #9).
+    Planted-bug: pass `latest` unconditionally again."""
+    svc = read("qml/Service.qml")
+    notify = svc[svc.index("function notify("):]
+    notify = notify[:notify.index("\n    }\n")]
+    assert 'var latest = shown ? (info.latest_event_id || "") : ""' in notify
+    assert "n.remoteActions = roomActions(account, roomId, latest)" in notify
+    assert "publishRoom(n, account, roomId, latest)" in notify
 
 
 def test_a_notification_without_its_message_gets_it_quietly():

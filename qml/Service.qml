@@ -465,7 +465,10 @@ Item {
         var last = shown ? lineText(info) : ""
         var pending = count
         roomPending[noteKey(account, roomId)] = pending
-        var latest = info.latest_event_id || ""
+        // not shown: the newest is one's own (or the older event the SDK
+        // kept), so no reaction buttons for it; notifyLatest sets the event
+        // once the message comes (moWerk's review of #9)
+        var latest = shown ? (info.latest_event_id || "") : ""
         n.remoteActions = roomActions(account, roomId, latest)
         n.icon = senderIcon(info, "")
         n.summary = chatDetails ? roomName : "Rustrx"
