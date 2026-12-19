@@ -100,7 +100,7 @@ SilicaFlickable {
                          : qsTrId("rustrx-la-push-waiting"))
                       : rustrx.push.active
                       //: %1 the push gateway's host
-                      //% "Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says."
+                      //% "Through Foghorn and %1: nothing of Rustrx keeps running, and an open Rustrx pauses its connection a minute after it leaves the front (a cover, or the screen off). The gateway and the push server see when a message comes and for which room, never what it says."
                       ? qsTrId("rustrx-la-push-active").arg(rustrx.push.gatewayHost)
                       : rustrx.push.blocked
                       //: push hint, shown in red: another app owns the push connector's bus name

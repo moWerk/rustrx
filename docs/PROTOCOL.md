@@ -51,6 +51,8 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `password_reset` | `password`, `logout_devices?` (default true) | `password_reset` (`done`, `not_confirmed`, `error`) |
 | `restore` | | `ready` (as at start); the saved session opened again after the store key arrived late (`rustrx_set_store_key` first); ignored while logged in |
 | `set_classic_sync` | `classic` (true: the classic /sync; false: the server's choice, sliding sync where advertised) | the session stops and is restored with it: `logged_in` (its `sliding_sync`), then `rooms`; for servers whose sliding sync sends only part of the rooms |
+| `sync_pause` | — | the app is in the background and push brings the messages: the sync service stops, unless a call, a live location share this phone runs or a message on its way out needs it (sliding sync only); answered by `sync_paused` |
+| `sync_resume` | — | the sync service again after `sync_pause` (the app in front, a push, the safety check); answered by `sync_paused` with `paused` false |
 | `logout` | | `logged_out` |
 
 ### The open room
@@ -295,6 +297,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `server_features` | `device_login` (the account service logs devices in by a code), `qr_rendezvous` (the server keeps the QR rendezvous); once after every `logged_in` |
 | `open_url` | `url` (SSO: to open in the browser) |
 | `sync_state` | `state` (`idle`, `running`, `offline`, `error`, `terminated`), `message?` |
+| `sync_paused` | `paused`, `why?` (why not: `call`, `live location`, `sending`, `classic sync`); answers `sync_pause` and `sync_resume`; while paused the stopped service sends no `sync_state` |
 | `rooms` | `stream`, `seq`, `full`, `order`, `items`: see "Room list events" below |
 | `timeline` | `room_id`, `stream`, `seq`, `full`, `order`, `items`: see "Timeline events" below |
 | `paginated` | `room_id`, `at_start` |

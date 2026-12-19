@@ -66,6 +66,14 @@ pub(crate) enum Command {
     /// The classic /sync instead of sliding sync for this account, or back
     /// to the server's choice; the session restarts ("logged_in", "rooms").
     SetClassicSync { classic: bool },
+    /// The app is in the background and push brings the messages: the
+    /// sync service stops, unless a call, a live location share or a
+    /// message being sent needs it. Answered by "sync_paused" (paused, or
+    /// why not). Sliding sync only.
+    SyncPause,
+    /// The sync service again after "sync_pause" (the app in front, a push,
+    /// the safety check); answered by "sync_paused" with paused false.
+    SyncResume,
     Logout,
 
     // --- the open room ---
@@ -794,7 +802,7 @@ mod tests {
     /// is a reviewed act: update this list and docs/PROTOCOL.md.
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel",
-        "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "logout",
+        "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "sync_pause", "sync_resume", "logout",
         "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "search_back", "search_back_stop", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",

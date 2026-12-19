@@ -259,6 +259,15 @@ static const int kMallocArenas = 2;
 // 10 s later and 4 to 5 MB on opening a room again (0.8.8, the dev hook's
 // {"memory": true, "trim": true})
 static const int kTrimAfterMs = 3000;
+// The push pause (Rustrx.cpp): with push registered, the sync stops once
+// the app has been out of front (a cover, the screen off) this long; a
+// push, the front or the safety check (every kPushPauseSafetyMs of wall
+// time, looked at every kPushPauseCheckMs) starts it again. The file in
+// the data folder switches the pause off, for tests.
+static const int kPushPauseAfterMs = 60 * 1000;
+static const qint64 kPushPauseSafetyMs = 30 * 60 * 1000;
+static const int kPushPauseCheckMs = 5 * 60 * 1000;
+static const char kPushPauseOffFile[] = "push-pause-off";
 // a push-woken process quits this long after the last push, at the latest
 // after kPushMaxLifeMs; a classic call ringing there holds both, and the
 // process quits kPushIdleMs after its ring ended; a notification reply it

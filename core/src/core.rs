@@ -224,6 +224,10 @@ pub(crate) struct Core {
     stopped: std::sync::atomic::AtomicBool,
     /// a login is running (LoginGuard): a second one is refused
     login_busy: std::sync::atomic::AtomicBool,
+    /// the sync service is stopped by "sync_pause" (the app in the
+    /// background, push bringing the messages; sync.rs): its stopped state
+    /// is not reported as a lost connection
+    sync_paused: std::sync::atomic::AtomicBool,
     data_dir: PathBuf,
     emitter: Emitter,
     state: Mutex<State>,
@@ -342,6 +346,7 @@ impl Core {
         let voip_seen = std::sync::Mutex::new(call::VoipSeen::load(&data_dir.join(call::VOIP_SEEN_FILE)));
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
+               sync_paused: std::sync::atomic::AtomicBool::new(false),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
                ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(rtc::CallSlot::default()), auto_delete: auto_delete::AutoDelete::default(),
                auto_save: auto_save::AutoSave::default(), qr_check: Mutex::new(None),

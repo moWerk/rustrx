@@ -94,6 +94,10 @@ struct Account {
     QString userId;
     QString homeserver;
     QString syncState = QStringLiteral("idle");
+    // its sync paused while the app is out of front and push brings the
+    // messages (sync_paused), since when (wall time, for the safety check)
+    bool syncPaused = false;
+    qint64 pausedAtMs = 0;
     QString logoutReason;
     QString keptUser;
     QString verificationState = QStringLiteral("unknown");
@@ -1224,6 +1228,14 @@ private:
     int m_settleCount = -1;
     // malloc_trim after a room is left or the app goes to the background
     QTimer *m_trim = nullptr;
+    // the push pause: the wait out of front, and the safety check
+    QTimer *m_pushPause = nullptr;
+    QTimer *m_pushPauseCheck = nullptr;
+    bool pushPauseFront() const;
+    bool pushPauseWanted(const Account *a) const;
+    void pushPauseUpdate();
+    void pushPauseNow();
+    void pushPauseResume(Account *a, const char *why);
 };
 
 #endif

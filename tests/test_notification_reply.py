@@ -174,3 +174,19 @@ def test_the_signal_wait_fits_the_units_stop():
     stop = int(_re.search(r"TimeoutStopSec=(\d+)", unit).group(1))
     assert hold + shutdown + hangup + delay < stop * 1000
     assert "systemctl-user --no-block try-restart harbour-rustrx.service" in read("rpm/harbour-rustrx.spec")
+
+
+# --- a counts push wakes a paused sync (2026-12-17) ---
+
+def test_a_counts_push_wakes_a_paused_sync():
+    """Read in another client: the homeserver pushes counts only. A paused
+    sync ran on only at the next message, so the read room's notification
+    stayed (2026-12-17); it runs again for it now, and pauses a minute later.
+    Planted-bugs: no countsPushed connection; resuming without the
+    syncPaused check."""
+    rx = read("src/Rustrx.cpp")
+    hook = rx[rx.index("&UnifiedPush::countsPushed"):]
+    hook = hook[:hook.index("});")]
+    assert "if (a->syncPaused)" in hook
+    assert 'pushPauseResume(a, "counts push")' in hook
+    assert hook.index("if (a->syncPaused)") < hook.index("pushPauseResume(")

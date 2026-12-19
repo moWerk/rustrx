@@ -327,6 +327,27 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     m_trim->setSingleShot(true);
     m_trim->setInterval(Keys::kTrimAfterMs);
     connect(m_trim, &QTimer::timeout, this, []() { MemProbe::trim(); });
+    m_pushPause = new QTimer(this);
+    m_pushPause->setSingleShot(true);
+    m_pushPause->setInterval(Keys::kPushPauseAfterMs);
+    connect(m_pushPause, &QTimer::timeout, this, &Rustrx::pushPauseNow);
+    // wall time, not the timer's: a sleeping phone stops timers, and the
+    // safety check is about how long messages could go unseen
+    m_pushPauseCheck = new QTimer(this);
+    m_pushPauseCheck->setInterval(Keys::kPushPauseCheckMs);
+    connect(m_pushPauseCheck, &QTimer::timeout, this, [this]() {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        bool paused = false;
+        for (Account *a : m_accounts) {
+            if (!a->syncPaused)
+                continue;
+            paused = true;
+            if (now - a->pausedAtMs >= Keys::kPushPauseSafetyMs)
+                pushPauseResume(a, "safety check");
+        }
+        if (!paused)
+            m_pushPauseCheck->stop();
+    });
     // each notification reply from its taking to its answer (ReplyWait)
     connect(this, &Rustrx::replyRequested, this, [this](const QString &roomId, const QString &, int account) {
         m_replies.started(account, roomId, QDateTime::currentMSecsSinceEpoch());
@@ -344,6 +365,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     });
     if (qGuiApp)
         connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState st) {
+            pushPauseUpdate();
             if (st != Qt::ApplicationActive) {
                 m_trim->start();
                 return;
@@ -414,6 +436,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // only (the stand-in and a push-woken process ring through their
     // notification)
     m_callState = new CallState(this);
+    // the screen off counts as out of front for the push pause
+    connect(m_callState, &CallState::screenLockedChanged, this, &Rustrx::pushPauseUpdate);
     m_otherPlayers = new OtherPlayers(QDBusConnection::sessionBus(), this);
     m_presence = new Presence(this);
     m_timeFormat = new MDConfItem(QString::fromLatin1(ClockFormat::kKey), this);
@@ -1589,6 +1613,61 @@ void Rustrx::command(const QVariantMap &cmd)
         m_mediaClearAccount = m_cur->key;
     }
     commandTo(m_cur->key, cmd);
+}
+
+// The push pause: with push registered (Foghorn brings a notification for
+// each message), an app left out of front (a cover, or the screen off)
+// stops its sync after Keys::kPushPauseAfterMs instead of syncing all the
+// time; a push, the front or the safety check starts it again. The core
+// refuses while a call, a live location share or a send needs the sync
+// (sync_pause). The stand-in and a push-woken process never pause.
+bool Rustrx::pushPauseFront() const
+{
+    return qGuiApp && qGuiApp->applicationState() == Qt::ApplicationActive
+            && !(m_callState && m_callState->screenLocked());
+}
+
+bool Rustrx::pushPauseWanted(const Account *a) const
+{
+    return a->loggedIn && !a->classicSync && !windowless() && a->push && a->push->available()
+            && a->push->enabled() && a->push->registered()
+            && !QFile::exists(m_dataDir + QLatin1Char('/') + QLatin1String(Keys::kPushPauseOffFile));
+}
+
+void Rustrx::pushPauseUpdate()
+{
+    if (pushPauseFront()) {
+        m_pushPause->stop();
+        for (Account *a : m_accounts)
+            if (a->syncPaused)
+                pushPauseResume(a, "in front");
+        return;
+    }
+    for (const Account *a : m_accounts) {
+        if (pushPauseWanted(a)) {
+            if (!m_pushPause->isActive())
+                m_pushPause->start();
+            return;
+        }
+    }
+}
+
+void Rustrx::pushPauseNow()
+{
+    if (pushPauseFront())
+        return;
+    for (Account *a : m_accounts) {
+        if (a->syncPaused || !pushPauseWanted(a))
+            continue;
+        qInfo() << "push pause: asking account" << a->key;
+        commandTo(a->key, { { "cmd", "sync_pause" } });
+    }
+}
+
+void Rustrx::pushPauseResume(Account *a, const char *why)
+{
+    qInfo() << "push pause: resuming account" << a->key << "for" << why;
+    commandTo(a->key, { { "cmd", "sync_resume" } });
 }
 
 void Rustrx::commandTo(int key, const QVariantMap &cmd)
@@ -2791,8 +2870,30 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         leaveIfNobodyLoggedIn();
     } else if (type == QLatin1String("sync_state")) {
         a->syncState = ev.value("state").toString();
+        // a paused service reports nothing: running means unpaused (also
+        // for a new login's service, which starts unpaused)
+        if (a->syncState == QLatin1String("running"))
+            a->syncPaused = false;
         if (shown)
             emit syncStateChanged();
+    } else if (type == QLatin1String("sync_paused")) {
+        a->syncPaused = ev.value("paused").toBool();
+        if (a->syncPaused) {
+            a->pausedAtMs = QDateTime::currentMSecsSinceEpoch();
+            if (!m_pushPauseCheck->isActive())
+                m_pushPauseCheck->start();
+            qInfo() << "push pause: account" << a->key << "paused";
+        } else {
+            const QString why = ev.value("why").toString();
+            if (why.isEmpty())
+                qInfo() << "push pause: account" << a->key << "syncing";
+            else
+                qInfo().noquote() << "push pause: account" << a->key << "not paused:" << why;
+            // not now (a call, a share, a send), or running again for a push
+            // or the safety check: asked again after the wait while out of front
+            if (!pushPauseFront() && pushPauseWanted(a))
+                m_pushPause->start();
+        }
     } else if (type == QLatin1String("rooms")) {
         // the wait for the GUI thread, before this event's own work
         const qint64 queuedMs = Perf::on() ? Perf::ms() - ev.value("perf_rx").toLongLong() : 0;
@@ -3034,10 +3135,26 @@ Account *Rustrx::startAccount(int key, const QString &dir)
     // a stand-in that covered for push (its registration dropped, then a
     // new one): not wanted once push works for every account, as at its start
     connect(a->push, &UnifiedPush::changed, this, &Rustrx::standInLeaveForPush);
+    // push gone (unregistered, switched off): a paused sync must run again
+    connect(a->push, &UnifiedPush::changed, this, [this, a]() {
+        if (a->syncPaused && !pushPauseWanted(a))
+            pushPauseResume(a, "push changed");
+    });
+    // counts only (read in another client, mostly): a paused sync runs
+    // again so the read room's notification goes now, not at the next
+    // message; pushPauseNow pauses it a minute later
+    connect(a->push, &UnifiedPush::countsPushed, this, [this, a]() {
+        if (a->syncPaused)
+            pushPauseResume(a, "counts push");
+    });
     // a push: the woken process fetches the message; a running app or
     // stand-in has it from its sync anyway
     connect(a->push, &UnifiedPush::pushed, this, [this, a](const QString &roomId, const QString &eventId) {
         emit pushed();
+        // a paused sync runs again and brings the message as usual (its
+        // notification included); pushPauseNow pauses it a minute later
+        if (a->syncPaused)
+            pushPauseResume(a, "push");
         if (!m_handover.pushWake())
             return;
         const QVariantMap cmd{ { "cmd", "push_handle" }, { "room_id", roomId }, { "event_id", eventId } };

@@ -142,6 +142,9 @@ fn sync_state_changed(sent: &mut Option<(&'static str, Option<String>)>, name: &
 impl Core {
     pub(crate) async fn start_sync(&'static self, client: Client) -> Result<()> {
         let generation = self.generation().await;
+        // a pause belongs to the service it stopped: a new login's service
+        // starts unpaused, or its states would go unreported
+        self.sync_paused.store(false, std::sync::atomic::Ordering::SeqCst);
         if matches!(client.sliding_sync_version(), Version::None) {
             let c = client.clone();
             let task = self.rt.spawn(async move {
@@ -210,6 +213,11 @@ impl Core {
                         SyncState::Error(e) => ("error", Some(e.to_string())),
                         _ => ("offline", None),
                     };
+                    // a pause stops the service on purpose: neither a lost
+                    // connection to show nor an error to start again from
+                    if self.sync_paused.load(std::sync::atomic::Ordering::SeqCst) && !matches!(state, SyncState::Running) {
+                        continue;
+                    }
                     // the first value and the stream's first item are mostly
                     // the same state: sent (and logged) once
                     if sync_state_changed(&mut sent, name, &message) {
@@ -788,9 +796,94 @@ impl Core {
     }
 }
 
+/// Why the sync must not pause now, if it must not: a call (ringing or
+/// running, in the WebView or native), a live location share this phone
+/// runs, or a message or file still on its way out. Each needs the sync
+/// (a call's signalling, the share's beacons, the send queue's echoes).
+fn pause_blocked(call: bool, live_share: bool, sending: bool) -> Option<&'static str> {
+    if call {
+        Some("call")
+    } else if live_share {
+        Some("live location")
+    } else if sending {
+        Some("sending")
+    } else {
+        None
+    }
+}
+
+/// Something in the send queue is still being sent: an echo without an
+/// error (one the server refused waits for the user, not for the sync).
+async fn still_sending(client: &Client) -> bool {
+    use matrix_sdk::send_queue::LocalEchoContent;
+    let Ok(echoes) = client.send_queue().local_echoes().await else { return false };
+    echoes.values().flatten().any(|echo| match &echo.content {
+        LocalEchoContent::Event { send_error, .. } => send_error.is_none(),
+        _ => true,
+    })
+}
+
+impl Core {
+    /// "sync_pause": the app is in the background and push brings the
+    /// messages (the app decides when, Rustrx.cpp), so the sync service
+    /// stops. A push or the app in front starts it again ("sync_resume").
+    /// Classic sync and a running call, share or send are left alone.
+    pub(crate) async fn sync_pause(&'static self) -> Result<()> {
+        let service = self.state.lock().await.sync_service.clone();
+        let Some(service) = service else {
+            self.emit(json!({"ev": "sync_paused", "paused": false, "why": "classic sync"}));
+            return Ok(());
+        };
+        let call = self.state.lock().await.call.is_some() || self.rtc.lock().await.occupied();
+        let live_share = !location::kept_load(&self.data_dir.join(location::LIVE_KEPT_FILE)).is_empty();
+        let sending = match self.client().await {
+            Ok(client) => still_sending(&client).await,
+            Err(_) => false,
+        };
+        if let Some(why) = pause_blocked(call, live_share, sending) {
+            tracing::info!(why, "sync pause: not now");
+            self.emit(json!({"ev": "sync_paused", "paused": false, "why": why}));
+            return Ok(());
+        }
+        if !self.sync_paused.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            service.stop().await;
+            tracing::info!("sync pause: paused");
+        }
+        self.emit(json!({"ev": "sync_paused", "paused": true}));
+        Ok(())
+    }
+
+    /// "sync_resume": the sync service again after a pause; nothing to do
+    /// without one.
+    pub(crate) async fn sync_resume(&'static self) -> Result<()> {
+        if self.sync_paused.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            let service = self.state.lock().await.sync_service.clone();
+            if let Some(service) = service {
+                service.start().await;
+            }
+            tracing::info!("sync pause: resumed");
+        }
+        self.emit(json!({"ev": "sync_paused", "paused": false}));
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sync pauses only when nothing needs it, and a call wins over
+    /// the rest in the reason given.
+    /// Planted-bug: drop the `live_share` branch (a share's beacons would
+    /// stop while the app is in the background).
+    #[test]
+    fn the_sync_pauses_only_when_nothing_needs_it() {
+        assert_eq!(pause_blocked(false, false, false), None);
+        assert_eq!(pause_blocked(true, false, false), Some("call"));
+        assert_eq!(pause_blocked(false, true, false), Some("live location"));
+        assert_eq!(pause_blocked(false, false, true), Some("sending"));
+        assert_eq!(pause_blocked(true, true, true), Some("call"));
+    }
 
     /// The same state twice in a row is sent once; a change, a new error
     /// text and a state coming back are sent again.
