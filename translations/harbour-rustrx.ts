@@ -2750,6 +2750,26 @@
         <extracomment>the pill that goes back to the first unread message</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-bt-share-new-photo">
+        <source>Share new photo</source>
+        <extracomment>the pill above the message field that sends the photo just taken with the camera</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-share-new-video">
+        <source>Share new video</source>
+        <extracomment>the pill above the message field that sends the video just taken with the camera</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-bt-add-more">
+        <source>Add more</source>
+        <extracomment>the button that adds more pictures or videos to what is about to be sent</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-he-add-more">
+        <source>Add more</source>
+        <extracomment>the page that adds more pictures or videos to what is about to be sent</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
     <message id="rustrx-la-user-verified">
         <source>Verified.</source>
         <translation type="unfinished"></translation>

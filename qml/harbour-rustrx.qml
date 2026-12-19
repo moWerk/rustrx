@@ -162,6 +162,10 @@ ApplicationWindow {
     // our live location share, while it runs in the background too
     property LiveShare liveShare: LiveShare { }
 
+    // the camera's photo or video last sent or dismissed from the composer's
+    // pill: not offered again, in this room or another
+    property string newMediaGone
+
     // the rows' "3m" age labels follow this clock
     property real now: Date.now()
     Timer { interval: Tunables.ageTickMs; repeat: true; running: Qt.application.active; onTriggered: app.now = Date.now() }
@@ -1806,6 +1810,26 @@ ApplicationWindow {
                 // left on too, as its banner sends it
                 if (request.room_id) rustrx.commandTo(rustrx.accountKey, { cmd: "live_location_stop", room_id: request.room_id })
                 else app.liveShare.stop()
+            } else if (request.ui === "new_media") {
+                // TEST ONLY: "confirm" taps the open room's pill for the new
+                // photo (its confirmation page); "more" its "Add more"; "add"
+                // queues "file" there as a pick from "Add more" does. Nothing
+                // is sent
+                if (request.page === "confirm") {
+                    var room = pageStack.find(function (p) { return p.objectName === "room" })
+                    if (room && room.composer) room.composer.openNewMedia()
+                } else if (request.page === "more") {
+                    if (pageStack.currentPage.addMoreNow) pageStack.currentPage.addMoreNow()
+                } else if (request.page === "add" && request.file) {
+                    var confirm = pageStack.currentPage
+                    if (confirm && confirm.files !== undefined) {
+                        var queued = []
+                        for (var q = 0; q < confirm.files.length; q++) queued.push(String(confirm.files[q]))
+                        if (queued.indexOf(request.file) < 0) queued.push(request.file)
+                        confirm.files = queued
+                        confirm.added = true
+                    }
+                }
             } else if (request.ui === "back") {
                 if (pageStack.depth > 1) pageStack.pop()
             } else if (request.ui === "show_account") {

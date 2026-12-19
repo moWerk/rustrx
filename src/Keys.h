@@ -211,6 +211,9 @@ static const char kSharedDir[] = "shared";
 // saved media: this folder in Pictures, Videos, Music, Documents or
 // Downloads (SaveFolder.h)
 static const char kDownloadDir[] = "Rustrx";
+// a photo or video the camera saved this recently is offered in the room
+// (the composer's pill, NewMedia.h; the author, 12-19)
+static const qint64 kNewMediaAgeMs = 60 * 1000;
 // in the cache: a saved file waits here, in a folder of its own, until it
 // is checked and placed (Media::placeSaved); emptied at every start
 static const char kSaveStagingDir[] = "saving";

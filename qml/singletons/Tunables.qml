@@ -283,6 +283,9 @@ QtObject {
     // wait, then the wait after each of its steps
     readonly property int anchorFirstMs: 300
     readonly property int anchorStepMs: 150
+    // the composer's pill for a photo or video just taken looks again this
+    // often whether it is still new (Keys::kNewMediaAgeMs; the author, 12-19)
+    readonly property int newMediaCheckMs: 10000
     // the wake job holds the device awake this long
     readonly property int wakeHoldMs: 20000
     // a notification's reply waits this long for its account's login,

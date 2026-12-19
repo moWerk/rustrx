@@ -94,6 +94,7 @@ HEADERS += src/Rustrx.h \
     src/ShareCopy.h \
     src/ShareJob.h \
     src/SaveFolder.h \
+    src/NewMedia.h \
     src/PrivateSettings.h \
     src/AppLock.h \
     src/DconfOld.h \

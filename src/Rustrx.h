@@ -661,6 +661,9 @@ public:
     // spoiler: a picture or video covered until tapped (MSC4193)
     Q_INVOKABLE void sendFile(const QString &roomId, const QString &path, const QString &caption = QString(),
                               const QString &threadRoot = QString(), bool spoiler = false);
+    // the photo or video the camera saved in the last minute, {path, video},
+    // or empty (the composer's pill, NewMedia.h)
+    Q_INVOKABLE QVariantMap newCameraMedia() const;
     // pictures and videos as one gallery message (MSC4274; Media::sendGallery)
     Q_INVOKABLE void sendGallery(const QString &roomId, const QStringList &paths, const QString &caption = QString(),
                                  const QString &threadRoot = QString(), bool spoiler = false);
@@ -701,6 +704,10 @@ public:
     // files (pictures prepared as always), the text as the caption of a
     // single file or as its own message
     Q_INVOKABLE void shareTo(int key, const QString &roomId, const QStringList &files, const QString &text);
+    // pictures and videos queued on the confirmation page (the new photo's
+    // pill, "Add more"): one gallery message into a room of any account,
+    // the text its caption
+    Q_INVOKABLE void shareGalleryTo(int key, const QString &roomId, const QStringList &files, const QString &text);
     // how many requests to join an account has open (its notification goes at none)
     Q_INVOKABLE int knockCountIn(int key) const;
     // a mention tapped in the inbox leaves it (RoomLists::dismissInbox);

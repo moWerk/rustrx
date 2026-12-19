@@ -39,6 +39,6 @@ RoomPickerPage {
 
     onPicked: pageStack.push(Qt.resolvedUrl("ConfirmSendPage.qml"), {
         account: account, roomId: roomId, roomName: name, avatarPath: avatarPath, avatarVersion: avatarVersion,
-        files: page.files, text: page.text
+        files: page.files, text: page.text, addMore: true
     })
 }

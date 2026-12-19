@@ -37,7 +37,9 @@
 //    (pages only: each acts on a tap, as when opened by hand; reset_password asks the server at once,
 //    read only) (with "props" for it),
 //    remove_others (the Devices page's pulley entry), jump (a settings item by "file" and "key"));
-//    export_chat: TEST ONLY (0.9.3), the room's Export chat page, started, "on": false without media}
+//    export_chat: TEST ONLY (0.9.3), the room's Export chat page, started, "on": false without media;
+//    new_media: TEST ONLY (0.9.5), "page": confirm, the open room's pill tapped (its confirmation page),
+//    more, its "Add more" choice, or add, "file" queued on the confirmation page as "Add more" queues a pick; never sends}
 //   {"login": "password", "user", "password", "homeserver", "token"}   a login on the shown account (tests with a local server)
 // The two that add an account (ui add_account, login) also need "token":
 // the text in the dev-commands file, at least kMinToken characters. An
@@ -70,7 +72,7 @@ inline QString refusal(const QVariantMap &req, const QString &token = QString())
         { "memory", {}, { "trim" } },
         { "ui", { "activate", "open_room", "settings", "back", "verify_notice", "show_account", "add_account", "message_search",
                   "room_search", "show_event", "join_page", "room_info", "room_tags", "tag_filter", "live_location", "live_stop",
-                  "crypto_page", "export_chat" },
+                  "crypto_page", "export_chat", "new_media" },
           { "room_id", "tab", "account", "token", "term", "open", "on", "server", "minutes", "page", "file", "key", "props", "until" } },
         { "login", { "password" }, { "user", "password", "homeserver", "token" } },
         { "voip", { "place", "answer", "hangup", "camera", "switch", "hold", "status" },

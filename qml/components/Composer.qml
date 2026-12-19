@@ -65,6 +65,12 @@ Column {
     // text put in by code: no typing notice, no draft save
     property bool restoring
 
+    // the room offers the photo or video just taken (the pill above the
+    // field; the room page turns it on)
+    property bool offersNewMedia
+    // that photo or video: {path, video}, or null
+    property var newMedia: null
+
     signal emojiClicked()
     // a message or command went out (the room page then shows the newest
     // messages again, where it showed a date's)
@@ -86,9 +92,13 @@ Column {
 
     width: parent.width
     // what the commands and "@room" may here (app.roomMay): a thread opened
-    // on its own (a notification) asks, the room's page asks as it opens
-    Component.onCompleted: if (rootId.length && !app.roomSettingsById[app.roomSettingsKey(roomId)])
-                               rustrx.command({ cmd: "room_settings", room_id: roomId })
+    // on its own (a notification) asks, the room's page asks as it opens;
+    // and the camera's new photo or video, looked for as the room opens
+    Component.onCompleted: {
+        if (rootId.length && !app.roomSettingsById[app.roomSettingsKey(roomId)])
+            rustrx.command({ cmd: "room_settings", room_id: roomId })
+        checkNewMedia()
+    }
 
     function put(t) {
         restoring = true
@@ -134,6 +144,47 @@ Column {
         var t = input.text
         input.text = t.slice(0, at) + str + t.slice(at)
         input.cursorPosition = at + str.length
+    }
+
+    // the camera's newest photo or video, when it is from the last minute and
+    // was not sent or dismissed yet; looked at on opening the room, on coming
+    // to the front, and every Tunables.newMediaCheckMs while offered
+    function checkNewMedia() {
+        if (!offersNewMedia) { newMedia = null; return }
+        var m = rustrx.newCameraMedia()
+        newMedia = m.path && m.path !== app.newMediaGone ? m : null
+    }
+    // the last look before it goes (ConfirmSendPage): the room, the photo or
+    // video, this field's text as its caption, Send and "Add more"
+    function openNewMedia() {
+        if (!newMedia) return
+        var info = rustrx.roomInfoIn(rustrx.accountKey, roomId) || {}
+        pageStack.push(Qt.resolvedUrl("../pages/ConfirmSendPage.qml"), {
+            account: rustrx.accountKey, roomId: roomId, roomName: info.name || "",
+            avatarPath: info.avatar_path || "", avatarVersion: info.avatar_v || 0,
+            files: [newMedia.path], text: holdsDraft ? input.text.trim() : "",
+            composer: composer, addMore: true
+        })
+    }
+    // sent from there: not offered again, here or in another room
+    function newMediaSent(path) {
+        app.newMediaGone = path
+        if (newMedia && newMedia.path === path) newMedia = null
+    }
+    function dropNewMedia() {
+        if (newMedia) app.newMediaGone = newMedia.path
+        newMedia = null
+    }
+    onOffersNewMediaChanged: checkNewMedia()
+    Connections {
+        target: Qt.application
+        onActiveChanged: if (Qt.application.active) composer.checkNewMedia()
+    }
+    Timer {
+        interval: Tunables.newMediaCheckMs
+        repeat: true
+        running: !!composer.newMedia && Qt.application.active
+        onTriggered: composer.checkNewMedia()
     }
 
     // whatever is in the composer, taken out of it
@@ -915,6 +966,52 @@ Column {
             }
         }
     }
+    }
+
+    // a photo or video just taken: a pill in the look of the room's unread
+    // pill opens its last look before sending (ConfirmSendPage), its cross
+    // on the right drops it (the author, 12-19)
+    Item {
+        visible: !!composer.newMedia
+        width: parent.width
+        height: visible ? newMediaPill.height + Theme.paddingSmall : 0
+        BackgroundItem {
+            id: newMediaPill
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: newMediaLabel.implicitWidth + newMediaCross.width + Theme.paddingLarge + Theme.paddingSmall
+            height: newMediaLabel.implicitHeight + Theme.paddingMedium
+            onClicked: composer.openNewMedia()
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: Theme.rgba(Theme.highlightBackgroundColor, Theme.opacityHigh)
+            }
+            Label {
+                id: newMediaLabel
+                x: Theme.paddingLarge
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.primaryColor
+                text: composer.newMedia && composer.newMedia.video
+                      //: the pill above the message field that sends the video just taken with the camera
+                      //% "Share new video"
+                      ? qsTrId("rustrx-bt-share-new-video")
+                      //: the pill above the message field that sends the photo just taken with the camera
+                      //% "Share new photo"
+                      : qsTrId("rustrx-bt-share-new-photo")
+            }
+            MouseArea {
+                id: newMediaCross
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: crossIcon.width + Theme.paddingLarge
+                onClicked: composer.dropNewMedia()
+                Image {
+                    id: crossIcon
+                    anchors.centerIn: parent
+                    source: "image://theme/icon-s-clear-opaque-cross?" + Theme.primaryColor
+                }
+            }
+        }
     }
 
     // the message replied to, edited or reacted to: tap it or the clear

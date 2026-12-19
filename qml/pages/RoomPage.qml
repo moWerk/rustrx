@@ -1137,6 +1137,7 @@ Page {
                 visible: !page.readOnly
                 roomId: page.roomId
                 drafts: true
+                offersNewMedia: true
                 typing: true
                 packs: page.packs
                 emojiOpen: emojiDock.open

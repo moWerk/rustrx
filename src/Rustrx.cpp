@@ -27,6 +27,7 @@
 #include "Media.h"
 #include "Mp4.h"
 #include "MemProbe.h"
+#include "NewMedia.h"
 #include "OpenCheck.h"
 #include "PrivateSettings.h"
 #include "RoomLists.h"
@@ -1350,6 +1351,16 @@ void Rustrx::shareTo(int key, const QString &roomId, const QStringList &files, c
         commandTo(key, { { "cmd", "send_text" }, { "room_id", roomId }, { "body", text } });
 }
 
+void Rustrx::shareGalleryTo(int key, const QString &roomId, const QStringList &files, const QString &text)
+{
+    if (!account(key) || files.isEmpty())
+        return;
+    if (files.size() == 1)
+        m_media->sendFile(roomId, files.first(), text, QString(), key);
+    else
+        m_media->sendGallery(roomId, files, text, QString(), key, false);
+}
+
 void Rustrx::perf(const QString &step)
 {
     // a room's steps are no start-up steps: a line of their own
@@ -2114,6 +2125,12 @@ void Rustrx::setOwnAvatar(const QString &path)
 void Rustrx::addEmojiFrom(const QString &path, const QString &shortcode, const QVariantMap &pack)
 {
     m_media->addEmojiFrom(path, shortcode, pack);
+}
+
+QVariantMap Rustrx::newCameraMedia() const
+{
+    return NewMedia::newest(NewMedia::cameraDirs(false), NewMedia::cameraDirs(true),
+                            QDateTime::currentMSecsSinceEpoch(), Keys::kNewMediaAgeMs);
 }
 
 QString Rustrx::emojiCropPath() const
