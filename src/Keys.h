@@ -267,12 +267,13 @@ static const int kTrimAfterMs = 3000;
 // push, the front or the safety check starts it again. The safety check
 // looks every kPushPauseCheckMs and resumes at the first check after
 // kPushPauseSafetyMs of wall time (only while the phone is awake: a timer
-// does not wake a sleeping phone). The file in the data folder switches
-// the pause off, for tests.
+// does not wake a sleeping phone). Settings > App > Notifications switches
+// the pause off (kPushPause, on by default).
 static const int kPushPauseAfterMs = 60 * 1000;
 static const qint64 kPushPauseSafetyMs = 30 * 60 * 1000;
 static const int kPushPauseCheckMs = 5 * 60 * 1000;
-static const char kPushPauseOffFile[] = "push-pause-off";
+static const char kPushPause[] = "pushPause";
+static const bool kPushPauseDefault = true;
 // a push-woken process quits this long after the last push, at the latest
 // after kPushMaxLifeMs; a classic call ringing there holds both, and the
 // process quits kPushIdleMs after its ring ended; a notification reply it

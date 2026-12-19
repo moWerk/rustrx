@@ -28,6 +28,7 @@
 #include "Mp4.h"
 #include "MemProbe.h"
 #include "NewMedia.h"
+#include "PushPause.h"
 #include "OpenCheck.h"
 #include "PrivateSettings.h"
 #include "RoomLists.h"
@@ -1643,9 +1644,31 @@ bool Rustrx::pushPauseFront() const
 
 bool Rustrx::pushPauseWanted(const Account *a) const
 {
-    return a->loggedIn && !a->classicSync && !windowless() && a->push && a->push->available()
-            && a->push->enabled() && a->push->registered()
-            && !QFile::exists(m_dataDir + QLatin1Char('/') + QLatin1String(Keys::kPushPauseOffFile));
+    return PushPause::wanted(pushPause(), a->loggedIn, a->classicSync, windowless(),
+                             a->push && a->push->available() && a->push->enabled() && a->push->registered());
+}
+
+// the switch in Settings > App > Notifications (on by default): off, a
+// paused sync runs again at once and none pauses after
+bool Rustrx::pushPause() const
+{
+    return m_settings.value(QLatin1String(Keys::kPushPause), Keys::kPushPauseDefault).toBool();
+}
+
+void Rustrx::setPushPause(bool on)
+{
+    if (on == pushPause())
+        return;
+    m_settings.setValue(QLatin1String(Keys::kPushPause), on);
+    if (!on) {
+        m_pushPause->stop();
+        for (Account *a : m_accounts)
+            if (a->syncPaused)
+                pushPauseResume(a, "switched off");
+    } else {
+        pushPauseUpdate();
+    }
+    emit settingsChanged();
 }
 
 void Rustrx::pushPauseUpdate()

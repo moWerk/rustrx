@@ -245,8 +245,10 @@ phone can rest while Foghorn holds the one connection.
   (`sync_pause_lock`), and a resume that comes while a pause is still in
   its checks wins (`resume_seq`), so a push at the pause's minute is not
   lost.
-- **The off switch for tests.** A file `push-pause-off` in the data
-  folder (`Keys::kPushPauseOffFile`) switches the pause off.
+- **The off switch.** Settings > App > Notifications, "Pause the
+  connection while out of view", shown only with push chosen; on by
+  default (`Keys::kPushPause` in Rustrx's own settings file). Off, a paused
+  sync runs again at once and none pauses after.
 - **A dead push channel.** A paused sync relies on push. The safety check
   looks every five minutes (`Keys::kPushPauseCheckMs`) and resumes a sync
   paused for half an hour of wall time (`Keys::kPushPauseSafetyMs`). It is

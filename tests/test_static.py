@@ -2366,7 +2366,7 @@ def test_the_app_tab_is_sorted_by_where_a_setting_acts():
             got[section].append(m.group(2))
     want = {
         # ringtone and message-sound: 0.9.3 (D2), placed for the author's yes
-        "rustrx-se-notifications": ["closed-mode", "notify-reply", "notify-reactions", "notify-emoji",
+        "rustrx-se-notifications": ["closed-mode", "push-pause", "notify-reply", "notify-reactions", "notify-emoji",
                                     "notify-joins", "ringtone", "message-sound", "background-line"],
         "rustrx-se-chat-view": ["avatar-corners", "chat-text-size", "formatted-messages", "typing-above-input",
                                 "read-markers", "hide-changes", "hide-joins", "hide-invites", "hide-knocks",

@@ -2094,9 +2094,9 @@
             <translation>Keine Benachrichtigungen</translation>
         </message>
         <message id="rustrx-la-push-active">
-            <source>Through Foghorn and %1: nothing of Rustrx keeps running, and an open Rustrx pauses its connection a minute after it leaves the front (a cover, or the screen off). The gateway and the push server see when a message comes and for which room, never what it says.</source>
+            <source>Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says.</source>
             <extracomment>%1 the push gateway's host</extracomment>
-            <translation>Über Foghorn und %1: nichts von Rustrx läuft weiter, und ein offenes Rustrx pausiert seine Verbindung eine Minute, nachdem es den Vordergrund verlässt (als Cover oder bei dunklem Bildschirm). Gateway und Push-Server sehen, wann eine Nachricht kommt und für welchen Raum, nie ihren Inhalt.</translation>
+            <translation>Über Foghorn und %1: nichts von Rustrx läuft weiter. Gateway und Push-Server sehen, wann eine Nachricht kommt und für welchen Raum, nie ihren Inhalt.</translation>
         </message>
         <message id="rustrx-la-push-setting-up">
             <source>Setting up: %1</source>
@@ -2666,6 +2666,14 @@
             <source>Mark as read</source>
             <extracomment>notification button: keep it as short as you can, a notification's buttons stand in one row only while all of them fit</extracomment>
             <translation>gelesen</translation>
+        </message>
+        <message id="rustrx-la-push-pause">
+            <source>Pause the connection while out of view</source>
+            <translation>Verbindung im Hintergrund pausieren</translation>
+        </message>
+        <message id="rustrx-la-push-pause-hint">
+            <source>An open Rustrx stops its own connection a minute after it leaves the front (a cover, or the screen off) and lets push bring the messages. This saves battery. When off, an open Rustrx stays connected all the time.</source>
+            <translation>Ein offenes Rustrx beendet seine eigene Verbindung eine Minute, nachdem es den Vordergrund verlässt (als Cover oder bei dunklem Bildschirm), und lässt Push die Nachrichten bringen. Das spart Akku. Wenn aus, bleibt ein offenes Rustrx die ganze Zeit verbunden.</translation>
         </message>
         <message id="rustrx-la-notify-reply">
             <source>Reply in notifications</source>

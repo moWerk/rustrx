@@ -2094,7 +2094,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-push-active">
-        <source>Through Foghorn and %1: nothing of Rustrx keeps running, and an open Rustrx pauses its connection a minute after it leaves the front (a cover, or the screen off). The gateway and the push server see when a message comes and for which room, never what it says.</source>
+        <source>Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says.</source>
         <extracomment>%1 the push gateway&apos;s host</extracomment>
         <translation type="unfinished"></translation>
     </message>
@@ -2665,6 +2665,14 @@
     <message id="rustrx-me-notification-read">
         <source>Mark as read</source>
             <extracomment>notification button: keep it as short as you can, a notification's buttons stand in one row only while all of them fit</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-push-pause">
+        <source>Pause the connection while out of view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-push-pause-hint">
+        <source>An open Rustrx stops its own connection a minute after it leaves the front (a cover, or the screen off) and lets push bring the messages. This saves battery. When off, an open Rustrx stays connected all the time.</source>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-notify-reply">

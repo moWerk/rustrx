@@ -100,7 +100,7 @@ SilicaFlickable {
                          : qsTrId("rustrx-la-push-waiting"))
                       : rustrx.push.active
                       //: %1 the push gateway's host
-                      //% "Through Foghorn and %1: nothing of Rustrx keeps running, and an open Rustrx pauses its connection a minute after it leaves the front (a cover, or the screen off). The gateway and the push server see when a message comes and for which room, never what it says."
+                      //% "Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says."
                       ? qsTrId("rustrx-la-push-active").arg(rustrx.push.gatewayHost)
                       : rustrx.push.blocked
                       //: push hint, shown in red: another app owns the push connector's bus name
@@ -134,6 +134,20 @@ SilicaFlickable {
             descriptionColor: rustrx.push.blocked && currentIndex >= 0 && currentIndex < choices.length
                               && choices[currentIndex].value === "push"
                               ? Theme.errorColor : (down ? palette.secondaryHighlightColor : palette.secondaryColor)
+        }
+
+        // only with push, the pause's subject (#8): the stand-in and no
+        // notifications never pause
+        TextSwitch {
+            objectName: "push-pause"
+            visible: rustrx.push.available && rustrx.push.enabled
+            //% "Pause the connection while out of view"
+            text: qsTrId("rustrx-la-push-pause")
+            //% "An open Rustrx stops its own connection a minute after it leaves the front (a cover, or the screen off) and lets push bring the messages. This saves battery. When off, an open Rustrx stays connected all the time."
+            description: qsTrId("rustrx-la-push-pause-hint")
+            checked: rustrx.pushPause
+            automaticCheck: false
+            onClicked: rustrx.pushPause = !rustrx.pushPause
         }
 
         TextSwitch {

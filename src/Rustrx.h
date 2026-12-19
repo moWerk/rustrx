@@ -283,6 +283,8 @@ class Rustrx : public QObject, protected QDBusContext
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY settingsChanged)
     // calls through the server's relay only (Settings > Privacy)
     Q_PROPERTY(bool callsRelayOnly READ callsRelayOnly WRITE setCallsRelayOnly NOTIFY settingsChanged)
+    // the push pause (Settings > App > Notifications), on by default
+    Q_PROPERTY(bool pushPause READ pushPause WRITE setPushPause NOTIFY settingsChanged)
     // a public STUN server for classic calls where the server has no relay (off by default)
     Q_PROPERTY(bool callsFallbackStun READ callsFallbackStun WRITE setCallsFallbackStun NOTIFY settingsChanged)
     // the lists show only rooms whose name or address contains this (not kept)
@@ -471,6 +473,8 @@ public:
     void setLowOnly(bool on);
     bool debugLog() const;
     void setDebugLog(bool on);
+    bool pushPause() const;
+    void setPushPause(bool on);
     bool callsRelayOnly() const;
     void setCallsRelayOnly(bool on);
     bool callsFallbackStun() const;
