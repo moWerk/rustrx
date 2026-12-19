@@ -674,6 +674,35 @@ private slots:
         QCOMPARE(m_fake->tokens.size(), 2);
     }
 
+    // A push with counts only (a room read in another client) is told
+    // apart from a message's: a paused sync wakes for it, so the read
+    // room's notification goes at once (2026-12-17). Planted-bugs: countsPushed
+    // for a message's push too; none for counts only.
+    void countsOnlyPushIsToldApart()
+    {
+        startFake();
+        const QString d = dir("counts");
+        write(d, kLive);
+        UnifiedPush up(d);
+        QVERIFY(up.exportConnector());
+        up.loggedIn();
+        QTRY_COMPARE_WITH_TIMEOUT(m_fake->tokens, QStringList{ QStringLiteral("t1") }, 5000);
+        QSignalSpy counts(&up, &UnifiedPush::countsPushed);
+        QSignalSpy pushed(&up, &UnifiedPush::pushed);
+        UnifiedPush::dispatchMessage({ { "token", QStringLiteral("t1") },
+                                       { "message", QByteArray(R"({"notification":{"counts":{"unread":0}}})") } });
+        QCOMPARE(counts.size(), 1);
+        QCOMPARE(pushed.size(), 0);
+        UnifiedPush::dispatchMessage({ { "token", QStringLiteral("t1") },
+                                       { "message", QByteArray(R"({"notification":{"room_id":"!r:x","event_id":"$e","counts":{"unread":1}}})") } });
+        QCOMPARE(counts.size(), 1);
+        QCOMPARE(pushed.size(), 1);
+        // another app's token: neither
+        UnifiedPush::dispatchMessage({ { "token", QStringLiteral("other") }, { "message", QByteArray("{}") } });
+        QCOMPARE(counts.size(), 1);
+        QCOMPARE(pushed.size(), 1);
+    }
+
     // The pusher found missing before the distributor's lookup is in (a
     // start right after another Rustrx): the renewal waits for it instead
     // of setting the dead endpoint again. Planted-bug: the old endpoint's

@@ -2094,7 +2094,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-la-push-active">
-        <source>Through Foghorn and %1: nothing of Rustrx keeps running. The gateway and the push server see when a message comes and for which room, never what it says.</source>
+        <source>Through Foghorn and %1: nothing of Rustrx keeps running, and an open Rustrx pauses its connection a minute after it leaves the front (a cover, or the screen off). The gateway and the push server see when a message comes and for which room, never what it says.</source>
         <extracomment>%1 the push gateway&apos;s host</extracomment>
         <translation type="unfinished"></translation>
     </message>
