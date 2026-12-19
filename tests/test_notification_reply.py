@@ -174,3 +174,38 @@ def test_the_signal_wait_fits_the_units_stop():
     stop = int(_re.search(r"TimeoutStopSec=(\d+)", unit).group(1))
     assert hold + shutdown + hangup + delay < stop * 1000
     assert "systemctl-user --no-block try-restart harbour-rustrx.service" in read("rpm/harbour-rustrx.spec")
+
+
+# --- one's own latest event is not the news (2026-12-17) ---
+
+def test_a_notification_does_not_show_ones_own_latest_event():
+    """A message and one's own reaction from another device came in with
+    one sync (the push pause catching up): the room's preview was the
+    reaction, and in a direct chat, where the preview has no sender, the
+    notification read as the other side's. notify() shows the count then.
+    Planted-bug: the latest_own guard dropped from notify(); the row without
+    latest_own."""
+    svc = read("qml/Service.qml")
+    assert "var shown = fresh !== false && !info.latest_own" in svc
+    assert 'var last = shown ? lineText(info) : ""' in svc
+    row = (ROOT / "core/src/serialize.rs").read_text(encoding="utf-8")
+    assert '"latest_own": latest_is_own(room),' in row
+
+
+def test_a_notification_without_its_message_gets_it_quietly():
+    """A voice message still encrypted when the wait ran out: the room's
+    newest was one's own earlier message, shown as the notification
+    (2026-12-17). The count goes with the banner (fresh false from
+    RoomLists), the message's text follows in place without a second
+    banner or sound (latestCame).
+    Planted-bugs: onNewMessages without fresh; notifyLatest without
+    noPreview; no onLatestCame."""
+    svc = read("qml/Service.qml")
+    assert "service.notify(account, roomId, roomName, count, fresh)" in svc
+    assert "onLatestCame: service.notifyLatest(account, roomId)" in svc
+    latest = svc[svc.index("function notifyLatest("):]
+    latest = latest[:latest.index("\n    }\n")]
+    assert "noPreview(n)" in latest
+    assert "publishRoom(n, account, roomId, latest)" in latest
+    assert latest.index("noPreview(n)") < latest.index("publishRoom(")
+

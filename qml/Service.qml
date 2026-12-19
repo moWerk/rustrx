@@ -111,8 +111,10 @@ Item {
             if (service.accountSilent(account)) return
             if (!rustrx.standIn && Qt.application.state === Qt.ApplicationActive && !rustrx.screenLocked && !service.appLocked
                     && account === rustrx.accountKey && roomId === rustrx.openRoomId) return
-            service.notify(account, roomId, roomName, count)
+            service.notify(account, roomId, roomName, count, fresh)
         }
+        // the message a notification went without came: its text in place
+        onLatestCame: service.notifyLatest(account, roomId)
         // read here or in another client: the banner and its line go
         onRoomRead: { service.closeNotification(account, roomId); service.closeJoins(account, roomId) }
         // the notification's "Mark as read": it goes at once, the receipt
@@ -441,17 +443,26 @@ Item {
         return n
     }
     // count: the room's own notification count, as the server and the SDK
-    // have it (a push before it, counted here, is replaced by it)
-    function notify(account, roomId, roomName, count) {
+    // have it (a push before it, counted here, is replaced by it); fresh
+    // false: the room's newest message is not the one counted (still
+    // encrypted, or one's own), so the count only, its text once it comes
+    // (notifyLatest)
+    function notify(account, roomId, roomName, count, fresh) {
         if (holdsLine(account, roomId)) {
             heldLines[noteKey(account, roomId)] = { roomName: roomName, count: count }
             console.log("notify: held while the room rings, account", account)
             return
         }
-        console.log("notify:", count, "account", account)
         var n = roomNote(account, roomId)
         var info = rustrx.roomInfoIn(account, roomId)
-        var last = (info.preview_sender && chatDetails ? info.preview_sender + ": " : "") + (info.preview || "")
+        // the latest event one's own (a reaction from another device, mostly,
+        // come in with the message it answers): not the news, the count says
+        // it; in a direct chat the preview has no sender, so it read as the
+        // other side's (2026-12-17)
+        var shown = fresh !== false && !info.latest_own
+        console.log("notify:", count, "account", account, "text:",
+                    shown ? "newest" : info.latest_own ? "count, newest own" : "count, newest not there yet")
+        var last = shown ? lineText(info) : ""
         var pending = count
         roomPending[noteKey(account, roomId)] = pending
         var latest = info.latest_event_id || ""
@@ -465,6 +476,25 @@ Item {
         n.body = last.length && notifyText ? last : qsTrId("rustrx-no-new-messages", pending)
         n.previewBody = n.body
         n.itemCount = pending
+        publishRoom(n, account, roomId, latest)
+    }
+    function lineText(info) {
+        return (info.preview_sender && chatDetails ? info.preview_sender + ": " : "") + (info.preview || "")
+    }
+    // the newest message a notification went without is there: its line
+    // shows it, quietly (its banner and sound came with the count)
+    function notifyLatest(account, roomId) {
+        var n = roomNotifications[noteKey(account, roomId)]
+        if (!n || holdsLine(account, roomId)) return
+        var info = rustrx.roomInfoIn(account, roomId)
+        var last = info.latest_own ? "" : lineText(info)
+        console.log("notify: its newest message came, account", account)
+        if (!last.length || !notifyText) return
+        var latest = info.latest_event_id || ""
+        n.remoteActions = roomActions(account, roomId, latest)
+        n.icon = senderIcon(info, "")
+        n.body = last
+        noPreview(n)
         publishRoom(n, account, roomId, latest)
     }
     // an invitation: a banner, also while Rustrx is in front (they are easy

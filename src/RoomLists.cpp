@@ -1244,13 +1244,26 @@ void RoomLists::updateTargets()
         targets();
 }
 
+// a short tag for the log: which room or event, not its id
+static QString tagOf(const QString &id)
+{
+    return QString::number(qHash(id) & 0xffffff, 16).rightJustified(6, QLatin1Char('0'));
+}
+
 // a room's count rose: told at once when its newest message changed with
-// it, else once that message arrives (or after a short wait)
-void RoomLists::announce(const QString &id, const QString &name, int n, const QString &latest)
+// it, else once that message arrives (or after a short wait). Fresh only
+// with a message that is someone else's: else the notification shows the
+// count, and its text once the message comes (latestCame)
+void RoomLists::announce(const QString &id, const QString &name, int n, const QString &latest, bool own)
 {
     if (latest != m_latestSeen.value(id) || latest.isEmpty()) {
         m_awaitLatest.remove(id);
-        m_pendingSignals.append([this, id, name, n]() { emit newMessages(id, name, n); });
+        const bool fresh = !latest.isEmpty() && !own;
+        if (fresh)
+            m_lateLatest.remove(id);
+        else
+            m_lateLatest.insert(id, own ? latest : QString());
+        m_pendingSignals.append([this, id, name, n, fresh]() { emit newMessages(id, name, n, fresh); });
         return;
     }
     m_awaitLatest.insert(id, qMakePair(name, n));
@@ -1291,20 +1304,38 @@ void RoomLists::commitTotals(const Totals &t)
 
 // the count rose: announced; it fell to none: read (and no longer awaited,
 // or the wait would still announce it); else the awaited newest message
-// came
+// came, or the one a notification went without
 void RoomLists::noteNotifications(const Row &r)
 {
     const int was = m_notificationCounts.value(r.id, -1);
     const QString id = r.id, name = r.name;
     const int n = r.notifications;
-    const QString latest = r.row.toMap().value(QStringLiteral("latest_event_id")).toString();
+    const QVariantMap row = r.row.toMap();
+    const QString latest = row.value(QStringLiteral("latest_event_id")).toString();
+    const bool own = row.value(QStringLiteral("latest_own")).toBool();
+    const bool changed = latest != m_latestSeen.value(id);
     if (was >= 0 && n > was)
-        announce(id, name, n, latest);
+        announce(id, name, n, latest, own);
     else if (was > 0 && n == 0) {
         m_awaitLatest.remove(id);
+        m_lateLatest.remove(id);
         m_pendingSignals.append([this, id]() { emit roomRead(id); });
-    } else if (m_awaitLatest.contains(id) && latest != m_latestSeen.value(id))
-        announce(id, name, n, latest);
+    } else if (m_awaitLatest.contains(id) && changed)
+        announce(id, name, n, latest, own);
+    // a notification posted without its message: told once someone else's
+    // newest is there, compared with what it was posted with (not with the
+    // last row: rows in between must not hide it)
+    const auto late = m_lateLatest.constFind(id);
+    if (late != m_lateLatest.constEnd()) {
+        const bool came = !latest.isEmpty() && !own && latest != late.value();
+        qInfo().noquote() << "notify: waiting room" << tagOf(id) << "count" << was << "->" << n
+                          << "newest" << (latest.isEmpty() ? QStringLiteral("none") : tagOf(latest))
+                          << (own ? "own" : "theirs") << (came ? "-> came" : "");
+        if (came) {
+            m_lateLatest.remove(id);
+            m_pendingSignals.append([this, id]() { emit latestCame(id); });
+        }
+    }
     m_notificationCounts.insert(id, n);
     m_latestSeen.insert(id, latest);
     notePushExpected(r);
@@ -1322,8 +1353,10 @@ void RoomLists::flushAwaited()
 {
     const auto waiting = m_awaitLatest;
     m_awaitLatest.clear();
-    for (auto it = waiting.cbegin(); it != waiting.cend(); ++it)
-        emit newMessages(it.key(), it.value().first, it.value().second);
+    for (auto it = waiting.cbegin(); it != waiting.cend(); ++it) {
+        m_lateLatest.insert(it.key(), m_latestSeen.value(it.key()));
+        emit newMessages(it.key(), it.value().first, it.value().second, false);
+    }
 }
 
 void RoomLists::flushSignals()
@@ -1384,6 +1417,7 @@ void RoomLists::clear()
     m_serverCounts.clear();
     m_latestSeen.clear();
     m_awaitLatest.clear();
+    m_lateLatest.clear();
     m_roomsById.clear();
     if (m_displayOnly)
         return;

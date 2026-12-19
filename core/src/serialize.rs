@@ -173,6 +173,23 @@ pub(crate) async fn direct_call_room(room: &Room) -> bool {
     room.is_direct().await.unwrap_or(false) && room.joined_members_count() <= 2
 }
 
+/// Whether the room's latest event is one's own, sent here or from another
+/// device: a notification must not show it as the news (Service.qml's
+/// notify; 2026-12-17: one's own reaction, sent from another device, came in
+/// with the message it answered and read as the other side's in a DM, where
+/// the preview has no sender).
+pub(crate) fn latest_is_own(room: &Room) -> bool {
+    match room.latest_event() {
+        LatestEventValue::Remote(ev) => own_sender(ev.sender().as_ref().map(|s| s.as_str()), room.own_user_id().as_str()),
+        LatestEventValue::LocalIsSending(_) | LatestEventValue::LocalHasBeenSent { .. } | LatestEventValue::LocalCannotBeSent(_) => true,
+        _ => false,
+    }
+}
+
+fn own_sender(sender: Option<&str>, own: &str) -> bool {
+    sender == Some(own)
+}
+
 pub(crate) async fn preview(room: &Room, is_dm: bool) -> (Option<Preview>, Option<String>, Option<OwnedMxcUri>) {
     let value = room.latest_event();
     let (text, sender) = match &value {
@@ -505,6 +522,7 @@ pub(crate) async fn room_json(room: &Room, avatar_dir: &std::path::Path, setting
         "preview_args": preview.as_ref().map(|p| p.args.as_slice()).filter(|a| !a.is_empty()),
         "preview_sender": preview_sender,
         "preview_sender_own": preview.as_ref().is_some_and(|p| p.own),
+        "latest_own": latest_is_own(room),
         "preview_sender_avatar": sender_avatar.map(|f| f.to_string_lossy().into_owned()),
         "topic": room.topic(),
         "alias": room.canonical_alias().map(|a| a.to_string()),
@@ -1603,6 +1621,16 @@ fn poll_disclosed(kind: &PollKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The latest event is one's own only when its sender is this account.
+    /// Planted-bug: compare with `!=` (every other person's message would
+    /// lose its text in the notification, one's own would show).
+    #[test]
+    fn the_latest_event_is_ones_own_by_its_sender() {
+        assert!(own_sender(Some("@me:example.org"), "@me:example.org"));
+        assert!(!own_sender(Some("@them:example.org"), "@me:example.org"));
+        assert!(!own_sender(None, "@me:example.org"));
+    }
     use crate::consts::PREVIEW_CHARS;
 
     /// An invitation's reason: one line, capped, blank is none.

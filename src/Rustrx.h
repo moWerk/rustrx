@@ -896,7 +896,10 @@ signals:
     void mediaExported(const QString &eventId, const QString &path);
     // count: the room's notifications now; account: whose room (every
     // account's lists notify, the shown one's and the others')
-    void newMessages(const QString &roomId, const QString &roomName, int count, int account);
+    // fresh: the notification may show the room's newest message (else
+    // the count, and latestCame once that message is there)
+    void newMessages(const QString &roomId, const QString &roomName, int count, int account, bool fresh);
+    void latestCame(const QString &roomId, int account);
     void markReadRequested(const QString &roomId, int account);
     // the users this account ignores: {user_id, name}
     void ignoredUsers(const QVariantList &users);

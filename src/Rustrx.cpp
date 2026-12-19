@@ -3007,9 +3007,10 @@ Account *Rustrx::startAccount(int key, const QString &dir)
             [this, a](const QString &roomId, const QString &roomName, bool isSpace, const QString &name, const QString &reason) {
         emit newKnock(roomId, roomName, isSpace, name, reason, a->key);
     });
-    connect(lists, &RoomLists::newMessages, this, [this, a](const QString &roomId, const QString &roomName, int count) {
-        emit newMessages(roomId, roomName, count, a->key);
+    connect(lists, &RoomLists::newMessages, this, [this, a](const QString &roomId, const QString &roomName, int count, bool fresh) {
+        emit newMessages(roomId, roomName, count, a->key, fresh);
     });
+    connect(lists, &RoomLists::latestCame, this, [this, a](const QString &roomId) { emit latestCame(roomId, a->key); });
     // a message the homeserver pushed: its push should come (a dead push
     // channel, docs/PUSH.md)
     connect(lists, &RoomLists::pushExpected, this, [this, a]() {

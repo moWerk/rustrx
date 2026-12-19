@@ -977,6 +977,76 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(heard.size(), 3, Keys::kNotifyLatestWaitMs + 1000);
     }
 
+    // A notification without the room's newest message (the wait ran out:
+    // a voice message still encrypted showed one's own earlier message,
+    // 2026-12-17; or the newest is one's own) goes with the count, not fresh,
+    // and that message is told once it is the newest: once, never one's
+    // own, not after the room was read. Planted-bugs: fresh without the own
+    // check in announce(); flushAwaited without m_lateLatest.insert; the
+    // read branch without m_lateLatest.remove; came compared with the last
+    // row instead of the posted message; flushAwaited posting "".
+    void lateMessageIsToldOnce()
+    {
+        Lists l(dir("late"), { QString(), QVariant(), QVariant() });
+        QStringList heard;
+        QObject::connect(l.lists.get(), &RoomLists::newMessages, [&](const QString &id, const QString &, int n, bool fresh) {
+            heard << QStringLiteral("new %1:%2:%3").arg(id).arg(n).arg(fresh ? "fresh" : "count");
+        });
+        QObject::connect(l.lists.get(), &RoomLists::latestCame, [&](const QString &id) { heard << "came " + id; });
+        // each row a new one, as the core sends a room again (its time
+        // moves on): an unchanged row is not looked at again
+        int ts = 0;
+        const auto set = [&](int n, const QString &latest, bool own) {
+            l.lists->setRooms({ room("!r", { { "notifications", n }, { "latest_event_id", latest }, { "latest_own", own },
+                                             { "ts", ++ts } }) });
+        };
+        set(0, "$mine", true);
+        // the voice message counted, still encrypted: the newest is one's own
+        set(1, "$mine", true);
+        QCOMPARE(heard, QStringList());
+        QTRY_COMPARE_WITH_TIMEOUT(heard, QStringList({ "new !r:1:count" }), Keys::kNotifyLatestWaitMs + 1000);
+        set(1, "$voice", false);
+        QCOMPARE(heard, QStringList({ "new !r:1:count", "came !r" }));
+        set(1, "$voice2", false);
+        QCOMPARE(heard.size(), 2);
+        // a message and one's own reply in one sync: the newest is one's own
+        heard.clear();
+        set(2, "$reply", true);
+        QCOMPARE(heard, QStringList({ "new !r:2:count" }));
+        set(2, "$reply2", true);
+        QCOMPARE(heard.size(), 1);
+        set(2, "$theirs", false);
+        QCOMPARE(heard, QStringList({ "new !r:2:count", "came !r" }));
+        // rows in between do not hide it: compared with what the
+        // notification was posted with (19:10 on the phone: the newest went
+        // from one's own to theirs and nothing was told)
+        heard.clear();
+        set(3, "$again", true);
+        set(3, "$again2", true);
+        set(3, "$again2", false);
+        QCOMPARE(heard, QStringList({ "new !r:3:count", "came !r" }));
+        set(2, "$again2", false);
+        set(0, "$again2", false);
+        // read before the message came: nothing more
+        heard.clear();
+        set(3, "$mine", true);
+        set(0, "$mine", true);
+        set(0, "$later", false);
+        QCOMPARE(heard, QStringList({ "new !r:3:count" }));
+        // someone else's newest with the count: fresh
+        set(1, "$hello", false);
+        QCOMPARE(heard, QStringList({ "new !r:3:count", "new !r:1:fresh" }));
+        // the wait ran out on someone else's older message: told only when
+        // a newer one comes, not for the one it showed
+        heard.clear();
+        set(2, "$hello", false);
+        QTRY_COMPARE_WITH_TIMEOUT(heard, QStringList({ "new !r:2:count" }), Keys::kNotifyLatestWaitMs + 1000);
+        set(2, "$hello", false);
+        QCOMPARE(heard.size(), 1);
+        set(2, "$newer", false);
+        QCOMPARE(heard, QStringList({ "new !r:2:count", "came !r" }));
+    }
+
     // A room read while its count waits for the newest message is read:
     // the wait running out must not announce it after all, whether the
     // read came as a full sort or as a delta. Planted-bug: drop
