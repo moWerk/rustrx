@@ -658,8 +658,8 @@ instead of looking at what other clients do:
 ## Credits
 
 Thanks for bug reports and ideas to Brill, Cahoots, davodego, doctorflynt, dodoradio,
-finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy, Paludan,
-poetaster, projectmoon, Sharks and Tealk. Some of them did more:
+dopi04, finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy,
+Paludan, poetaster, projectmoon, raketti, Sharks and Tealk. Some of them did more:
 
 - **dodoradio** tested nearly every build and designed much of Rustrx with
   the author.

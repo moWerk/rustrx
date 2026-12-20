@@ -33,11 +33,10 @@ typedef struct _GstElement GstElement;
 // (2026-12-11, the C2: muted for the whole hold in "player", never in
 // "aliencall"; docs/CALLS.md, "The earpiece"). A stream of ours without
 // a resource set goes by the xpolicy rule: role phone, "aliencall".
-// Since 0.9.4 the process's resource set is of the class "aliencall"
-// (main.cpp, NEMO_RESOURCE_CLASS_OVERRIDE), so a voice message or a video
-// no longer turns a later call to "player" either; the ringback stays
-// out of Qt Multimedia all the same (a set made for it is held for the
-// whole run).
+// In 0.9.4 and 0.9.5 the process's set had the class "aliencall"; since
+// 0.9.5.1 it is "player" again (the volume keys, Service.qml), and a
+// voice message or a video turns a later call to "player" as through
+// 0.9.3. The ringback stays out of Qt Multimedia all the same.
 //
 // Made only while it rings (a Loader): each play() plays the file once
 // from its start on the same stream, which stays open and is paused

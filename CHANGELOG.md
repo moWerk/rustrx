@@ -5,6 +5,16 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.5.1 (2026-12-20)
+
+**The volume keys reach voice messages, audio files and videos again.**
+Since 0.9.4 whatever Rustrx played counted as a call to the phone's audio
+policy, so the volume keys set the ringtone or call volume and the
+sound stayed at one fixed level. Now it plays as media again. Thanks to
+dopi04 in the forum. The price: as before 0.9.4, once something played
+in Rustrx, a clock alarm or a cellular call ringing during a Matrix call
+can mute the other side while it rings.
+
 ## 0.9.5 (2026-12-19)
 
 Two wishes of the author and two pull requests by Paludan.

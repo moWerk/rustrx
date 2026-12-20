@@ -622,7 +622,8 @@ ApplicationWindow {
     // this is not. Not a SoundEffect either: Qt Multimedia's first sound
     // puts all the app's streams, the calls' too, in the group of its
     // resource class for as long as the app runs, "player" through 0.9.3,
-    // "aliencall" since 0.9.4 (src/CallTone.h)
+    // "aliencall" in 0.9.4 and 0.9.5, "player" again since 0.9.5.1
+    // (Service.qml, src/CallTone.h)
     // made only while it rings: an open "phone" stream stays in the call
     // group, paused, as long as the sound exists
     Loader {

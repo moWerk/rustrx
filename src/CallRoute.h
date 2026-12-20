@@ -46,10 +46,10 @@ struct timeval;
 // the call where it belongs; afterwards everything goes back as it was.
 // The call's streams join the policy's "aliencall" group (App Support's
 // calls) by the rule rpm/harbour-rustrx-xpolicy.conf installs, so the
-// policy leaves them there; Qt Multimedia's resource set (a voice
-// message, a video, the tone picker) is of the class "aliencall" since
-// 0.9.4 (main.cpp), so it keeps them there too (docs/CALLS.md "The
-// earpiece"); the moves below hold in "player" as well. A phone without a communication mode (the
+// policy leaves them there until Qt Multimedia's set (a voice message, a
+// video, the tone picker; the class "player") takes the app's group over
+// for the rest of the run (Service.qml) (docs/CALLS.md "The earpiece"); the moves
+// below hold in "player" as well. A phone without a communication mode (the
 // mainline Pro¹-X) keeps its own profiles for earpiece and loudspeaker.
 // The choices are in CallRoutePlan.h.
 //

@@ -2753,14 +2753,23 @@ def test_a_quiet_push_line_is_alerted_before_the_process_leaves():
     assert "publishRoom(n, account, roomId, early.eventId)" in fn
 
 
-def test_qt_multimedia_resource_class_is_aliencall():
-    """Qt Multimedia's resource set (a voice message, a video, the tone
-    picker) is of the class aliencall, set before the application object
-    and so before any plugin reads it (0.9.4 B4: in "player" an alarm or a
-    cellular ring muted the app's media, a call's far end too).
-    Planted-bug: the qputenv after SailfishApp::application.
-    Planted-bug: another class."""
+def test_streams_in_aliencall_and_media_stays_media():
+    """Qt Multimedia's own set keeps its class "player": with the class
+    override (0.9.4 and 0.9.5) a voice message was a VoIP call to the
+    policy, and the volume keys could not reach it (dopi04, 2026-12-20).
+    Service.qml registers an aliencall set it never acquires (an acquired
+    one is the VoIP call); it holds the app's group until Qt's set plays.
+    Planted-bug: the set acquired (enabled: true).
+    Planted-bug: another class.
+    Planted-bug: the class override back in main.cpp."""
+    s = code(ROOT / "qml/Service.qml")
+    assert "import Nemo.Policy 1.0" in s
+    perm = s[s.index("Permissions {"):]
+    perm = perm[:perm.index("}\n") + 1]
+    assert "enabled: false" in perm and 'applicationClass: "aliencall"' in perm
+    assert "Resource.AudioPlayback" in perm
+    # before anything else in Service.qml makes a resource set
+    assert s.index("Permissions {") < s.index("Settings { id: cfg }")
     m = code(ROOT / "src/main.cpp")
-    assert m.index("qputenv(Keys::kEnvResourceClass, Keys::kResourceClass)") < m.index("SailfishApp::application(argc, argv)")
-    k = read("src/Keys.h")
-    assert 'kEnvResourceClass[] = "NEMO_RESOURCE_CLASS_OVERRIDE"' in k and 'kResourceClass[] = "aliencall"' in k
+    assert "NEMO_RESOURCE_CLASS_OVERRIDE" not in m and "kEnvResourceClass" not in m
+    assert m.index("serviceComponent.create()") < m.index("SailfishApp::createView()")

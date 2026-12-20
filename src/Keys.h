@@ -186,10 +186,6 @@ static const char kDevCommandsFlag[] = "dev-commands";
 // the perf: markers (Perf.h) on, as RUSTRX_PERF=1 does
 static const char kPerfFlag[] = "perf-log";
 static const char kEnvPerf[] = "RUSTRX_PERF";
-// Qt Multimedia's resourcepolicy plugin: the class of the one resource set
-// it makes for the process (main.cpp), and ours
-static const char kEnvResourceClass[] = "NEMO_RESOURCE_CLASS_OVERRIDE";
-static const char kResourceClass[] = "aliencall";
 // the room list counts as settled once its length kept this long (perf: settled)
 static const int kPerfSettleMs = 500;
 static const char kLogDir[] = "logs";

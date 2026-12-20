@@ -183,12 +183,47 @@ works, as Android App Support does it:
    the ringback is no longer a SoundEffect (0.9.4: `CallTone`, below,
    "What the call page says"), and a call placed or received stays in
    "aliencall" as long as no voice message was played, no video and no
-   ringtone picker opened before in that run of the app. Since 0.9.4
-   (the author's B4) those make their resource set of the class
+   ringtone picker opened before in that run of the app. In 0.9.4 and 0.9.5
+   (the author's B4) those made their resource set of the class
    "aliencall" (`NEMO_RESOURCE_CLASS_OVERRIDE`, set in main.cpp before the
    application object; the plugin takes it from a fixed list that has
    it, and ohmd grants it, as it does every class but "call"), so the app
-   stays in "aliencall" all along. Seen 2026-12-14 on the C2 (5.2.0.22,
+   stayed in "aliencall" all along. That made a voice message a VoIP
+   call to the policy: while an "aliencall" set owns the audio, the
+   policy's call state is `voip` (policy-settings-common,
+   `basic/policy/context.pl`: `call_state(voip) :-
+   audio_resource_has_owner(aliencall)`), so its media state is
+   `inactive`, and the volume keys set the call or ringtone volume, not
+   the one the message plays at (dopi04, 2026-12-20). Seen on the Jolla
+   Phone (5.2, a QML Audio looping a ringtone, MainVolume2 stepped over
+   its peer bus): in "player" MediaState `active`, 12 steps, the stream
+   at 36 and 79 % for steps 3 and 8; with the class "aliencall"
+   `inactive`, 10 steps, the stream at a fixed 38 %.
+   Since 0.9.5.1 Qt's set keeps the class "player" again (the volume
+   keys reach a voice message: MediaState `active`, the stream from 0 to
+   100 % over the steps, 2026-12-20 on the Jolla Phone, test build
+   0.9.5-9511), and Service.qml registers an "aliencall" set with
+   AudioPlayback that it never acquires (Nemo.Policy `Permissions`,
+   `enabled: false`). That set holds the app's group only until Qt's set
+   registers, which it does again whenever it plays: the policy module of
+   5.2.0.22 (pulseaudio-policy-enforcement 14.2.50, classify.c
+   `app_id_map_insert`) keeps one stream match per app; a registration
+   with the same match (Qt's and Nemo.Policy's are both `media.name` "*")
+   takes its group over, the last one wins, and one with another match
+   is dropped while the first is there. So a call after a played sound
+   is in "player", as through 0.9.3. Tried and dropped: sets matching
+   only the call's streams (`media.role` `phone`, `rustrx.call` `far`,
+   through libresourceqt, test build 0.9.5-9512): on 14.2.50 they came
+   first and Qt's catch-all was dropped, so a voice message went to
+   "othermedia" and was muted. 14.2.52 (commit 43ed27f, "Keep every
+   stream match an app_id registers") keeps every match and prefers one
+   on a property value over a catch-all, so there such sets would keep a
+   call in "aliencall" whatever plays; not in 5.2.0.22. Note also the
+   volume rules (policy-settings-common `audio_volume_rules.pl`, the
+   active group and the group it limits): an alarm limits "aliencall"
+   to 0 as well as "player"; the 0.9.4 measurement above read the mute
+   flag, not the volume. Acquiring an "aliencall" set turned MediaState
+   `inactive` with 10 steps and the fixed 38 % (2026-12-20). Seen 2026-12-14 on the C2 (5.2.0.22,
    pactl every 0.6 s, the tone picker's preview playing, sinks muted, a
    6 s hold of the class "alarm" by another process): 0.9.3-9413 in
    "player", muted and corked for the hold (10 of the 11 samples with the

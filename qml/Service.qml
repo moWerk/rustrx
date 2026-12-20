@@ -20,6 +20,7 @@ import Nemo.Notifications 1.0
 import Nemo.KeepAlive 1.2
 import Nemo.Ngf 1.0
 import Nemo.Configuration 1.0
+import Nemo.Policy 1.0
 import "components"
 import "reply-wait.js" as ReplyWait
 import "tones.js" as Tones
@@ -35,6 +36,25 @@ import "tones.js" as Tones
 // notifications until the app is opened again.
 Item {
     id: service
+
+    // A resource set of the class "aliencall", registered with the
+    // process and never acquired: it puts the app's streams in the audio
+    // policy's group "aliencall" (App Support's calls) until Qt
+    // Multimedia's set (the class "player", registered again whenever a
+    // voice message, a video or the tone picker plays) takes the group
+    // over for the rest of the run: the policy keeps one stream match per
+    // app (pulseaudio-policy-enforcement 14.2.50), and of two that are the
+    // same the last one wins. So a call after a played sound is in
+    // "player", as through 0.9.3. Never acquired: an acquired "aliencall"
+    // set is a VoIP call to the policy (call state "voip"), and the volume
+    // keys then set the call volume, not the one a voice message or a
+    // video plays at (0.9.4 and 0.9.5, dopi04's report). docs/CALLS.md,
+    // "The earpiece".
+    Permissions {
+        enabled: false
+        applicationClass: "aliencall"
+        Resource { type: Resource.AudioPlayback; optional: false }
+    }
 
     // this engine's own copy of the settings (components/Settings.qml)
     Settings { id: cfg }
