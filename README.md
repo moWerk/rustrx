@@ -44,7 +44,8 @@ connecting fibres, because Rust.
 ## What's new in 0.9.5
 
 - **Share what you just took:** a photo or video taken in the last
-  minute shows as a pill above the message field, one tap to send it.
+  minute shows as a pill above the message field, one tap to open it for
+  sending.
 - **Add more:** the send page picks more pictures and videos, sent as one
   gallery message.
 - **Push saves battery:** with push, an open Rustrx out of front pauses
@@ -87,16 +88,18 @@ the tabs searches every setting and takes you to it.
 - **Edit and remove** your own messages, captions included (add a caption
   to a picture or file that has none, or remove it). "Edit history"
   shows every version of an edited message.
-- **Long-press menu:** reply, quote, copy, save, select text, select
-  several messages, forward (to several rooms at once with "Choose
-  several" in the room picker's pull-down menu), copy a link, view the source, pin, report,
-  and cancel a running upload.
+- **Long-press menu:** reply, quote, copy, copy a picture, save, select
+  text, select several messages, forward (to several rooms at once with
+  "Choose several" in the room picker's pull-down menu), copy a link, view
+  the source, pin, report, and cancel a running upload.
 - **Your own menu order:** Settings > App > Chat view > "Longpress option
   order". Drag the entries and the More… line where you want them.
 - **Senders told apart:** in group rooms the first message of a run shows
   the sender's name and picture. Every person's name has its own colour,
-  the same everywhere it shows.
+  the same everywhere it shows. Group chats show role badges, and a tap on
+  a direct chat's header opens the person's page.
 - **Code** shows in a black box in a monospace font, inline code too.
+  Code blocks are in colour, for 24 languages.
 - **Link previews** as a card with the page's title and picture:
   Settings > Privacy > "Link previews" (Off, Unencrypted rooms only, or
   Everywhere). Your server fetches the page, so it learns the link.
@@ -107,6 +110,8 @@ the tabs searches every setting and takes you to it.
   /md, /discardsession, /blockinvites and /allowinvites.
 - **Completion:** "@" for people, ":" and a few letters for emoji (your
   custom emoji first), "#" for rooms.
+- **Mention chips** over the message field: a tap removes the mention, and
+  Backspace removes a mentioned name at once.
 - **A countdown** before an @room message, /leave and /ignore, so you can
   still stop them.
 - **Chat effects** as in Element: confetti, fireworks, rainfall, snowfall,
@@ -122,18 +127,19 @@ the tabs searches every setting and takes you to it.
 - **Hide joins, leaves and changes:** Settings > App > Chat view, each
   kind on its own, and a room's own choice on its page. Removals and bans
   still show.
-- **Export chat** on the room's page: the loaded chat as plain text into
-  Documents.
+- **Export chat** on the room's page: the whole history, back to the first
+  message, into a new folder in Documents as plain text, a web page and
+  JSON. "Pictures and files too" adds them.
 - **Delete my messages** on the room's page: your own messages there after
   1 day, 1 week or 1 month.
 - **Hardware keyboard:** Settings > App > Chat view > "Send with a hardware
-  keyboard" (Enter, Shift+Enter or Ctrl+Enter). Up in an empty field edits
-  your last message.
+  keyboard" (Off, Enter, Shift+Enter or Ctrl+Enter). Up in an empty field
+  edits your last message.
 - **Message looks:** emoji-only messages are drawn big, long messages fold
   at 15 lines with "Show more", runs of removed messages show as one line,
   "N hours later" marks a long pause, and the day shows at the top while
-  the chat scrolls. Settings > App: "Send with
-  markdown", "Show formatting", "Replace emoticons with emoji".
+  the chat scrolls. Settings > App > Chat view: "Send with markdown",
+  "Show formatting", "Replace emoticons with emoji".
 - **Emoji** as Twemoji pictures (or the phone's own emoji font: Settings >
   App > Chat view > "Twemoji"), with a picker in the keyboard's place and
   your five most used on top.
@@ -160,35 +166,51 @@ the tabs searches every setting and takes you to it.
   "Mark all as read" is in the pulley.
 - **The filter icon** at the tabs: sort by activity, unread or name;
   favourites on top, low priority at the bottom, hide muted; only Unread,
-  only Mentions; "Filter by space"; "Filter by tag"; and a search.
+  only Mentions, only Invitations, only Low priority; "Filter by space";
+  "Filter by tag"; and a search.
+- **Hidden spaces and tags:** a space's or a tag's rooms can stay out of
+  the lists. Settings > App > Room / Channel list > "Hidden spaces and
+  tags" brings them back.
 - **Add room or contact** (pulley): search people and public rooms, or type
   a #alias or @user. Your recent ones stay at hand.
+- **QR codes:** "My QR code" there shows your Matrix ID as a QR code, and
+  "Scan a QR code" reads someone else's to start a chat.
 - **Public rooms on other servers:** browse or search another server's
   directory. The last five servers are remembered.
 - **Join pages:** a room shows what it is before you join or ask to join.
+  A request to join can be withdrawn.
 - **Joining by part of a name** searches the public directories of your
   server and matrix.org, or another server you name.
-- **Invitations** sit on top. Their menu has Decline and "Decline and
-  block".
+- **Invitations** sit on top, with the reason where one was given. Their
+  menu has Decline, "Decline and block", and with two or more "Accept all
+  invitations" and "Decline all invitations".
+- **New rooms and spaces:** who can join, an address, encryption, "Only
+  people on" your server (no other server can ever join), or a call room.
 - **The room's page:** picture, name, topic, address, encryption, members,
-  invite, favourite, low priority, its own notification level, "Search in this room", "Jump to a
-  date", "Media and files", "Export chat", "Polls", "Create a poll" and Tags.
+  invite, favourite, low priority, "Direct chat", its own notification
+  level, ringtone and message sound, "Search in this room", "Jump to a
+  date", "Media and files", "Export chat", "Polls", "Create a poll" and
+  Tags.
+- **A person's page:** their role, status, when they were last active,
+  their local time where they share it, their devices and "Rooms you
+  share".
 - **My name in this room** and **My picture in this room**, for that room
   only.
 - **Moderation** as the room's power levels allow: roles, muting, removing,
   banning (from a whole space too), revoking invitations, removing
   someone's recent messages, who may do what (taking part in calls too),
-  history visibility,
-  guests, the directory, server access lists and room upgrades.
+  history visibility, guests, the directory, server access lists and room
+  upgrades. A role or a permission can be changed across all of a space's
+  rooms at once.
 - **Join notices** for moderators: Settings > App > Notifications >
   "Notify on joins to your rooms".
 - **Spaces:** a tab with your spaces, their rooms and subspaces. Make
   spaces, add and remove rooms, leave a space alone or with its rooms.
-- **Who can join:** invited only, ask to join, members of the space, or
-  anyone. Requests to join notify and wait in a list to accept, decline
-  or ban.
-- **Left rooms:** Settings > Account > "Left rooms". Read their history
-  where the server allows, Rejoin or Forget.
+- **Who can join:** invited only, ask to join, members of the spaces you
+  list, or anyone. Requests to join notify and wait in a list to accept,
+  decline or ban.
+- **Left rooms:** Settings > Account > "Left rooms", left spaces too. Read
+  their history where the server allows, Rejoin, Forget or "Forget all".
 - **History for new members:** inviting someone to an encrypted room says
   whether they can read the earlier messages, and shares the keys where
   the room allows it.
@@ -202,14 +224,20 @@ the tabs searches every setting and takes you to it.
 - **The inbox** is a row under the tabs that shows only while something
   personal waits: mentions, invitations and requests to join.
 - **A tap on the bell** rolls out the list. A tap on an item jumps to the
-  message or opens the invitation. Read items leave by themselves.
+  message or opens the invitation. Read items leave by themselves. While
+  you share your live location, a blinking pin in the row leads to the
+  chat.
 - **Mentions in encrypted rooms** are found on the phone.
 - **Mentions off:** Settings > App > Room / Channel list > "Mentions in
   the inbox". Invitations and requests always stay.
 - **Search all rooms:** "Search" in the main pulley. Results are grouped by
   room with the matches lit, and a tap opens the room at the message.
+- **Older encrypted messages** are found too: Settings > App > Storage &
+  bandwidth > "Index older encrypted messages" fills an encrypted index on
+  the phone while it charges on Wi-Fi. The index finds whole words.
 - **Search in this room** on the room's page: by text, sender name or user
-  ID, encrypted rooms too.
+  ID, encrypted rooms too, back to a date you pick. "Only mentions of you"
+  narrows it to the messages that mention you.
 - **The room list search** in the filter menu narrows the lists as you
   type.
 - **The settings search:** the magnifying glass beside Settings' tabs. "Priv"
@@ -231,18 +259,30 @@ the tabs searches every setting and takes you to it.
 - **Ring me in this room** on each room's page. On, a call rings; off, it is
   a quiet notification with Answer and Decline. On by default in rooms of
   two, off in groups.
-- **Answer** with a swipe, from the notification or from the cover.
+- **Answer** with a swipe, from the notification or from the cover. A
+  volume key silences a ring while the call page shows it.
+- **Ringtone and message sound** of your choice: Settings > App >
+  Notifications > "Ringtone" and "Message sound", and per room on the
+  room's page. The phone's ringer volume and silent mode still rule.
+- **Hold and a dial pad** in the call page's button row. The dial pad
+  works between Rustrx phones too.
 - **Missed calls** leave one "Missed call" notification. A second caller
   is told you are busy.
 - **Privacy:** calls go through your server's relay by default, so the
   other side never sees your phone's address. Settings > Privacy > "Calls
-  only through a relay".
+  only through a relay". For servers without a relay, Settings > Privacy >
+  "Fallback call assist (turn.matrix.org)", off by default; that server
+  then learns your phone's address.
 - **Music pauses** while a call rings or runs, and plays again after it:
   Settings > App > General appearance & behaviour > "Pause music during
   calls".
 - **Element group call** in the pulley of a room's page: Element Call in a
   web view. Incoming calls ring, and a running call shows in the room and
-  the list.
+  the list. Every call starts or joins with one tap, without Element
+  Call's lobby.
+- **Call rooms** (Element's video rooms): a camera mark in the room list,
+  lit while a call runs, and a tap joins. "Call room" when creating a room
+  makes one.
 - **The chat during a group call:** swipe left to see the room's chat,
   swipe back to return to the call.
 - **Encrypted group calls** need the community Gecko 153 web view (see
@@ -266,8 +306,13 @@ the tabs searches every setting and takes you to it.
   location, from one page.
 - **The camera** takes photos and records video in the largest 16:9 size
   the phone offers, up to 10 minutes, with a preview before sending.
-- **Voice messages** in Ogg/Opus. Recording starts at once, with Pause,
-  Discard and Send. Playback at 1x, 1.25x, 1.5x or 2x, remembered.
+- **Voice messages** in Ogg/Opus, also as a reply. Recording starts at
+  once, with Pause, Discard and Send. Playback at 1x, 1.25x, 1.5x or 2x,
+  remembered.
+- **Gallery messages:** several pictures or videos in one message, shown
+  as a grid: "Send as one gallery" on the "Send media or file" page.
+- **Spoilers:** "Send as spoiler" on the same page covers the pictures or
+  videos chosen next. Received ones show as a white box until tapped.
 - **Live location** for 15 minutes, 1 hour or 8 hours. A banner in the room
   stops it, and it ends by itself.
 - **Pictures go out upright and scaled down**, with the message text as
@@ -294,8 +339,8 @@ the tabs searches every setting and takes you to it.
 - **Save received media**, opt in: Settings > App > Storage & bandwidth,
   or per room on the room's page. Files up to 20 MB from others.
 - **Share what you just took:** a photo or video taken with the camera in
-  the last minute shows as a pill above the message field; a tap sends it,
-  the cross drops it.
+  the last minute shows as a pill above the message field; a tap opens it
+  on the send page, the cross drops it.
 - **Add more** on the send page picks more pictures or videos, sent as one
   gallery message.
 - **The share sheet:** "Send to a room" from the gallery, the browser and
@@ -314,9 +359,17 @@ the tabs searches every setting and takes you to it.
   notifies.
 - **The account's rules** on the server, which every app of the account
   follows: Settings > Account > Notifications (direct chats, groups, @room
-  mentions, invitations, calls).
+  mentions, mentions of you, your display name and user name, invitations,
+  calls, messages from bots).
 - **Keywords:** Settings > Account > Notifications > Keywords. Words that
   notify you like a mention.
+- **Push rules** on the same page shows and edits every rule your server
+  keeps for the account.
+- **Check notifications** on the same page walks through every step from
+  message to notification, says what is in the way and sends a test push.
+- **Notifications on this phone,** per account, on the same page. Off,
+  this phone shows nothing of that account, and your other apps notify as
+  before.
 - **With Rustrx closed:** Settings > App > Notifications > "When Rustrx is closed".
   - **Push notifications** through UnifiedPush, with
     [Foghorn](https://openrepos.net/content/projectmoon/foghorn) as the
@@ -325,6 +378,7 @@ the tabs searches every setting and takes you to it.
     without a window notifies within seconds while the phone is awake,
     and checks every five minutes while it sleeps. It starts with the
     phone, and its line in the events view opens or quits it.
+  - **No notifications:** notifications only while Rustrx is open.
 - **The push pause:** with push, an open Rustrx out of front pauses its
   own connection after a minute and lets push bring the messages:
   Settings > App > Notifications > "Pause the connection while out of
@@ -342,8 +396,16 @@ the tabs searches every setting and takes you to it.
   Account > Encryption.
 - **Every waiting step** says what it waits for and from whom, and when
   starting again is safe.
-- **Recovery key:** restore encrypted history, turn on key backup, and
-  export or import room keys.
+- **Recovery key:** restore encrypted history, turn on key backup (with
+  an optional passphrase that opens it too), and export or import room
+  keys.
+- **Devices one by one:** a person's page lists their devices, each to
+  verify or block. A blocked device gets no keys to your messages.
+- **Careful key sharing:** a message to someone you verified who now has
+  a new identity or an unverified device is held back with the reason,
+  and that device can be blocked from the message.
+- **New room key** on a room's page: your next message there goes with a
+  new key.
 - **Trust in others:** when someone's identity is reset, the room shows a
   banner, and their page offers Verify, Withdraw verification or Dismiss.
 - **Unverified devices:** a person's page marks them, and a room's page
@@ -363,7 +425,11 @@ the tabs searches every setting and takes you to it.
 - **Browser login** on servers with an account service (OAuth 2.0 / MAS,
   matrix.org among them): your password never passes through Rustrx.
 - **Password or single sign-on** everywhere else.
+- **The homeserver** on the login page: the one in your Matrix ID, one
+  from a short list of public servers, or another you type.
 - **Create an account** from the login page.
+- **Forgot your password?** on the login page sets a new one through a
+  mail from your server, where the server offers that.
 - **Log in with a QR code,** both ways: Settings > Account > "Link a new
   device", or scan a logged-in device's code on the login page. Works with
   Element on servers that offer it.
@@ -377,10 +443,14 @@ the tabs searches every setting and takes you to it.
 - **Starting a chat or room** says which account acts ("as …").
 - **Status:** Settings > Account > Status (Automatic, Online, Away,
   Offline) and a status message.
+- **Your local time:** Settings > Account > "Share my time zone" shows it
+  on your page to others.
 - **Devices:** Settings > Account > Devices. Rename them with a long press,
-  remove the ones you no longer use.
+  remove the ones you no longer use, or "Remove all other devices".
 - **Account management:** Change password and Manage account on the
-  Account tab. Log out now and Deactivate account under Danger Zone.
+  Account tab. Log out now, "Export keys and log out" and Deactivate
+  account under Danger Zone. Export keys and log out writes the keys to
+  your encrypted messages and a note to Documents first.
 - **Sliding sync** where the server has it, classic sync otherwise:
   Settings > Account > "Classic sync" for servers that leave rooms out.
 - **The session is kept:** Rustrx starts in about a second, and comes back
@@ -400,9 +470,13 @@ the tabs searches every setting and takes you to it.
 - **Read receipts:** Settings > Privacy > "Send read receipts", and "Mark
   messages as read only when they have been shown" and "Show who has read
   a message".
-- **Typing:** "Show others that I am typing".
+- **Typing:** "Show others that I am typing", and "Say so under the
+  message field" for a reminder line.
 - **Show me as online,** off by default.
 - **Invitations from strangers** wait quietly, or with a banner.
+- **Pictures in invitations** can be switched off, so they are not loaded.
+- **Block all invitations:** your server turns every invitation away, where
+  it supports that.
 - **Ignored users** in Settings > Privacy.
 - **Links from other apps:** a room link waits for "Look up" before the
   server is asked, and such a room sends no read receipt until you touch
@@ -422,6 +496,8 @@ the tabs searches every setting and takes you to it.
 - **Highlight Favs with new messages** with a calm glow.
 - **Tabs:** "Separate People tab", "Favs tab" and "Spaces tab".
 - **Colour-coded accounts** with all accounts in one list.
+- **Monochrome:** Settings > App > General appearance & behaviour. Names,
+  accounts, checks and stars in shades of the ambience's colour.
 - **Portrait and landscape,** or Settings > App > General appearance &
   behaviour > "Lock to portrait".
 - **Reopen the last chat** when Rustrx starts: Settings > App > General
