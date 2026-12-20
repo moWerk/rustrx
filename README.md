@@ -43,6 +43,8 @@ connecting fibres, because Rust.
 
 ## What's new in 0.9.5
 
+- **0.9.5.1:** the volume keys reach voice messages, audio files and
+  videos again (thanks to dopi04).
 - **Share what you just took:** a photo or video taken in the last
   minute shows as a pill above the message field, one tap to open it for
   sending.
@@ -602,7 +604,7 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.5. Everything planned before 1.0 was done with 0.9.4, the
+- **Now:** 0.9.5.1. Everything planned before 1.0 was done with 0.9.4, the
   audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.
