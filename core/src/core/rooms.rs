@@ -156,16 +156,24 @@ impl Core {
     }
 
     /// "all", "mentions", "mute"; anything else goes back to the account's rule.
+    ///
+    /// The room's rule (its id is the room id) is switched on after it is
+    /// written: a server keeps a rule that was switched off (the push rules
+    /// editor here, or another client) switched off when the same rule is
+    /// written again (Synapse: the enable row is inserted ON CONFLICT DO
+    /// NOTHING), and the SDK writes the rule but never its switch. So
+    /// "Muted" seemed set and was back at the next sync (Cahoots, 2026-12-21).
     pub(crate) async fn set_notification_mode(&self, room_id: &str, mode: &str) -> Result<()> {
         let room = self.room(room_id).await?;
         let client = self.client().await?;
         let settings = client.notification_settings().await;
         let id = room.room_id();
-        match mode {
-            "all" => settings.set_room_notification_mode(id, RoomNotificationMode::AllMessages).await?,
-            "mentions" => settings.set_room_notification_mode(id, RoomNotificationMode::MentionsAndKeywordsOnly).await?,
-            "mute" => settings.set_room_notification_mode(id, RoomNotificationMode::Mute).await?,
-            _ => settings.delete_user_defined_room_rules(id).await?,
+        match room_mode_of(mode) {
+            Some((m, kind)) => {
+                settings.set_room_notification_mode(id, m).await?;
+                settings.set_push_rule_enabled(kind, id.as_str(), true).await?;
+            }
+            None => settings.delete_user_defined_room_rules(id).await?,
         }
         self.notification_mode(room_id).await
     }
@@ -1702,5 +1710,38 @@ mod tests {
         assert_eq!(rule_enabled(&rules, "override", ".m.rule.master"), Some(false));
         assert_eq!(rule_enabled(&rules, "underride", ".m.rule.call"), Some(true));
         assert_eq!(rule_enabled(&rules, "override", ".m.rule.call"), None);
+    }
+}
+
+/// A room's notification choice as the SDK's mode and the kind of the rule
+/// it writes under the room's id (set_room_notification_mode: a Room rule
+/// for all and mentions, an Override rule for mute); None: the account's.
+pub(crate) fn room_mode_of(mode: &str) -> Option<(RoomNotificationMode, matrix_sdk::ruma::push::RuleKind)> {
+    use matrix_sdk::ruma::push::RuleKind;
+    match mode {
+        "all" => Some((RoomNotificationMode::AllMessages, RuleKind::Room)),
+        "mentions" => Some((RoomNotificationMode::MentionsAndKeywordsOnly, RuleKind::Room)),
+        "mute" => Some((RoomNotificationMode::Mute, RuleKind::Override)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod room_mode_tests {
+    use super::room_mode_of;
+    use matrix_sdk::notification_settings::RoomNotificationMode;
+    use matrix_sdk::ruma::push::RuleKind;
+
+    // the rule switched on after the write is the kind the SDK writes for
+    // that mode (a Room rule for all and mentions, an Override for mute),
+    // so a rule switched off before comes back on (Cahoots, 2026-12-21).
+    // Planted-bug: mute as a Room rule.
+    #[test]
+    fn each_mode_switches_on_the_rule_it_writes() {
+        assert_eq!(room_mode_of("all"), Some((RoomNotificationMode::AllMessages, RuleKind::Room)));
+        assert_eq!(room_mode_of("mentions"), Some((RoomNotificationMode::MentionsAndKeywordsOnly, RuleKind::Room)));
+        assert_eq!(room_mode_of("mute"), Some((RoomNotificationMode::Mute, RuleKind::Override)));
+        assert_eq!(room_mode_of("default"), None);
+        assert_eq!(room_mode_of(""), None);
     }
 }
