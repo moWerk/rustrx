@@ -163,7 +163,19 @@ FullscreenContentPage {
         text: page.failure
     }
 
+    // where the video is: a tap or a drag jumps there (MediaSeek)
+    MediaSeek {
+        anchors { left: parent.left; right: parent.right; bottom: timeLabel.top }
+        visible: video.duration > 0
+        player: video
+        onSeekTo: {
+            video.seek(ms)
+            if (video.playbackState !== MediaPlayer.PlayingState) video.play()
+        }
+    }
+
     Label {
+        id: timeLabel
         anchors { bottom: parent.bottom; bottomMargin: Theme.paddingLarge; horizontalCenter: parent.horizontalCenter }
         visible: video.duration > 0
         text: Format.formatDuration(video.position / 1000, Formatter.DurationShort) + " / "

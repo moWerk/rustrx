@@ -506,6 +506,27 @@ ListItem {
     // its player at the first tap, not as it scrolls in (audit MI5)
     property bool wantPlay
     property bool audioUsed
+    // a tap on the seek bar before the sound was loaded: where it starts (ms), -1 none
+    property real pendingSeek: -1
+    // the seek bar's tap or drag: there, playing (a stopped sound starts there)
+    function seekAudio(ms) {
+        if (!eventId.length || !canAct) return
+        if (player && player.source.toString().length) {
+            player.seek(ms)
+            if (!playing) player.play()
+            return
+        }
+        pendingSeek = ms
+        audioUsed = true
+        loadAudio()
+    }
+    // a sound fetched to play once it is in the cache (the tap, the seek bar)
+    function loadAudio() {
+        wantPlay = true
+        rustrx.getMedia(roomId, eventId, false)
+        // a sound waits for a tap where pictures do: saved now
+        if (!mediaAutoload) autoSaveLoaded()
+    }
     readonly property bool voice: msgType === "audio" && model.voice === true
     // what the composer's "Replying to: %1" names: a voice message by its
     // kind, not its file name (0.9.4, V2); the export keeps the body
@@ -520,6 +541,7 @@ ListItem {
         sourceComponent: Audio {
             source: model.media_path && model.media_path.length ? "file://" + model.media_path : ""
             onSourceChanged: if (msg.wantPlay && source.toString().length) { msg.wantPlay = false; play() }
+            onSeekableChanged: if (seekable && msg.pendingSeek >= 0) { seek(msg.pendingSeek); msg.pendingSeek = -1 }
             // a voice message at the chosen speed (Qt's player keeps the
             // pitch, GStreamer's scaletempo)
             playbackRate: msg.voice ? app.voiceRate : 1
@@ -612,10 +634,7 @@ ListItem {
             if (!player) return
             if (playing) { player.pause(); return }
             if (player.source.toString().length) { player.play(); return }
-            wantPlay = true
-            rustrx.getMedia(roomId, eventId, false)
-            // a sound waits for a tap where pictures do: saved now
-            if (!mediaAutoload) autoSaveLoaded()
+            loadAudio()
         } else if (msgType === "location" && model.geo_uri) {
             if (/^geo:/i.test(model.geo_uri)) app.openExternal(model.geo_uri)   // a maps app (Pure Maps) takes geo:
         } else if (held) {
@@ -1353,6 +1372,19 @@ ListItem {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // a voice message's or sound's seek bar (MediaSeek), the
+                    // bubble's full width, so a tap can pick a place finely
+                    Loader {
+                        active: msgType === "audio"
+                        width: innerMax
+                        sourceComponent: MediaSeek {
+                            player: msg.player
+                            length: model.duration || 0
+                            enabled: !msg.selecting && eventId.length > 0
+                            onSeekTo: msg.seekAudio(ms)
                         }
                     }
 
