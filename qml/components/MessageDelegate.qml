@@ -958,6 +958,15 @@ ListItem {
                 id: bubble
                 readonly property bool bare: isMedia && msgType !== "sticker" && replyTo === null
                                              && !(model.caption && model.caption.length)
+                // the corners (the author, 12-22): a tenth rounder than the
+                // half of paddingLarge they were (20 px at the Jolla Phone's
+                // 1.5), and one corner far less round (70 % less, 5 px)
+                // where the bubble comes from: one's own from the bottom
+                // right, others' from their name at the top left. A
+                // picture without a bubble has all four round.
+                readonly property real round: Math.round(Theme.paddingLarge / 2 * 1.1)
+                readonly property real sharp: Math.round(Theme.paddingLarge / 2 * 0.3)
+                readonly property string sharpCorner: own ? "bottomRight" : "topLeft"
                 readonly property real edge: bare ? 0 : pad
                 x: own ? parent.width - width - sideMargin : sideMargin + parent.avatarSlot
                 width: inner.width + 2 * edge
@@ -969,8 +978,10 @@ ListItem {
                     anchors.fill: parent
                     active: msg.flash || msg.flashFading
                     sourceComponent: Component {
-                        Rectangle {
-                            radius: Theme.paddingLarge / 2
+                        BubbleShape {
+                            radius: bubble.round
+                            sharpRadius: bubble.sharp
+                            sharpCorner: bubble.bare ? "" : bubble.sharpCorner
                             color: Theme.rgba(Theme.highlightBackgroundColor, Theme.opacityHigh)
                             opacity: 0
                             Behavior on opacity { FadeAnimation { duration: Tunables.jumpFlashMs } }
@@ -982,10 +993,12 @@ ListItem {
                         }
                     }
                 }
-                Rectangle {
+                BubbleShape {
                     visible: !bubble.bare
                     anchors.fill: parent
-                    radius: Theme.paddingLarge / 2
+                    radius: bubble.round
+                    sharpRadius: bubble.sharp
+                    sharpCorner: bubble.sharpCorner
                     color: own ? Theme.rgba(Theme.highlightBackgroundColor, Theme.opacityFaint)
                                : Theme.rgba(Theme.primaryColor, Theme.opacityFaint / 2)
                 }
@@ -1462,7 +1475,7 @@ ListItem {
                                 height: Math.min(maxWidth, Math.max(Theme.itemSizeLarge, maxWidth * aspect))
                                 width: sized ? Math.min(maxWidth, height / aspect) : maxWidth
                                 layer.enabled: bubble.bare && msg.pictureRounding === "layer"
-                                layer.effect: RoundMask { radiusPx: Theme.paddingLarge / 2 }
+                                layer.effect: RoundMask { radiusPx: bubble.round }
 
                                 // without a bubble: a shade where it is still loading
                                 Rectangle {
