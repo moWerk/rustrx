@@ -5,7 +5,7 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-## Unreleased
+## 0.9.6 (2026-12-23)
 
 **A seek bar for voice messages, audio files and videos.** Sailfish's own
 slider under a voice message or sound, and at the bottom of the video

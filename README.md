@@ -41,20 +41,17 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.5
+## What's new in 0.9.6
 
-- **0.9.5.1:** the volume keys reach voice messages, audio files and
-  videos again (thanks to dopi04).
-- **Share what you just took:** a photo or video taken in the last
-  minute shows as a pill above the message field, one tap to open it for
-  sending.
-- **Add more:** the send page picks more pictures and videos, sent as one
-  gallery message.
-- **Push saves battery:** with push, an open Rustrx out of front pauses
-  its own connection and lets push bring the messages (a switch in
-  Settings, on by default; Paludan's pull request).
-- **Notifications:** your own messages and reactions are never shown as
-  the news (Paludan's pull request).
+- **A seek bar** for voice messages, audio files and videos: the dot
+  follows the playback, a tap or a drag jumps there.
+- **Bubbles with one sharper corner**, where the message comes from:
+  bottom right for your own, top left (the name) for others'.
+- **Mute in the room list:** a room's long press offers Mute where Leave
+  was; leaving is in Room info.
+- **Notifications:** muting a room sticks, a muted room leaves "Hide
+  muted" at once, and opening Rustrx after a push no longer announces the
+  message a second time (thanks to Cahoots and sopvkore).
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -604,7 +601,7 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.5.1. Everything planned before 1.0 was done with 0.9.4, the
+- **Now:** 0.9.6. Everything planned before 1.0 was done with 0.9.4, the
   audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.
@@ -620,7 +617,7 @@ instead of looking at what other clients do:
   lock; 0.9.1 native MatrixRTC calls and headsets (Paludan's pull
   requests); 0.9.2 and 0.9.3 the rest of the comparison with
   other clients; 0.9.4 the audit; 0.9.5 sharing the photo just taken
-  and the push pause.
+  and the push pause; 0.9.6 the seek bar and the bubbles' corners.
 - **Next:** nothing new is planned before 1.0: reports from users and
   their fixes only (0.9.x).
 - **1.0** comes after some quiet weeks.
@@ -661,7 +658,7 @@ instead of looking at what other clients do:
 
 Thanks for bug reports and ideas to Brill, Cahoots, davodego, doctorflynt, dodoradio,
 dopi04, finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy,
-Paludan, poetaster, projectmoon, raketti, Sharks and Tealk. Some of them did more:
+Paludan, poetaster, projectmoon, raketti, Sharks, sopvkore and Tealk. Some of them did more:
 
 - **dodoradio** tested nearly every build and designed much of Rustrx with
   the author.
