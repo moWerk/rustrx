@@ -473,8 +473,22 @@ Item {
             console.log("notify: held while the room rings, account", account)
             return
         }
-        var n = roomNote(account, roomId)
+        takeOverOld()
         var info = rustrx.roomInfoIn(account, roomId)
+        // its newest message already had its line (a push in a process woken
+        // for it, which keeps no counts: the app's first sync finds the count
+        // risen): that line stays as it is, nothing posted. A quiet update of
+        // it still sounded (lipstick plays a category's feedback at each
+        // publish) or, in the silent category, showed an empty banner when
+        // Rustrx was opened from the app grid (sopvkore; mo's tests,
+        // 2026-12-23)
+        if (fresh !== false && !info.latest_own && info.latest_event_id
+                && rustrx.postedEvent(account, roomId) === info.latest_event_id) {
+            roomPending[noteKey(account, roomId)] = count
+            console.log("notify: its newest message was notified already, nothing posted")
+            return
+        }
+        var n = roomNote(account, roomId)
         // the latest event one's own (a reaction from another device, mostly,
         // come in with the message it answers): not the news, the count says
         // it; in a direct chat the preview has no sender, so it read as the
@@ -489,11 +503,6 @@ Item {
         // kept), so no reaction buttons for it; notifyLatest sets the event
         // once the message comes (moWerk's review of #9)
         var latest = shown ? (info.latest_event_id || "") : ""
-        // its newest message already had its banner (a push in a process
-        // woken for it, which keeps no counts: the app's first sync finds the
-        // count risen): the line updated quietly (sopvkore, 2026-12-23)
-        var told = latest.length > 0 && rustrx.postedEvent(account, roomId) === latest
-        if (told) console.log("notify: its newest message was notified already, quietly")
         n.remoteActions = roomActions(account, roomId, latest)
         n.icon = senderIcon(info, "")
         n.summary = chatDetails ? roomName : "Rustrx"
@@ -504,12 +513,6 @@ Item {
         n.body = last.length && notifyText ? last : qsTrId("rustrx-no-new-messages", pending)
         n.previewBody = n.body
         n.itemCount = pending
-        // no banner (noPreview) and no sound: the category without one, as a
-        // push whose text is still on its way (the next line sets its own)
-        if (told) {
-            noPreview(n)
-            n.category = "x-harbour-rustrx.silenced"
-        }
         publishRoom(n, account, roomId, latest)
     }
     function lineText(info) {
