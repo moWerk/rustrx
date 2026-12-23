@@ -133,6 +133,8 @@ impl Core {
         settings.set_push_rule_enabled(RuleKind::from(kind), rule_id, enabled).await?;
         tracing::info!(kind, enabled, "push rule set");
         self.report_account_notifications(&settings).await;
+        // a room's own rule may mute or unmute it: its row anew (as above)
+        self.rooms_resync();
         Ok(())
     }
 
@@ -175,6 +177,10 @@ impl Core {
             }
             None => settings.delete_user_defined_room_rules(id).await?,
         }
+        // the row's "muted" is read when the row is built: the list built
+        // anew, so "Hide muted" takes the room at once, not at its next
+        // event (mo, 2026-12-23: a quiet room stayed until opened again)
+        self.rooms_resync();
         self.notification_mode(room_id).await
     }
 
