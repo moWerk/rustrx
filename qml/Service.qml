@@ -504,7 +504,12 @@ Item {
         n.body = last.length && notifyText ? last : qsTrId("rustrx-no-new-messages", pending)
         n.previewBody = n.body
         n.itemCount = pending
-        if (told) noPreview(n)
+        // no banner (noPreview) and no sound: the category without one, as a
+        // push whose text is still on its way (the next line sets its own)
+        if (told) {
+            noPreview(n)
+            n.category = "x-harbour-rustrx.silenced"
+        }
         publishRoom(n, account, roomId, latest)
     }
     function lineText(info) {
