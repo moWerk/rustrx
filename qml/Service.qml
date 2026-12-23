@@ -489,6 +489,11 @@ Item {
         // kept), so no reaction buttons for it; notifyLatest sets the event
         // once the message comes (moWerk's review of #9)
         var latest = shown ? (info.latest_event_id || "") : ""
+        // its newest message already had its banner (a push in a process
+        // woken for it, which keeps no counts: the app's first sync finds the
+        // count risen): the line updated quietly (sopvkore, 2026-12-23)
+        var told = latest.length > 0 && rustrx.postedEvent(account, roomId) === latest
+        if (told) console.log("notify: its newest message was notified already, quietly")
         n.remoteActions = roomActions(account, roomId, latest)
         n.icon = senderIcon(info, "")
         n.summary = chatDetails ? roomName : "Rustrx"
@@ -499,6 +504,7 @@ Item {
         n.body = last.length && notifyText ? last : qsTrId("rustrx-no-new-messages", pending)
         n.previewBody = n.body
         n.itemCount = pending
+        if (told) noPreview(n)
         publishRoom(n, account, roomId, latest)
     }
     function lineText(info) {

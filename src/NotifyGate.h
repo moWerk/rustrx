@@ -214,6 +214,15 @@ public:
     }
     void ringEnded(int account, const QString &roomId) { remove(QStringLiteral("rings"), key(account, roomId)); }
 
+    // the event the room's line went up with ("" none): the app's first
+    // sync finds counts that a process woken for a push never stored, and
+    // must not alert again for the message that push showed (sopvkore,
+    // mo's test 2026-12-23)
+    QString roomEvent(int account, const QString &roomId) const
+    {
+        return read().value(QStringLiteral("rooms")).toObject().value(key(account, roomId))
+                .toObject().value(QStringLiteral("event")).toString();
+    }
     // Reply and Mark as read: the room has a line
     bool hasRoom(int account, const QString &roomId) const
     {

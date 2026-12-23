@@ -341,12 +341,19 @@ private slots:
         QVERIFY(!q.mayReact(0, QStringLiteral("!a:x"), QStringLiteral("$e1"), QStringLiteral("💩")));
         QVERIFY(!q.mayReact(0, QStringLiteral("!a:x"), QStringLiteral("$other"), QStringLiteral("👍")));
         QVERIFY(!q.mayReact(0, QStringLiteral("!a:x"), QString(), QStringLiteral("👍")));
+        // the event its line went up with, for the app after a push's
+        // process (Service.qml notify: no second banner). Planted-bug: the
+        // first event kept
+        QCOMPARE(q.roomEvent(0, QStringLiteral("!a:x")), QStringLiteral("$e1"));
+        QCOMPARE(q.roomEvent(1, QStringLiteral("!a:x")), QString());
         // updated in place: the newer event's buttons only
         p.roomPosted(0, QStringLiteral("!a:x"), QStringLiteral("$e2"), {});
+        QCOMPARE(q.roomEvent(0, QStringLiteral("!a:x")), QStringLiteral("$e2"));
         QVERIFY(!q.mayReact(0, QStringLiteral("!a:x"), QStringLiteral("$e1"), QStringLiteral("👍")));
         QVERIFY(q.hasRoom(0, QStringLiteral("!a:x")));
         p.roomClosed(0, QStringLiteral("!a:x"));
         QVERIFY(!q.hasRoom(0, QStringLiteral("!a:x")));
+        QCOMPARE(q.roomEvent(0, QStringLiteral("!a:x")), QString());
 
         // rings: answered and declined while they ring, by their event
         p.ringPosted(1, QStringLiteral("!c:x"), QStringLiteral("$call"), 60000);

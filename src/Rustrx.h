@@ -639,6 +639,8 @@ public:
     // Service.qml's notifications as they are posted and closed: their
     // actions are taken only while they are up (NotifyGate::Posted)
     Q_INVOKABLE void notePosted(int account, const QString &roomId, const QString &eventId, const QStringList &emoji);
+    // the event the room's notification went up with, by any Rustrx process ("" none)
+    Q_INVOKABLE QString postedEvent(int account, const QString &roomId) const { return m_posted.roomEvent(account, roomId); }
     Q_INVOKABLE void noteClosed(int account, const QString &roomId);
     // a notification's reply that will not be sent (its account not logged
     // in in time, or a push-woken process at the end of its hold): its
