@@ -875,6 +875,18 @@ Item {
         }
         console.log(provisional ? "notify: push, its text to follow, account" : update ? "notify: push, its text, account"
                                 : "notify: push, account", account)
+        // its text after the quiet line: a fresh line, not that one updated.
+        // lipstick showed no banner for the update of a line posted without
+        // a preview a moment before, only played its sound (mo, 2026-12-23
+        // 13:23, the text 0.78 s after the quiet line, on the home screen);
+        // a new notification always gets its banner. The count stays; the
+        // old line closes once the new one is up (its closed signal then
+        // finds the new line and leaves the count)
+        var stale = null
+        if (update && roomNotifications[k]) {
+            stale = roomNotifications[k]
+            delete roomNotifications[k]
+        }
         var created = !roomNotifications[k]
         var n = roomNote(account, roomId)
         if (provisional) {
@@ -898,6 +910,7 @@ Item {
         }
         n.itemCount = pending
         publishRoom(n, account, roomId, eventId)
+        if (stale) stale.close()
     }
     // a push-woken process leaving while a fetch still waits (30 s after
     // the last push, 2 minutes at the most, main.cpp): its quiet lines
@@ -1179,6 +1192,7 @@ Item {
     Component {
         id: notificationComponent
         Notification {
+            id: roomLine
             property string roomId
             property int account
             appName: "Rustrx"
@@ -1190,7 +1204,13 @@ Item {
             category: "x-harbour-rustrx.message"
             urgency: Notification.Normal
             remoteActions: service.roomActions(account, roomId, "")
-            onClosed: delete service.roomPending[service.noteKey(account, roomId)]
+            // the room's count goes with its line, not with one replaced by a
+            // fresh one (notifyPush), whose close may come after the new line
+            onClosed: {
+                var k = service.noteKey(account, roomId)
+                var now = service.roomNotifications[k]
+                if (!now || now === roomLine) delete service.roomPending[k]
+            }
         }
     }
 
