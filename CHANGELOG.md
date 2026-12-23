@@ -5,6 +5,29 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## Unreleased
+
+**A seek bar for voice messages, audio files and videos.** Sailfish's own
+slider under a voice message or sound, and at the bottom of the video
+page: its dot follows the playback, a tap jumps there, a drag too.
+
+**Bubbles with one sharper corner.** A message bubble's corners are a bit
+rounder, and the corner it comes from is far less round: the bottom right
+for your own messages, the top left, where the name is, for others'.
+Pictures without a bubble have all four corners round.
+
+**Fixed**
+- Muting a room (or any room notification choice) did not stick when the
+  room's rule had been switched off before, in Rustrx's push rules page or
+  in another client. Thanks to Cahoots.
+- A newly muted room now leaves a "Hide muted" list at once, not at its
+  next message.
+- Opening Rustrx after a push notification announced that message again,
+  with its sound (from the app grid also with an empty banner). Thanks to
+  sopvkore.
+- A pushed message whose key came a moment late could play its sound
+  without showing its banner.
+
 ## 0.9.5.1 (2026-12-20)
 
 **The volume keys reach voice messages, audio files and videos again.**
