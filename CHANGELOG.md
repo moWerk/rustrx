@@ -16,6 +16,9 @@ rounder, and the corner it comes from is far less round: the bottom right
 for your own messages, the top left, where the name is, for others'.
 Pictures without a bubble have all four corners round.
 
+**Mute in the room list.** A room's long-press menu offers Mute (Unmute
+on a muted room) where Leave was; leaving is in Room info.
+
 **Fixed**
 - Muting a room (or any room notification choice) did not stick when the
   room's rule had been switched off before, in Rustrx's push rules page or
