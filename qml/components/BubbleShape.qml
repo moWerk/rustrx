@@ -21,7 +21,9 @@ import QtQuick 2.6
 // of each other would darken a translucent colour where they overlap).
 // sharpCorner names the corner with the small radius: "topLeft" for
 // others' messages (where the name is), "bottomRight" for one's own, ""
-// for none. The edge softens over one pixel, as RoundMask's.
+// for none. The edge softens over one pixel, as RoundMask's. The color
+// uniform arrives premultiplied (Qt 5's ShaderEffect): multiplying by its
+// alpha again made the faint bubble colours vanish (0.9.6 test builds).
 ShaderEffect {
     property color color
     property real radius
@@ -43,7 +45,8 @@ ShaderEffect {
                                       : (p.x < 0.0 ? corners.w : corners.z);
             highp vec2 q = abs(p) - (box * 0.5 - vec2(r));
             highp float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-            lowp float a = (1.0 - smoothstep(-1.0, 0.0, d)) * color.a * qt_Opacity;
-            gl_FragColor = vec4(color.rgb * a, a);
+            // Qt hands a color uniform over premultiplied (r, g, b times a):
+            // only the coverage and the opacity are multiplied in here
+            gl_FragColor = color * ((1.0 - smoothstep(-1.0, 0.0, d)) * qt_Opacity);
         }"
 }
