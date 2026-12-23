@@ -113,8 +113,14 @@
         <source>Mark as unread</source>
         <translation type="unfinished"></translation>
     </message>
-    <message id="rustrx-me-leave">
-        <source>Leave</source>
+    <message id="rustrx-me-mute">
+        <source>Mute</source>
+        <extracomment>room list menu: mutes the room&apos;s notifications</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-me-unmute">
+        <source>Unmute</source>
+        <extracomment>room list menu: the muted room&apos;s notifications back as the account&apos;s settings have them</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message id="rustrx-re-leaving">

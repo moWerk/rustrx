@@ -669,19 +669,19 @@ ListItem {
                 text: qsTrId("rustrx-me-mark-unread")
                 onClicked: item.send({ cmd: "mark_unread", room_id: model.room_id })
             }
+            // Mute in place of Leave, which is in Room info's danger zone
+            // only (the author, 2026-12-23): muted again unmutes, back to
+            // the account's rule
             MenuItem {
-                visible: !invited
-                //% "Leave"
-                text: qsTrId("rustrx-me-leave")
-                onClicked: {
-                    // the callback runs after the menu is gone; keep what it needs
-                    var id = model.room_id, core = rustrx, acc = item.account
-                    //% "Leaving"
-                    item.remorseAction(qsTrId("rustrx-re-leaving"), function () {
-                        if (acc >= 0) core.commandTo(acc, { cmd: "leave_room", room_id: id })
-                        else core.command({ cmd: "leave_room", room_id: id })
-                    })
-                }
+                visible: !invited && !model.is_space
+                //: room list menu: mutes the room's notifications
+                //% "Mute"
+                text: model.muted !== true ? qsTrId("rustrx-me-mute")
+                //: room list menu: the muted room's notifications back as the account's settings have them
+                //% "Unmute"
+                                           : qsTrId("rustrx-me-unmute")
+                onClicked: item.send({ cmd: "set_notification_mode", room_id: model.room_id,
+                                       mode: model.muted === true ? "default" : "mute" })
             }
         }
     }

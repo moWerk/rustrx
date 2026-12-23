@@ -431,6 +431,7 @@ Column {
         // with the same remorse as the room's page and the members list
         else if (c.leave) {
             roomCountdown = false
+            //% "Leaving"
             remorse.execute(qsTrId("rustrx-re-leaving"), function () {
                 core.command({ cmd: "leave_room", room_id: room })
                 nav.backToList()
