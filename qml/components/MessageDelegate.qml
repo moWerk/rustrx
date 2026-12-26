@@ -364,6 +364,31 @@ ListItem {
             if (all[i].user_id && all[i].device_id && all[i].user_id !== model.sender) out.push(all[i])
         return out
     }
+    // every device the send was refused for ({user_id, device_id}), one's
+    // own included (Send anyway)
+    readonly property var refusedDevices: unsignedDevice && model.send_error_devices ? model.send_error_devices : []
+    // refused only for devices of one's own (another session of this
+    // account, an old login or a bridge's): the text says so, and the menu
+    // opens the own devices instead of someone's page (#11, kempertom)
+    readonly property bool ownDevicesOnly: {
+        if (!refusedDevices.length) return false
+        for (var i = 0; i < refusedDevices.length; i++)
+            if (refusedDevices[i].user_id !== model.sender) return false
+        return true
+    }
+    // Send anyway (the author, 2026-12-26, #11): the user accepts sending
+    // to those unverified devices; after the row's remorse the core trusts
+    // them by that choice (LocalTrust "ignored") and the room's held
+    // messages go again
+    function sendAnyway() {
+        var devices = refusedDevices, room = roomId, core = rustrx
+        if (!devices.length) return
+        //: remorse on a message not sent: it goes to the unverified devices now, by the user's choice
+        //% "Sending to unverified devices"
+        msg.remorseAction(qsTrId("rustrx-re-send-anyway"), function () {
+            core.command({ cmd: "send_anyway", room_id: room, devices: devices })
+        })
+    }
     // Block on the failed message (the author, 12-08): each device as the
     // person page's Block this device, after the row's remorse; the message
     // then goes with Send again
@@ -1911,14 +1936,14 @@ ListItem {
                                           //: a message not sent: someone the user verified has new encryption keys; the message's menu opens their page (verify again or withdraw the verification)
                                           //% "Not sent: someone you verified has a new identity. Open their page from this message's menu, verify them again or withdraw the verification, then send again."
                                           ? qsTrId("rustrx-la-not-sent-identity")
-                                          : msg.unsignedDevice && msg.blockable.length
-                                          //: a message not sent: someone the user verified has a device they did not verify themselves; the message's menu blocks it, or they verify or remove it
-                                          //% "Not sent: someone you verified has a device they did not verify. Block it from this message's menu and send again, or send again once they verify or remove it."
-                                          ? qsTrId("rustrx-la-not-sent-unsigned-device2")
+                                          : msg.unsignedDevice && msg.ownDevicesOnly
+                                          //: a message not sent: one of the user's own other sessions is not verified; keep the path as the settings show it
+                                          //% "Not sent: one of your own sessions is not verified. Verify or sign it out under Settings > Accounts > Devices, or choose Send anyway in this message's menu."
+                                          ? qsTrId("rustrx-la-not-sent-own-device")
                                           : msg.unsignedDevice
-                                          //: a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it
-                                          //% "Not sent: someone you verified has a device they did not verify. Messages here go out again once they verify or remove it."
-                                          ? qsTrId("rustrx-la-not-sent-unsigned-device")
+                                          //: a message not sent: someone the user verified has a device they did not verify themselves; the message's menu blocks it or sends anyway
+                                          //% "Not sent: someone you verified has a device they did not verify. Block it or choose Send anyway in this message's menu."
+                                          ? qsTrId("rustrx-la-not-sent-unsigned-device3")
                                           //% "Not sent. Tap to send again."
                                           : qsTrId("rustrx-la-not-sent-tap")
                                 }
@@ -2445,10 +2470,11 @@ ListItem {
                 var rows = info.rows
                 entries = MenuOrder.split(MenuOrder.parse(app.settings.messageMenuOrder),
                                           function (k) { return rows[k] || 0 },
-                                          // the reactions' line, Cancel upload, Send again, Open their page, Block, Discard
+                                          // the reactions' line, Cancel upload, Send again, Open their page or
+                                          // Your devices, Send anyway, Block, Discard
                                           msg.menuRoom((reactionRow.shown ? 1 : 0) + (cancellable ? 1 : 0)
                                                        + (failed ? (tooLarge ? 1 : 2) : 0) + (refusedFor.length ? 1 : 0)
-                                                       + (blockable.length ? 1 : 0)))
+                                                       + (refusedDevices.length ? 1 : 0) + (blockable.length ? 1 : 0)))
             }
             // the reactions first: the five most used at a tap, the menu
             // closes after one; "more" opens the emoji picker for this message
@@ -2522,11 +2548,29 @@ ListItem {
             // refused for someone's identity or device: their page, with
             // Verify and Withdraw verification
             MenuItem {
-                visible: msg.refusedFor.length > 0
+                visible: msg.refusedFor.length > 0 && !msg.ownDevicesOnly
                 //: a message not sent because of someone's identity or device: opens that person's page
                 //% "Open their page"
                 text: qsTrId("rustrx-me-open-their-page")
                 onClicked: pageStack.push(Qt.resolvedUrl("../pages/UserPage.qml"), { userId: msg.refusedFor, roomId: roomId })
+            }
+            // refused for unverified devices: send to them anyway, by the
+            // user's explicit choice (#11)
+            MenuItem {
+                visible: msg.refusedDevices.length > 0
+                //: a message not sent because of unverified devices: sends it to them anyway
+                //% "Send anyway"
+                text: qsTrId("rustrx-me-send-anyway")
+                onClicked: msg.sendAnyway()
+            }
+            // refused for an unverified session of one's own: the own devices,
+            // where it is verified or signed out
+            MenuItem {
+                visible: msg.ownDevicesOnly
+                //: a message not sent because of an unverified session of the user's own: opens the user's own devices
+                //% "Your devices"
+                text: qsTrId("rustrx-me-own-devices")
+                onClicked: pageStack.push(Qt.resolvedUrl("../pages/settings/DevicesPage.qml"))
             }
             // refused for devices someone verified did not verify: block them
             // (the person page's Block this device), then Send again

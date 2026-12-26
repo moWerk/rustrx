@@ -361,6 +361,10 @@ impl Core {
             SetDeviceBlocked { user_id, device_id, blocked, room_id } => {
                 self.set_device_blocked(&user_id, &device_id, blocked, given(&room_id)).await
             }
+            SendAnyway { room_id, devices } => {
+                let devices: Vec<(String, String)> = devices.into_iter().map(|d| (d.user_id, d.device_id)).collect();
+                self.send_anyway(&room_id, &devices).await
+            }
             DiscardRoomKey { room_id } => self.discard_room_key(&room_id).await,
             RecoveryRecover { recovery_key } => self.recovery_recover(&recovery_key).await,
             RecoveryEnable { passphrase } => self.recovery_enable(given(&passphrase)).await,

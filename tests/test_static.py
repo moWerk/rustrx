@@ -2407,7 +2407,36 @@ def test_a_message_refused_for_unsigned_devices_offers_block():
     assert "visible: msg.blockable.length > 0" in item and "onClicked: msg.blockDevices()" in item
     assert "+ (blockable.length ? 1 : 0)" in d
     assert '"send_error_devices"' in code(ROOT / "src/TimelineModel.cpp")
-    assert 'qsTrId("rustrx-la-not-sent-unsigned-device2")' in d
+    assert 'qsTrId("rustrx-la-not-sent-unsigned-device3")' in d
+
+
+def test_send_anyway_and_own_devices():
+    """#11 (kempertom), the author's decision 2026-12-26: a send refused
+    for unverified devices can go anyway by the user's explicit choice,
+    one's own devices included, after a remorse, with the core's
+    send_anyway; refused only for one's own sessions, the text says so and
+    the menu opens the own devices instead of "their page". Planted-bugs:
+    Send anyway without the remorse; the own devices left out of it; the
+    item not counted in the menu's room; the core giving Verified or Unset
+    instead of Ignored (core test send_anyway_ignores); the held messages
+    not sent again."""
+    d = code(ROOT / "qml/components/MessageDelegate.qml")
+    f = d[d.index("readonly property var refusedDevices"):d.index("function blockDevices()")]
+    assert "model.send_error_devices" in f and "user_id !== model.sender" in f
+    assert 'msg.remorseAction(qsTrId("rustrx-re-send-anyway")' in f
+    assert f.index("msg.remorseAction") < f.index('cmd: "send_anyway"')
+    at = d.index('qsTrId("rustrx-me-send-anyway")')
+    item = d[d.rindex("MenuItem {", 0, at):]
+    item = item[:item.index("}") + 1]
+    assert "visible: msg.refusedDevices.length > 0" in item and "onClicked: msg.sendAnyway()" in item
+    assert "+ (refusedDevices.length ? 1 : 0)" in d
+    assert "visible: msg.refusedFor.length > 0 && !msg.ownDevicesOnly" in d
+    assert 'qsTrId("rustrx-la-not-sent-own-device")' in d and "pages/settings/DevicesPage.qml" in d
+    c = code(ROOT / "core/src/core/trust.rs")
+    fn = c[c.index("async fn send_anyway"):c.index("async fn verified_users_task")]
+    assert "set_local_trust(send_anyway_trust())" in fn and "is_blacklisted()" in fn
+    assert "QueueWedgeError::InsecureDevices" in fn and "send_handle.unwedge()" in fn
+    assert '"send_anyway"' in code(ROOT / "core/src/protocol.rs")
 
 
 # --- 0.9.4: the fresh-user click-through's bugs ---

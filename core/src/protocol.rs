@@ -621,6 +621,11 @@ pub(crate) enum Command {
     /// One of another person's devices blocked (no room keys from us) or
     /// let back: "user_info" again, with the room's details for `room_id`.
     SetDeviceBlocked { user_id: String, device_id: String, blocked: bool, room_id: Option<String> },
+    /// Send anyway (#11): the devices a send was refused for (unverified
+    /// devices of a verified person, one's own included) are trusted by
+    /// the user's explicit choice (LocalTrust::Ignored), and every message
+    /// of the room held for that goes again.
+    SendAnyway { room_id: String, devices: Vec<DeviceArg> },
     /// The room's current key dropped: the next message goes with a new
     /// one ("room_key_discarded").
     DiscardRoomKey { room_id: String },
@@ -763,6 +768,13 @@ pub(crate) fn voip_type_allowed(kind: &str) -> bool {
     VOIP_TYPES.contains(&kind)
 }
 
+/// One device: whose and which (send_anyway).
+#[derive(Deserialize, Debug, Clone)]
+pub(crate) struct DeviceArg {
+    pub(crate) user_id: String,
+    pub(crate) device_id: String,
+}
+
 /// A person mentioned in a message: the name as written in its body.
 #[derive(Deserialize, Debug, Clone)]
 pub(crate) struct MentionArg {
@@ -826,7 +838,7 @@ mod tests {
         "verification_request_self", "verify_user", "verification_accept", "verification_start_sas",
         "verification_confirm", "verification_mismatch", "verification_cancel",
         "verification_show_qr", "verification_scan_qr", "verification_qr_confirm", "identity_pin", "identity_withdraw", "room_trust",
-        "verify_device", "set_device_blocked", "discard_room_key",
+        "verify_device", "set_device_blocked", "send_anyway", "discard_room_key",
         "recovery_recover", "recovery_enable", "recovery_reset", "identity_reset",
         "export_keys", "import_keys", "export_chat_full", "export_chat_stop", "export_and_wipe",
         "devices", "delete_device", "rename_device", "profile", "set_display_name", "ignore_user",
@@ -839,7 +851,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 302;
+    const REQUIRED_FIELDS: usize = 304;
 
 
     /// The names serde knows, from its own error for an unknown tag

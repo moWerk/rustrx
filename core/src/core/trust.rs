@@ -186,6 +186,44 @@ impl Core {
         self.user_info(user_id, room_id).await
     }
 
+    /// Send anyway (#11, the author's decision 2026-12-26: a user who
+    /// accepts it explicitly may send to unverified devices, as a phone
+    /// without sailfish-secrets may keep its store with less protection):
+    /// the devices the send was refused for get the local trust "ignored"
+    /// (the share strategy then counts them as trusted; one's own devices
+    /// too, which Block leaves out), and the room's messages held for
+    /// unverified devices go again. A device blocked meanwhile stays
+    /// blocked.
+    pub(crate) async fn send_anyway(&self, room_id: &str, devices: &[(String, String)]) -> Result<()> {
+        use matrix_sdk::send_queue::LocalEchoContent;
+        let client = self.client().await?;
+        let room = self.room(room_id).await?;
+        let mut ignored = 0;
+        for (user_id, device_id) in devices {
+            let user = UserId::parse(user_id.trim())?;
+            let id: OwnedDeviceId = device_id.trim().into();
+            let Some(device) = client.encryption().get_device(&user, &id).await? else { continue };
+            if device.is_blacklisted() {
+                continue;
+            }
+            device.set_local_trust(send_anyway_trust()).await?;
+            ignored += 1;
+        }
+        let echoes = client.send_queue().local_echoes().await?;
+        let mut again = 0;
+        for echo in echoes.get(room.room_id()).map(|l| l.as_slice()).unwrap_or(&[]) {
+            if let LocalEchoContent::Event { send_handle, send_error: Some(error), .. } = &echo.content {
+                if matches!(error, matrix_sdk::QueueWedgeError::InsecureDevices { .. }) {
+                    send_handle.unwedge().await?;
+                    again += 1;
+                }
+            }
+        }
+        room.send_queue().set_enabled(true);
+        tracing::info!(devices = ignored, messages = again, "send anyway");
+        Ok(())
+    }
+
     /// The people of the direct chats we verified, now and whenever an
     /// identity changes ("verified_users", for the room list's badge).
     pub(crate) async fn verified_users_task(&'static self, client: Client) {
@@ -286,9 +324,23 @@ pub(crate) fn device_trust(blocked: bool) -> matrix_sdk_base::crypto::LocalTrust
     if blocked { LocalTrust::BlackListed } else { LocalTrust::Unset }
 }
 
+/// The local trust Send anyway gives a device: Ignored (keys go to it,
+/// the strategy no longer refuses it), never Verified (that is cross-
+/// signing's) nor Unset (refused again at the next send).
+pub(crate) fn send_anyway_trust() -> matrix_sdk_base::crypto::LocalTrust {
+    matrix_sdk_base::crypto::LocalTrust::Ignored
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Planted-bug: Send anyway as Unset (the next send is refused again)
+    /// or Verified (a device verified by a tap).
+    #[test]
+    fn send_anyway_ignores() {
+        assert_eq!(send_anyway_trust(), matrix_sdk_base::crypto::LocalTrust::Ignored);
+    }
 
     /// Planted-bug: Unblock as LocalTrust::Verified (a device verified by
     /// a tap), or Block as Ignored (keys still go to it).

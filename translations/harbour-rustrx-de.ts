@@ -955,6 +955,31 @@
             <source>Cancel upload</source>
             <translation>Upload abbrechen</translation>
         </message>
+        <message id="rustrx-la-not-sent-own-device">
+            <source>Not sent: one of your own sessions is not verified. Verify or sign it out under Settings &gt; Accounts &gt; Devices, or choose Send anyway in this message&apos;s menu.</source>
+            <extracomment>a message not sent: one of the user&apos;s own other sessions is not verified; keep the path as the settings show it</extracomment>
+            <translation>Nicht gesendet: Eine deiner eigenen Sitzungen ist nicht verifiziert. Verifiziere oder entferne sie unter Einstellungen &gt; Konten &gt; Geräte, oder wähle „Trotzdem senden“ im Menü dieser Nachricht.</translation>
+        </message>
+        <message id="rustrx-la-not-sent-unsigned-device3">
+            <source>Not sent: someone you verified has a device they did not verify. Block it or choose Send anyway in this message&apos;s menu.</source>
+            <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; the message&apos;s menu blocks it or sends anyway</extracomment>
+            <translation>Nicht gesendet: Jemand, den du verifiziert hast, hat ein Gerät, das er selbst nicht verifiziert hat. Blockiere es oder wähle „Trotzdem senden“ im Menü dieser Nachricht.</translation>
+        </message>
+        <message id="rustrx-me-send-anyway">
+            <source>Send anyway</source>
+            <extracomment>a message not sent because of unverified devices: sends it to them anyway</extracomment>
+            <translation>Trotzdem senden</translation>
+        </message>
+        <message id="rustrx-me-own-devices">
+            <source>Your devices</source>
+            <extracomment>a message not sent because of an unverified session of the user&apos;s own: opens the user&apos;s own devices</extracomment>
+            <translation>Deine Geräte</translation>
+        </message>
+        <message id="rustrx-re-send-anyway">
+            <source>Sending to unverified devices</source>
+            <extracomment>remorse on a message not sent: it goes to the unverified devices now, by the user&apos;s choice</extracomment>
+            <translation>Wird an nicht verifizierte Geräte gesendet</translation>
+        </message>
         <message id="rustrx-me-send-again">
             <source>Send again</source>
             <translation>Erneut senden</translation>
@@ -6515,16 +6540,6 @@
         <message id="rustrx-la-new-key-passphrase-hint">
             <source>It opens the backup too, like the new key. An old passphrase stops working either way.</source>
             <translation>Sie öffnet das Backup auch, wie der neue Schlüssel. Eine alte Passphrase funktioniert so oder so nicht mehr.</translation>
-        </message>
-        <message id="rustrx-la-not-sent-unsigned-device">
-            <source>Not sent: someone you verified has a device they did not verify. Messages here go out again once they verify or remove it.</source>
-            <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; only they can fix it</extracomment>
-            <translation>Nicht gesendet: jemand, den du verifiziert hast, hat ein Gerät, das er selbst nicht verifiziert hat. Nachrichten hier gehen wieder raus, sobald er es verifiziert oder entfernt.</translation>
-        </message>
-        <message id="rustrx-la-not-sent-unsigned-device2">
-            <source>Not sent: someone you verified has a device they did not verify. Block it from this message's menu and send again, or send again once they verify or remove it.</source>
-            <extracomment>a message not sent: someone the user verified has a device they did not verify themselves; the message's menu blocks it, or they verify or remove it</extracomment>
-            <translation>Nicht gesendet: jemand, den du verifiziert hast, hat ein Gerät, das er selbst nicht verifiziert hat. Blockiere es über das Menü dieser Nachricht und sende erneut. Oder sende erneut, sobald er es verifiziert oder entfernt.</translation>
         </message>
         <message id="rustrx-me-open-their-page">
             <source>Open their page</source>
