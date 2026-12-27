@@ -657,7 +657,7 @@ instead of looking at what other clients do:
 ## Credits
 
 Thanks for bug reports and ideas to Brill, Cahoots, davodego, doctorflynt, dodoradio,
-dopi04, finceptum, Fuzzillogic, JimKnopfIoT, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy,
+dopi04, finceptum, Fuzzillogic, JimKnopfIoT, kempertom, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy,
 Paludan, poetaster, projectmoon, raketti, Sharks, sopvkore and Tealk. Some of them did more:
 
 - **dodoradio** tested nearly every build and designed much of Rustrx with

@@ -5,6 +5,14 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## Unreleased
+
+**Send anyway.** A message held back because of an unverified device
+(often a bridge's, or an old session of your own) can now go anyway:
+"Send anyway" in its menu. When the device is one of your own sessions,
+the message says so and its menu opens your devices, where you verify
+or sign it out. Thanks to kempertom.
+
 ## 0.9.6 (2026-12-23)
 
 **A seek bar for voice messages, audio files and videos.** Sailfish's own

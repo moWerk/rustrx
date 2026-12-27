@@ -89,7 +89,7 @@ SilicaFlickable {
         // everyone whose report or idea went into Rustrx, as the changelog
         // and the release notes credit them (README's Credits keeps the same list)
         Label {
-            readonly property var names: ["Brill", "Cahoots", "davodego", "doctorflynt", "dodoradio", "dopi04", "finceptum", "Fuzzillogic", "JimKnopfIoT",
+            readonly property var names: ["Brill", "Cahoots", "davodego", "doctorflynt", "dodoradio", "dopi04", "finceptum", "Fuzzillogic", "JimKnopfIoT", "kempertom",
                                           "Lowxorx", "Luna-Terra-CG", "Mephisto", "MrHappy", "Paludan", "poetaster", "projectmoon", "raketti", "Sharks", "sopvkore", "Tealk"]
             x: Theme.horizontalPageMargin
             width: parent.width - 2 * x
