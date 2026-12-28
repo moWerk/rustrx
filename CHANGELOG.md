@@ -5,7 +5,7 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-## Unreleased
+## 0.9.6.1 (2026-12-28)
 
 **Send anyway.** A message held back because of an unverified device
 (often a bridge's, or an old session of your own) can now go anyway:
