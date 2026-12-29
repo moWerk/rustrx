@@ -978,8 +978,4 @@ Chats:
 ## Older releases
 
 0.8.3 and earlier are described on their
-[GitHub release pages](https://github.com/moWerk/rustrx/releases). The
-notes of the first releases are also in this repository:
-[0.4.2](RELEASE-0.4.2.md), [0.4.1](RELEASE-0.4.1.md),
-[0.4.0](RELEASE-0.4.0.md), [0.2.2](RELEASE-0.2.2.md),
-[0.2.1](RELEASE-0.2.1.md) and [0.2.0](RELEASE-0.2.0.md).
+[GitHub release pages](https://github.com/moWerk/rustrx/releases).
