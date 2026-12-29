@@ -110,6 +110,9 @@ pub(crate) fn decryption_settings(restricted: bool) -> Option<matrix_sdk_base::c
 /// The classic sync's line on what its responses brought comes at most
 /// this often (sync.rs `SyncTally`; a sum of what came between).
 pub(crate) const CLASSIC_SYNC_TALLY_EVERY: Duration = Duration::from_secs(10);
+/// Distinct "message not parsed" lines logged per run at most
+/// (serialize.rs `log_unparsed`).
+pub(crate) const UNPARSED_LINES_KEPT: usize = 50;
 /// A logout waits this long for the server; after it, the phone's side is
 /// done anyway (the SDK alone would retry for up to 15 minutes).
 pub(crate) const LOGOUT_SERVER_TIMEOUT: Duration = Duration::from_secs(15);

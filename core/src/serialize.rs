@@ -1327,9 +1327,13 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
             put(o, "type", "state");
             put_line(o, state_line(&s.content().event_type().to_string()));
         }
-        TimelineItemContent::FailedToParseMessageLike { .. }
-        | TimelineItemContent::FailedToParseState { .. } => {
+        TimelineItemContent::FailedToParseMessageLike { event_type, error } => {
             put(o, "type", "unknown");
+            log_unparsed(&event_type.to_string(), &error.to_string());
+        }
+        TimelineItemContent::FailedToParseState { event_type, error, .. } => {
+            put(o, "type", "unknown");
+            log_unparsed(&event_type.to_string(), &error.to_string());
         }
         TimelineItemContent::CallInvite | TimelineItemContent::RtcNotification { .. } => {
             put(o, "type", "call");
@@ -2541,6 +2545,37 @@ pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
     }
 }
 
+/// The log line for an event the SDK could not parse: its type and serde's
+/// error, whose quoted values are left out (they can be message text; the
+/// field names serde gives in backticks stay). No IDs, no sender.
+pub(crate) fn unparsed_line(event_type: &str, error: &str) -> String {
+    let mut out = String::new();
+    let mut quoted = false;
+    for c in error.chars() {
+        if c == '"' {
+            if !quoted {
+                out.push_str("\"…\"");
+            }
+            quoted = !quoted;
+        } else if !quoted {
+            out.push(c);
+        }
+    }
+    format!("message not parsed: {event_type}: {out}")
+}
+
+/// Logs each distinct unparsed line once per run (a room full of the same
+/// broken events, serialized again with every timeline pass, is one line);
+/// at most UNPARSED_LINES_KEPT distinct ones, then no more.
+fn log_unparsed(event_type: &str, error: &str) {
+    static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+    let line = unparsed_line(event_type, error);
+    let Ok(mut seen) = SEEN.get_or_init(Default::default).lock() else { return };
+    if seen.len() < crate::consts::UNPARSED_LINES_KEPT && seen.insert(line.clone()) {
+        tracing::info!("{line}");
+    }
+}
+
 /// A message whose encrypted file (or its thumbnail's) came without the
 /// `hashes` its spec requires (Beeper's bridges, 12-29): ruma refuses the
 /// whole event then, and the timeline has only "failed to parse". Read
@@ -2687,6 +2722,18 @@ mod send_error_tests {
             let e = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(raised)));
             assert_eq!(send_problem(&e), none);
         }
+    }
+
+    /// The unparsed line names the type and serde's field, never a quoted
+    /// value (message text). Planted-bug: the error taken as it is.
+    #[test]
+    fn an_unparsed_line_keeps_the_field_and_drops_values() {
+        use super::unparsed_line;
+        assert_eq!(unparsed_line("m.room.message", "missing field `hashes` at line 1 column 300"),
+                   "message not parsed: m.room.message: missing field `hashes` at line 1 column 300");
+        let l = unparsed_line("m.room.message", "invalid type: string \"secret words\", expected u64");
+        assert!(!l.contains("secret"), "{l}");
+        assert!(l.contains("expected u64"), "{l}");
     }
 
     /// A file without its checksum reads as its kind, with empty hashes;
