@@ -58,7 +58,7 @@ Page {
             var place = tr(e.place)
             // the tab as its bar names it ("Accounts" with more than one)
             if (settings) place[0] = settings.tabTitle(e.tab)
-            out.push({ key: e.key, file: e.file, label: tr([e.label])[0], texts: tr(e.texts), place: place })
+            out.push({ key: e.key, file: e.file, label: tr([e.label])[0], texts: tr(e.texts), place: place, english: e.en || "" })
         }
         return out
     }

@@ -402,6 +402,9 @@ def test_qml_javascript_is_es5(pattern, what):
     for p in QML_JS:
         for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             code = line.split("//")[0] if "//" in line and "://" not in line else line
+            # inside a plain string it is text (settings-index.js's English
+            # words: "let", a backtick), not syntax
+            code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', code)
             if re.search(pattern, code):
                 hits.append(f"{p.name}:{i}")
     assert not hits, what

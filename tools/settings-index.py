@@ -10,6 +10,7 @@ objectName, then this script run again (tests/test_settings_search.py fails
 until it is).
 usage: settings-index.py [--check]"""
 
+import html
 import json
 import re
 import sys
@@ -174,6 +175,21 @@ def build():
     return entries, problems
 
 
+def english_texts():
+    """id -> the English source text, from the English .ts (the //% texts)."""
+    ts = (ROOT / "translations/harbour-rustrx.ts").read_text(encoding="utf-8")
+    return {m.group(1): html.unescape(m.group(2))
+            for m in re.finditer(r'<message id="([^"]+)"[^>]*>\s*<source>(.*?)</source>', ts, re.S)}
+
+
+def english_of(e, en):
+    """The entry's English words (its place, name, description, hints and
+    choices), so a search on a phone in another language also finds it by
+    English words (the author, 12-29: "hide join" on a German phone)."""
+    ids = e["place"] + [e["label"]] + e["texts"]
+    return re.sub(r"\s+", " ", re.sub(r"%\d", " ", " ".join(en.get(i, "") for i in ids))).strip()
+
+
 def render(entries):
     def arr(xs):
         return "[" + ", ".join('"%s"' % x for x in xs) + "]"
@@ -184,12 +200,15 @@ def render(entries):
              "// key: the item's objectName; file: its page; tab: its tab's kind; the",
              "// rest are text ids: place (tab, sub-page, section: also its keywords),",
              "// label (its name) and texts (its description, hints and choices); when: its",
-             "// own visible: binding, evaluated by the search page where it can be.",
+             "// own visible: binding, evaluated by the search page where it can be;",
+             "// en: the English texts of those ids, searched in every language.",
              "var entries = ["]
+    en = english_texts()
     for i, e in enumerate(entries):
-        lines.append('    { key: "%s", file: "%s", tab: "%s", place: %s, label: "%s", texts: %s, when: %s }%s'
+        lines.append('    { key: "%s", file: "%s", tab: "%s", place: %s, label: "%s", texts: %s, when: %s, en: %s }%s'
                      % (e["key"], e["file"], e["tab"], arr(e["place"]), e["label"], arr(e["texts"]),
-                        json.dumps(e["when"]), "," if i < len(entries) - 1 else ""))
+                        json.dumps(e["when"]), json.dumps(english_of(e, en), ensure_ascii=False),
+                        "," if i < len(entries) - 1 else ""))
     lines.append("]")
     return "\n".join(lines) + "\n"
 

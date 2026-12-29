@@ -15,9 +15,11 @@ function words(text) {
         .filter(function (w) { return w.length > 0 })
 }
 
-// item: { label, texts: [], place: [] } as shown, translated
+// item: { label, texts: [], place: [] } as shown, translated, and
+// `english`, the same texts in English (the index's en): English words find
+// a setting in every language (the author, 12-29), results stay translated
 function haystack(item) {
-    return words([item.label].concat(item.texts || [], item.place || []).join(" "))
+    return words([item.label].concat(item.texts || [], item.place || [], [item.english || ""]).join(" "))
 }
 
 function matches(item, query) {

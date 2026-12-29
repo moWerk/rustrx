@@ -142,3 +142,34 @@ def test_match_is_word_prefix_any_case_over_label_hints_and_choices():
     assert keys_for("gif loop", items) == ["gif-loop"]
     assert keys_for("ivacy", items) == []
     assert keys_for("", items) == [i["key"] for i in items]
+
+
+def shown_in(rel):
+    """The index as the search page builds it on a phone in the language
+    of the .ts `rel` (its translation, else the English text), with the
+    index's English words beside it."""
+    ts = (ROOT / rel).read_text(encoding="utf-8")
+    tr = {m.group(1): html.unescape(m.group(2))
+          for m in re.finditer(r'<message id="([^"]+)"[^>]*>.*?<translation[^>]*>(.*?)</translation>', ts, re.S)
+          if m.group(2).strip()}
+    en = english()
+    def t(i):
+        return re.sub(r"%\d", "", tr.get(i, en[i])).strip()
+    return [{"key": e["key"], "tab": e["tab"], "label": t(e["label"]), "texts": [t(i) for i in e["texts"]],
+             "place": [t(i) for i in e["place"]], "english": e["en"]} for e in index()]
+
+
+@pytest.mark.skipif(not NODE, reason="no node")
+def test_english_words_find_a_setting_in_german():
+    """On a German phone "hide join" found nothing (the author, 12-29):
+    the English texts are searched too, the German still. Planted-bug:
+    haystack() without item.english. Planted-bug: the index's en without
+    the item's own name (only its place)."""
+    items = shown_in("translations/harbour-rustrx-de.ts")
+    hide = [i for i in items if i["key"] == "hide-changes"][0]
+    assert "hide" not in hide["label"].lower()
+    assert "hide-changes" in keys_for("hide join", items)
+    assert "hide-changes" in keys_for(hide["label"].split()[0], items)
+    assert "restricted-mode" in keys_for("restricted", items)
+    page = (SETTINGS / "SettingsSearchPage.qml").read_text(encoding="utf-8")
+    assert 'english: e.en || ""' in page
