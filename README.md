@@ -633,7 +633,7 @@ instead of looking at what other clients do:
 ## For developers
 
 - **The core:** `core/` is a Rust crate that wraps matrix-rust-sdk behind
-  eight C functions (`core/src/lib.rs`). Commands go in as JSON, events
+  nine C functions (`core/src/lib.rs`). Commands go in as JSON, events
   come back as JSON on one callback.
 - **Its build:** cross-compiled for aarch64 with `cargo-zigbuild`
   (`core/build-aarch64.sh`), because the Rust in the Sailfish SDK is too

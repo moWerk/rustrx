@@ -5,6 +5,36 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## Unreleased
+
+**Restricted mode.** A switch in Settings > Privacy, off by default, for
+the stricter encryption of MSC4153: your messages are encrypted only for
+devices their owners verified, and messages from other devices are not
+shown (a line says why). This phone must be verified to send; a message
+that waits for that says so, with Verify this phone in its menu. Send
+anyway is not offered, Element group calls are not offered in encrypted
+rooms (native calls stay), and a contact's changed identity holds your
+messages to their room until you review it. The settings that weaken the
+protection are off while it is on and say so: saving received media,
+the debug log, link previews in encrypted rooms and keeping metadata in
+pictures; a plain http server is refused also on the home network. Only
+with every account's data encrypted by Sailfish Secrets. Off again,
+everything is as before.
+
+**Pictures and files from bridges that left out their checksum.** Some
+bridges (Beeper's) send encrypted files without the checksum that proves
+them unchanged. Such messages vanished; now they show and open, and their
+details say the integrity was not checked. Any other message Rustrx cannot
+read shows a line saying so instead of nothing.
+
+**Gentler on servers that limit requests.** When the server answers the
+search index's history fetching with "too many requests", it now rests for
+an hour and longer instead of trying again every minute all night.
+
+**The settings search understands English everywhere.** English words
+find a setting whatever the phone's language: "hide join" finds Hide
+joins, leaves and changes on a German phone too.
+
 ## 0.9.6.3 (2026-12-29)
 
 **No more missing messages on the classic sync.** On an account that uses
