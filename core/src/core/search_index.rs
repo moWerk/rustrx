@@ -57,6 +57,19 @@ const BACKFILL_BATCH: u32 = 100;
 const BACKFILL_PAUSE: Duration = Duration::from_secs(2);
 const BACKFILL_WAIT: Duration = Duration::from_secs(60);
 const BACKFILL_IDLE: Duration = Duration::from_secs(30 * 60);
+/// After a batch the server refused for its rate limit (429), the backfill
+/// rests this long, doubling with each refusal in a row up to
+/// BACKFILL_LIMITED_MAX (or until the next wake: the switch, charging on
+/// Wi-Fi again); a batch that goes through starts over. The SDK itself
+/// retries a limited request for many minutes first (Beeper, 12-29: about
+/// 50 such answers an hour, all night).
+const BACKFILL_LIMITED_FIRST: Duration = Duration::from_secs(60 * 60);
+const BACKFILL_LIMITED_MAX: Duration = Duration::from_secs(16 * 60 * 60);
+
+/// The rest after the `n`th rate-limited batch in a row (1 the first).
+fn limited_rest(n: u32) -> Duration {
+    BACKFILL_LIMITED_FIRST.saturating_mul(1u32 << n.saturating_sub(1).min(8)).min(BACKFILL_LIMITED_MAX)
+}
 /// What the server sends of a room's history: messages (encrypted or
 /// not), stickers and redactions; no state, no reactions.
 const BACKFILL_TYPES: [&str; 4] = ["m.room.encrypted", "m.room.message", "m.sticker", "m.room.redaction"];
@@ -473,6 +486,8 @@ impl Core {
         }
         // what the log said last: once per change
         let mut said = "";
+        // rate-limited batches in a row (limited_rest)
+        let mut limited = 0u32;
         loop {
             let rooms = backfill_rooms(&client);
             // rooms left meanwhile: their progress goes
@@ -506,15 +521,24 @@ impl Core {
                                     ms = t.elapsed().as_millis() as u64, "search_backfill_batch");
                     p.rooms.insert(room_id, rp);
                     Self::save_progress(&client, &p).await;
+                    limited = 0;
                 }
                 Err(e) => {
                     // the status only: a request's error can name its URL
                     // (the room, the token)
-                    let why = e
+                    let status = e
                         .downcast_ref::<matrix_sdk::Error>()
                         .and_then(|e| e.as_client_api_error())
-                        .map(|c| c.status_code.to_string())
-                        .unwrap_or_else(|| "no answer, or the store or index refused".to_owned());
+                        .map(|c| c.status_code);
+                    if status.is_some_and(|s| s.as_u16() == 429) {
+                        limited = limited.saturating_add(1);
+                        let rest = limited_rest(limited);
+                        tracing::info!(minutes = rest.as_secs() / 60, "search index: the server limits requests (429), the backfill rests");
+                        said = "";
+                        let _ = tokio::time::timeout(rest, BACKFILL_WAKE.notified()).await;
+                        continue;
+                    }
+                    let why = status.map(|s| s.to_string()).unwrap_or_else(|| "no answer, or the store or index refused".to_owned());
                     tracing::info!("search index: a batch failed, again later: {why}");
                     let _ = tokio::time::timeout(BACKFILL_WAIT, BACKFILL_WAKE.notified()).await;
                     continue;
@@ -650,6 +674,19 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A rate-limited backfill rests an hour, then two, four, ... at most
+    /// sixteen. Planted-bug: the plain BACKFILL_WAIT (a minute) after a 429,
+    /// or no cap (days).
+    #[test]
+    fn a_rate_limited_backfill_rests_long() {
+        let h = Duration::from_secs(3600);
+        assert_eq!(limited_rest(1), h);
+        assert_eq!(limited_rest(2), 2 * h);
+        assert_eq!(limited_rest(4), 8 * h);
+        assert_eq!(limited_rest(5), 16 * h);
+        assert_eq!(limited_rest(40), 16 * h);
+    }
     use crate::testutil::peak_kib;
 
     const STORE_KEY: &str = "00112233445566778899aabbccddeeff0123456789abcdeffedcba9876543210";
