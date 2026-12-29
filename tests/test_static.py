@@ -2482,6 +2482,24 @@ def test_logout_closes_the_accounts_notifications():
     assert "here[rustrx.accounts[a].key] = true" in old
     assert "if (whose >= 0 && !here[whose])" in old and old.index("!here[whose]") < old.index("keepMissed(")
 
+
+def test_classic_push_wake_keeps_what_its_sync_brings():
+    """Tine's lost messages (0.9.6.3): on a classic sync account a push
+    takes one real sync in the woken process (push.rs sync_once), which
+    moves the account's position on. Without the event cache there, that
+    batch never reached the rooms, and the app, syncing on from the new
+    position, never showed it. The woken process keeps the cache off only
+    on sliding accounts. Planted-bugs: the builder back on
+    `!push::push_wake()`; the rule giving the woken classic process no cache
+    (core test a_classic_push_wake_keeps_its_sync_in_the_event_cache)."""
+    s = code(ROOT / "core/src/core/session.rs")
+    assert ".with_event_cache(push_event_cache(push::push_wake(), known))" in s
+    assert ".with_event_cache(!push::push_wake())" not in s
+    rule = s[s.index("fn push_event_cache("):]
+    rule = rule[:rule.index("\n}\n")]
+    assert "!push_wake || known == Some(false)" in rule
+    assert "client.sync_once(settings)" in code(ROOT / "core/src/core/push.rs")
+
 # --- 0.9.4: the fresh-user click-through's bugs ---
 
 def test_a_verification_reaches_every_account_and_survives_a_switch():

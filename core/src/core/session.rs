@@ -82,6 +82,14 @@ impl StoreSecret {
 /// per physical core, per database: 32 on an 8-core phone if all opened).
 /// Every opener of the store goes through here, so all of them open it
 /// the same way.
+
+/// Whether a client gets the event cache: always, but in a process woken
+/// for one push only on an account known to use the classic sync (`known`:
+/// the saved session's sliding sync, Some(false) for classic), whose push
+/// takes a real sync that moves the account's position on.
+fn push_event_cache(push_wake: bool, known: Option<bool>) -> bool {
+    !push_wake || known == Some(false)
+}
 fn store_config(dir: &std::path::Path, secret: Option<&StoreSecret>) -> matrix_sdk::SqliteStoreConfig {
     let config = matrix_sdk::SqliteStoreConfig::with_low_memory_config(dir).pool_max_size(STORE_POOL_SIZE);
     match secret {
@@ -533,9 +541,13 @@ impl Core {
                 // long as the encryption sync ran (the idle CPU users saw)
                 .cross_process_store_config(matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess)
                 // the event cache is always on since the SDK 0.20; a process
-                // woken for one push keeps it off, as before (it never
-                // subscribed it): its one sync writes no timeline
-                .with_event_cache(!push::push_wake())
+                // woken for one push keeps it off (the notification client
+                // syncs nothing that the app later misses), except on a
+                // classic sync account: its push takes one real sync, which
+                // moves the account's position on, so what that sync brings
+                // must reach the rooms' timelines or the app, syncing on from
+                // there, never shows it (Tine's lost messages, 0.9.6.3)
+                .with_event_cache(push_event_cache(push::push_wake(), known))
                 .user_agent(USER_AGENT);
             if with_store {
                 // the key requests that cross federation get longer
@@ -1454,6 +1466,21 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+
+    /// A process woken for one push gets the event cache only on a classic
+    /// sync account: its one real sync moves the account's position on, and
+    /// without the cache the batch never reached the rooms (Tine, 0.9.6.3:
+    /// messages that came while Rustrx was closed never showed). The app and
+    /// the stand-in always have it; a sliding account's push keeps it off.
+    /// Planted-bug: `!push_wake` alone (the woken classic process without it).
+    #[test]
+    fn a_classic_push_wake_keeps_its_sync_in_the_event_cache() {
+        assert!(super::push_event_cache(false, None));
+        assert!(super::push_event_cache(false, Some(true)));
+        assert!(super::push_event_cache(true, Some(false)));
+        assert!(!super::push_event_cache(true, Some(true)));
+        assert!(!super::push_event_cache(true, None));
+    }
     use super::*;
 
     /// The browser's last page after a browser login (0.9.4 C2): the UI's
