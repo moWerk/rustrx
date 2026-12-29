@@ -130,6 +130,35 @@ fn error_rest(failed: bool, ran_for: Option<Duration>, errors: &mut u32) -> Opti
     Some(if *errors == 1 { Duration::ZERO } else { sync_rest(SYNC_QUICK_FAILS.saturating_add(*errors - 2)) })
 }
 
+/// What the classic sync's responses brought since the last log line:
+/// responses with new timeline events, the rooms and the events in them.
+/// `add` gives the sums to log, and starts over, when there were any and
+/// the last line is at least CLASSIC_SYNC_TALLY_EVERY ago (the first at once).
+#[derive(Default)]
+struct SyncTally {
+    responses: usize,
+    rooms: usize,
+    events: usize,
+    last: Option<std::time::Instant>,
+}
+
+impl SyncTally {
+    fn add(&mut self, rooms: usize, events: usize, now: std::time::Instant) -> Option<(usize, usize, usize)> {
+        if events > 0 {
+            self.responses += 1;
+            self.rooms += rooms;
+            self.events += events;
+        }
+        if self.events == 0 || self.last.is_some_and(|l| now.duration_since(l) < CLASSIC_SYNC_TALLY_EVERY) {
+            return None;
+        }
+        self.last = Some(now);
+        let out = (self.responses, self.rooms, self.events);
+        (self.responses, self.rooms, self.events) = (0, 0, 0);
+        Some(out)
+    }
+}
+
 /// The sync state differs from the one sent last (which it becomes).
 fn sync_state_changed(sent: &mut Option<(&'static str, Option<String>)>, name: &'static str, message: &Option<String>) -> bool {
     if sent.as_ref().is_some_and(|(n, m)| *n == name && m == message) {
@@ -150,7 +179,21 @@ impl Core {
             let task = self.rt.spawn(async move {
                 loop {
                     self.emit(json!({"ev": "sync_state", "state": "running"}));
-                    if let Err(e) = c.sync(SyncSettings::default()).await {
+                    // one line at most every CLASSIC_SYNC_TALLY_EVERY on what
+                    // the responses brought (rooms and events counted, no IDs):
+                    // a log then shows whether the server delivers at all
+                    let tally = std::sync::Mutex::new(SyncTally::default());
+                    let result = c.sync_with_callback(SyncSettings::default(), |response| {
+                        let rooms = response.rooms.joined.values().filter(|r| !r.timeline.events.is_empty()).count();
+                        let events: usize = response.rooms.joined.values().map(|r| r.timeline.events.len()).sum();
+                        if let Ok(mut t) = tally.lock() {
+                            if let Some((responses, rooms, events)) = t.add(rooms, events, std::time::Instant::now()) {
+                                tracing::info!(responses, rooms, events, "classic sync: new timeline events");
+                            }
+                        }
+                        async { matrix_sdk::LoopCtrl::Continue }
+                    }).await;
+                    if let Err(e) = result {
                         tracing::warn!("sync ended: {e}");
                         self.emit(json!({"ev": "sync_state", "state": "error", "message": e.to_string()}));
                         tokio::time::sleep(SYNC_RETRY_DELAY).await;
@@ -941,6 +984,23 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The classic sync's line: nothing for empty responses, the first
+    /// with events at once, then at most one per CLASSIC_SYNC_TALLY_EVERY
+    /// carrying the sum of what came between.
+    /// Planted-bug: no rate limit (a line per response), or the counts not
+    /// reset after a line (they grow for ever).
+    #[test]
+    fn classic_sync_lines_are_counted_and_rare() {
+        let t0 = std::time::Instant::now();
+        let mut t = SyncTally::default();
+        assert_eq!(t.add(0, 0, t0), None);
+        assert_eq!(t.add(2, 3, t0), Some((1, 2, 3)));
+        assert_eq!(t.add(1, 1, t0 + Duration::from_secs(1)), None);
+        assert_eq!(t.add(1, 4, t0 + Duration::from_secs(2)), None);
+        assert_eq!(t.add(0, 0, t0 + CLASSIC_SYNC_TALLY_EVERY), Some((2, 2, 5)));
+        assert_eq!(t.add(0, 0, t0 + CLASSIC_SYNC_TALLY_EVERY * 3), None);
+    }
 
     /// The sync pauses only when nothing needs it, and a call wins over
     /// the rest in the reason given.
