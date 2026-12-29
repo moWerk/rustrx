@@ -1286,8 +1286,8 @@ ListItem {
                             elide: foldable && !unfolded ? Text.ElideRight : Text.ElideNone
                             textFormat: codeInline ? Text.RichText
                                         : msgType === "text" || msgType === "notice" || msgType === "emote" || htmlText.length > 0 ? Text.StyledText : Text.PlainText
-                            color: msgType === "utd" || msgType === "redacted" || tooLongToShow ? dimColor : mainColor
-                            font.italic: msgType === "emote" || msgType === "utd" || msgType === "redacted" || tooLongToShow
+                            color: msgType === "utd" || msgType === "redacted" || msgType === "unknown" || tooLongToShow ? dimColor : mainColor
+                            font.italic: msgType === "emote" || msgType === "utd" || msgType === "redacted" || msgType === "unknown" || tooLongToShow
                             linkColor: Theme.secondaryHighlightColor
                             // its links' taps (no onLinkActivated: with one the
                             // text took every press on a link, and a long press
@@ -1314,6 +1314,11 @@ ListItem {
                                 if (msgType === "utd") return qsTrId("rustrx-la-utd")
                                 //% "Message removed"
                                 if (msgType === "redacted") return qsTrId("rustrx-la-redacted")
+                                // the SDK could not read it (the core's "unreadable"):
+                                // a line, never an empty row
+                                //: placeholder line in a chat for a message whose form Rustrx cannot read (another client shows it)
+                                //% "A message Rustrx can't read"
+                                if (msgType === "unknown" && model.unreadable === true) return qsTrId("rustrx-la-unreadable")
                                 if (msgType === "audio") {
                                     var state = playing ? "⏸ " : "▶ "
                                     var len = player && player.duration > 0 ? player.duration : (model.duration || 0)
@@ -2360,6 +2365,20 @@ ListItem {
                           //% "not encrypted"
                           : qsTrId("rustrx-la-details-clear")
                 }
+            }
+            // a bridge's file that came without its checksum (the core's
+            // lenient read): shown and opened all the same, unchecked
+            Label {
+                visible: model.integrity_unchecked === true
+                x: parent.width - width
+                width: Math.min(implicitWidth, detailsColumn.maxWidth)
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: fontExtraSmall
+                color: dimColor
+                //: a message's details: its encrypted file came without the checksum that proves it unchanged
+                //% "Integrity not checked: this file came without its checksum."
+                text: qsTrId("rustrx-la-integrity-unchecked")
             }
             // a link, as links in the text look, so it reads as one to tap
             Label {

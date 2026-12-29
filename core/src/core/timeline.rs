@@ -1595,6 +1595,26 @@ impl Core {
         }
     }
 
+    /// A file whose encrypted form came without its checksum (a bridge's,
+    /// serialize.rs `lenient_message`): the SDK refuses to decrypt it
+    /// (MissingHash), so its bytes are fetched as they are and decrypted
+    /// here, unchecked; the chat says so. The thumbnail where one is asked
+    /// and there, else the file.
+    pub(crate) async fn fetch_unhashed<C: MediaEventContent>(client: &Client, content: &C, thumb: bool) -> Result<Option<Vec<u8>>> {
+        let source = if thumb { content.thumbnail_source().or_else(|| content.source()) } else { content.source() };
+        let Some(source) = source else { return Ok(None) };
+        let (url, file) = match &source {
+            MediaSource::Plain(url) => (url.clone(), None),
+            MediaSource::Encrypted(f) => (f.url.clone(), Some(f.as_ref())),
+        };
+        let request = MediaRequestParameters { source: MediaSource::Plain(url), format: MediaFormat::File };
+        let mut bytes = client.media().get_media_content(&request, true).await?;
+        if let Some(f) = file {
+            decrypt_unhashed(f, &mut bytes)?;
+        }
+        Ok(Some(bytes))
+    }
+
     /// `index`: the item of a gallery message (MSC4274), fetched, cached
     /// and exported as that picture alone would be; its own cache name.
     pub(crate) async fn get_media(&'static self, room_id: &str, event_id: &str, thumb: bool, dest_dir: Option<String>,
@@ -1615,7 +1635,17 @@ impl Core {
         let item = item.context("event not in timeline")?;
         // what the event says of its file: the type, and the size where the
         // file itself is asked (a thumbnail's own size is not known)
-        let msgtype = item.content().as_message().map(|m| m.msgtype());
+        // a file without its checksum (serialize.rs lenient_message): read
+        // here as the chat reads it, fetched and decrypted without the SDK
+        let lenient = match item.content() {
+            matrix_sdk_ui::timeline::TimelineItemContent::FailedToParseMessageLike { .. } => item
+                .original_json()
+                .and_then(|raw| serde_json::from_str::<Value>(raw.json().get()).ok())
+                .as_ref()
+                .and_then(crate::serialize::lenient_message),
+            _ => None,
+        };
+        let msgtype = item.content().as_message().map(|m| m.msgtype()).or(lenient.as_ref());
         let one = match index {
             Some(i) => Some(msgtype.and_then(|m| crate::serialize::gallery_item(m, i)).context("no such gallery item")?),
             None => None,
@@ -1673,6 +1703,14 @@ impl Core {
             // a copy for other apps of a file already here (a video above
             // the SDK cache's 20 MB was downloaded again for each)
             Some(p) => tokio::fs::read(p).await?,
+            None if lenient.is_some() => match msgtype {
+                Some(MessageType::Image(c)) => Self::fetch_unhashed(&client, c, thumb).await?,
+                Some(MessageType::File(c)) => Self::fetch_unhashed(&client, c, false).await?,
+                Some(MessageType::Audio(c)) => Self::fetch_unhashed(&client, c, false).await?,
+                Some(MessageType::Video(c)) => Self::fetch_unhashed(&client, c, thumb).await?,
+                _ => bail!("no media in this event"),
+            }
+            .context("media not available")?,
             None => match msgtype {
                 Some(MessageType::Image(c)) => Self::fetch_media(&client, c, thumb).await?,
                 Some(MessageType::File(c)) => Self::fetch_media(&client, c, false).await?,
@@ -3862,4 +3900,41 @@ fn media_resend(content: &Value) -> Option<MediaResend> {
         }
     }
     Some(MediaResend { file, thumb, filename, mime, info: info_typed, caption, extra })
+}
+
+/// An attachment's bytes decrypted in place, as the spec's version 2 has
+/// it (AES-256-CTR, the key and counter from the event), without a
+/// checksum to compare (fetch_unhashed).
+pub(crate) fn decrypt_unhashed(file: &matrix_sdk::ruma::events::room::EncryptedFile, bytes: &mut [u8]) -> Result<()> {
+    use aes::cipher::{KeyIvInit, StreamCipher};
+    use matrix_sdk::ruma::events::room::EncryptedFileInfo;
+    let EncryptedFileInfo::V2(info) = &file.info else { bail!("an attachment of an unknown version") };
+    let mut aes = ctr::Ctr128BE::<aes::Aes256>::new(info.k.as_inner().into(), info.iv.as_inner().into());
+    aes.apply_keystream(bytes);
+    Ok(())
+}
+
+#[cfg(test)]
+mod unhashed_tests {
+    /// The lenient decryption is the spec's AES-256-CTR: what the SDK's own
+    /// encryptor made decrypts back to the plain bytes (its hashes left
+    /// out). Planted-bug: no keystream applied (the bytes as fetched), or
+    /// a zeroed counter block in place of the event's iv. (Ctr64BE is no
+    /// plant: the SDK's ivs end in eight zero bytes, so both agree.)
+    #[test]
+    fn an_unhashed_attachment_decrypts_as_the_sdk_encrypted_it() {
+        use matrix_sdk_base::crypto::AttachmentEncryptor;
+        use std::io::Read;
+        let plain: Vec<u8> = (0..70_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let mut cursor = std::io::Cursor::new(plain.clone());
+        let mut enc = AttachmentEncryptor::new(&mut cursor);
+        let mut bytes = Vec::new();
+        enc.read_to_end(&mut bytes).unwrap();
+        let info = enc.finish();
+        let file = matrix_sdk::ruma::events::room::EncryptedFile::new(
+            matrix_sdk::ruma::OwnedMxcUri::from("mxc://x/y"), info.encryption_info, Default::default());
+        assert_ne!(bytes, plain);
+        super::decrypt_unhashed(&file, &mut bytes).unwrap();
+        assert_eq!(bytes, plain);
+    }
 }

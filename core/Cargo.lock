@@ -4578,7 +4578,9 @@ dependencies = [
 name = "rustrx-core"
 version = "0.9.4"
 dependencies = [
+ "aes",
  "anyhow",
+ "ctr",
  "futures-util",
  "hkdf",
  "libc",

@@ -7492,5 +7492,15 @@
             <extracomment>restricted mode: a message not sent while someone&apos;s changed identity waits for review (the banner above the field)</extracomment>
             <translation type="unfinished"></translation>
         </message>
+        <message id="rustrx-la-integrity-unchecked">
+            <source>Integrity not checked: this file came without its checksum.</source>
+            <extracomment>a message&apos;s details: its encrypted file came without the checksum that proves it unchanged</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-unreadable">
+            <source>A message Rustrx can&apos;t read</source>
+            <extracomment>placeholder line in a chat for a message whose form Rustrx cannot read (another client shows it)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
 </TS>

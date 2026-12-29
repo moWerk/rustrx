@@ -1431,6 +1431,19 @@ pub(crate) fn item_json(item: &TimelineItem, own: &UserId, names: &HashMap<Owned
                 _ => (None, false),
             };
             content_json(&mut o, e.content(), e.reactions(), own, sender);
+            // a message the SDK could not read: a bridge's encrypted file
+            // without its checksum is read here leniently and shows as its
+            // kind ("integrity_unchecked"); anything else is a line saying
+            // it cannot be read ("unreadable"), never nothing
+            if matches!(e.content(), TimelineItemContent::FailedToParseMessageLike { .. }) {
+                match e.original_json().and_then(|raw| serde_json::from_str::<Value>(raw.json().get()).ok()).as_ref().and_then(lenient_message) {
+                    Some(msgtype) => {
+                        msgtype_json(&mut o, &msgtype);
+                        put(&mut o, "integrity_unchecked", true);
+                    }
+                    None => put(&mut o, "unreadable", true),
+                }
+            }
             // a thread reply's fallback quote: the event's own relation (an
             // edit's JSON carries m.replace); a local echo has none and keeps it
             if o.contains_key("thread_root") && e.original_json().is_some_and(raw_thread_fallback) {
@@ -2528,6 +2541,37 @@ pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
     }
 }
 
+/// A message whose encrypted file (or its thumbnail's) came without the
+/// `hashes` its spec requires (Beeper's bridges, 12-29): ruma refuses the
+/// whole event then, and the timeline has only "failed to parse". Read
+/// again with empty hashes; its media then cannot be checked, so the SDK
+/// will not decrypt it either (timeline.rs `fetch_unhashed`). None for an
+/// event that is no m.room.message, that had its hashes (it failed for
+/// another reason), or that does not read even so.
+pub(crate) fn lenient_message(event: &Value) -> Option<MessageType> {
+    if event.get("type").and_then(Value::as_str) != Some("m.room.message") {
+        return None;
+    }
+    let mut content = event.get("content")?.clone();
+    let mut filled = false;
+    let mut fill = |file: Option<&mut Value>| {
+        if let Some(Value::Object(f)) = file {
+            if !f.contains_key("hashes") {
+                f.insert("hashes".to_owned(), json!({}));
+                filled = true;
+            }
+        }
+    };
+    fill(content.get_mut("file"));
+    fill(content.get_mut("info").and_then(|i| i.get_mut("thumbnail_file")));
+    if !filled {
+        return None;
+    }
+    serde_json::from_value::<matrix_sdk::ruma::events::room::message::RoomMessageEventContent>(content)
+        .ok()
+        .map(|c| c.msgtype)
+}
+
 /// Why a message was not decrypted, where the sender's device was the
 /// reason (restricted mode's trust requirement, consts.rs; relaxed mode
 /// never refuses one): "unsigned_device", its owner did not verify it;
@@ -2645,6 +2689,31 @@ mod send_error_tests {
         }
     }
 
+    /// A file without its checksum reads as its kind, with empty hashes;
+    /// one that had them, another event type or a broken one stay None.
+    /// Planted-bug: the thumbnail's file not filled (a picture with a
+    /// thumbnail still lost), or a message that failed otherwise taken.
+    #[test]
+    fn a_file_without_its_checksum_reads_as_its_kind() {
+        use super::lenient_message;
+        use matrix_sdk::ruma::events::room::message::MessageType;
+        let file = serde_json::json!({"url": "mxc://x/y", "v": "v2",
+            "key": {"kty": "oct", "alg": "A256CTR", "ext": true, "key_ops": ["encrypt", "decrypt"], "k": "qcHVMSgYg-71CauWBezXI5qkaRb0LuIy-Wx5kIaHMIA"},
+            "iv": "X85+XgHN+HEAAAAAAAAAAA"});
+        let image = serde_json::json!({"type": "m.room.message", "content": {"msgtype": "m.image", "body": "photo.jpg", "file": file.clone(),
+            "info": {"mimetype": "image/jpeg", "thumbnail_file": file.clone()}}});
+        assert!(matches!(lenient_message(&image), Some(MessageType::Image(_))));
+        let doc = serde_json::json!({"type": "m.room.message", "content": {"msgtype": "m.file", "body": "a.pdf", "file": file.clone()}});
+        assert!(matches!(lenient_message(&doc), Some(MessageType::File(_))));
+        let mut hashed = file.clone();
+        hashed["hashes"] = serde_json::json!({"sha256": "abc"});
+        let had = serde_json::json!({"type": "m.room.message", "content": {"msgtype": "m.file", "body": "a.pdf", "file": hashed}});
+        assert!(lenient_message(&had).is_none());
+        let other = serde_json::json!({"type": "m.sticker", "content": {"body": "s", "file": file.clone()}});
+        assert!(lenient_message(&other).is_none());
+        let broken = serde_json::json!({"type": "m.room.message", "content": {"msgtype": "m.image", "file": file}});
+        assert!(lenient_message(&broken).is_none());
+    }
 
     /// A message the trust requirement refused says why; every other
     /// cause is the plain line.

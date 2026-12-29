@@ -50,6 +50,11 @@ matrix-sdk-sqlite = { version = "=0.20.1", default-features = false }
 # wipes the store key's copies when they are dropped (in the tree through
 # the SDK)
 zeroize = "1"
+# a bridge's encrypted file that came without its checksum (Beeper): the
+# SDK refuses to decrypt it, so the core does (timeline.rs
+# `decrypt_unhashed`); the versions matrix-sdk-crypto uses
+aes = "0.9"
+ctr = "0.10"
 # cache file names from remote ids (in the tree through the SDK)
 sha2 = "0.10"
 # the search index's key, an HKDF of the store's key (search_index.rs; both

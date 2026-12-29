@@ -2978,3 +2978,21 @@ def test_restricted_refusals_say_why():
     assert i < d.index('if (msgType === "utd") return qsTrId("rustrx-la-utd")')
     assert '"utd_cause"' in read("src/TimelineModel.cpp")
     assert 'put(o, "utd_cause", cause)' in read("core/src/serialize.rs")
+
+
+def test_an_unreadable_message_shows_a_line():
+    """A message the SDK could not parse was serialized as "unknown" with
+    no text, an empty row (a Beeper bridge's file without its checksum,
+    12-29). The core reads such a file leniently and marks it; anything
+    else is "unreadable" with a line. Planted-bug: the line without its
+    `unreadable` check (every unknown kind would say it). Planted-bug: the
+    roles missing in TimelineModel (QML reads undefined)."""
+    s = code(ROOT / "core/src/serialize.rs")
+    assert 'put(&mut o, "integrity_unchecked", true);' in s and 'None => put(&mut o, "unreadable", true),' in s
+    d = read("qml/components/MessageDelegate.qml")
+    assert 'if (msgType === "unknown" && model.unreadable === true) return qsTrId("rustrx-la-unreadable")' in d
+    assert "visible: model.integrity_unchecked === true" in d
+    m = read("src/TimelineModel.cpp")
+    assert '"integrity_unchecked", "unreadable"' in m
+    t = code(ROOT / "core/src/core/timeline.rs")
+    assert "None if lenient.is_some() => match msgtype {" in t and "Self::fetch_unhashed(&client, c, thumb)" in t
