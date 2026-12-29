@@ -567,6 +567,7 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     }
     for (int key : keys)
         startAccount(key, more.filePath(QString::number(key)));
+    m_posted.keepAccounts(QList<int>() << 0 << keys);
     if (Account *last = account(m_settings.value(QLatin1String(Keys::kShownAccount), 0).toInt()))
         m_cur = last;
     m_sessionSaved = QFile::exists(m_cur->dir + QLatin1String("/session.json"));
@@ -614,6 +615,15 @@ void Rustrx::openRoomFromNotification(const QString &roomId)
 void Rustrx::openAccountRoom(const QString &account, const QString &roomId)
 {
     const int key = account.toInt();
+    // a line that outlived its account's logout here (or the account's folder,
+    // gone at the next start): Rustrx opens as it is, not on an empty login
+    // page (mo's logout test 2026-12-29)
+    const Account *a = this->account(key);
+    if (!a || a->signedOff) {
+        qInfo() << "notification of an account logged out here: opening as it is";
+        open();
+        return;
+    }
     m_handover.setPendingAccount(key);
     // the app shows that account; the stand-in hands it over with the room
     requestShow(key);
@@ -2753,6 +2763,7 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
     } else if (type == QLatin1String("logged_in")) {
         a->classicSync = !ev.value("sliding_sync").toBool();
         a->logoutReason.clear();
+        a->signedOff = false;
         a->restoreFailed = false;
         a->restoring = false;
         a->ready = true;
@@ -2860,6 +2871,12 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         a->pendingPushes.clear();
         a->logoutReason = ev.value("reason").toString();
         a->keptUser = ev.value("user_id").toString();
+        // one the server ended keeps its lines: a tap on one asks for the login again
+        a->signedOff = a->logoutReason != QLatin1String("session_expired");
+        if (a->signedOff) {
+            m_posted.accountGone(a->key);
+            emit accountLoggedOut(a->key);
+        }
         a->userId.clear();
         a->homeserver.clear();
         a->syncState = QStringLiteral("idle");

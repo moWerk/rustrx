@@ -183,6 +183,8 @@ Item {
         onPushRetracted: service.retractPush(account, roomId, eventId)
         // each account's requests have their own line
         onAccountKnocksChanged: if (rustrx.knockCountIn(account) === 0) service.closeKnocks(account)
+        // logged out here: none of its notifications stays up
+        onAccountLoggedOut: service.closeAccount(account)
         onCallAnswered: service.stopRinging(roomId, false)
         onUnreadChanged: if (rustrx.standIn) console.log("stand-in: unread", rustrx.unreadTotal, "in", rustrx.unreadChats)
         onOpenRoomChanged: if (rustrx.openRoomId.length) { service.closeNotification(rustrx.accountKey, rustrx.openRoomId); service.stopRinging(rustrx.openRoomId, false); service.closeMissed(rustrx.accountKey, rustrx.openRoomId) }
@@ -1175,6 +1177,48 @@ Item {
         n.publish()
     }
 
+    // An account logged out here: every line of it goes, also one an earlier
+    // process posted, and nothing waits to be posted for it (mo's logout
+    // test 2026-12-29: its lines stayed, a tap opened an empty login page)
+    function closeAccount(account) {
+        takeOverOld()
+        var p = account + "/"
+        var k, keys = []
+        for (k in roomNotifications) if (k.indexOf(p) === 0) keys.push(k.substring(p.length))
+        for (var i = 0; i < keys.length; i++) closeNotification(account, keys[i])
+        keys = []
+        for (k in missedNotes) if (k.indexOf(p) === 0) keys.push(k.substring(p.length))
+        for (i = 0; i < keys.length; i++) closeMissed(account, keys[i])
+        keys = []
+        for (k in joinNotes) if (k.indexOf(p) === 0) keys.push(k.substring(p.length))
+        for (i = 0; i < keys.length; i++) closeJoins(account, keys[i])
+        keys = []
+        for (k in verifyNotes) if (k.indexOf(p) === 0) keys.push(k)
+        for (i = 0; i < keys.length; i++) closeVerification(keys[i])
+        closeKnocks(account)
+        keys = []
+        for (k in ringing) if (ringing[k].account === account) keys.push(k)
+        for (i = 0; i < keys.length; i++) stopRinging(keys[i], false)
+        for (k in roomPending) if (k.indexOf(p) === 0) delete roomPending[k]
+        for (k in provisionalPushes) if (k.indexOf(p) === 0) delete provisionalPushes[k]
+        for (k in heldLines) if (k.indexOf(p) === 0) delete heldLines[k]
+        var all = standInNote.notifications()
+        for (i = 0; i < all.length; i++)
+            if (accountOfLine(all[i].remoteActions) === account) all[i].close()
+    }
+    // the account a line's buttons act for, -1 for none; those from before 0.7
+    // name none: the first one's (the stand-in's own line has none of these)
+    readonly property var oldMethods: ["openRoomFromNotification", "answerCall", "declineCall", "openKnocks", "openVerification",
+                                       "markRoomRead", "replyFromNotification", "reactFromNotification"]
+    function accountOfLine(actions) {
+        for (var i = 0; actions && i < actions.length; i++) {
+            var method = actions[i].method || "", args = actions[i].arguments || []
+            if (method.indexOf("Account") >= 0 && args.length) return Number(args[0])
+            if (oldMethods.indexOf(method) >= 0) return 0
+        }
+        return -1
+    }
+
     function closeNotification(account, roomId) {
         takeOverOld()
         var k = noteKey(account, roomId)
@@ -1261,7 +1305,16 @@ Item {
         oldTakenOver = true
         rustrx.perf("notes_taken")
         var old = standInNote.notifications()
+        // the accounts on this phone: a line of one logged out before
+        // (by a Rustrx that left its lines up, or its folder gone) goes
+        var here = {}
+        for (var a = 0; a < rustrx.accounts.length; a++) here[rustrx.accounts[a].key] = true
         for (var i = 0; i < old.length; i++) {
+            var whose = accountOfLine(old[i].remoteActions)
+            if (whose >= 0 && !here[whose]) {
+                old[i].close()
+                continue
+            }
             // a missed call's tap opens its room too: kept as one, never a room line
             if (old[i].category === "x-harbour-rustrx.missed") {
                 var mk = noteKeyOf(old[i].remoteActions.length ? old[i].remoteActions[0] : {})

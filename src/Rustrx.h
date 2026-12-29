@@ -100,6 +100,9 @@ struct Account {
     qint64 pausedAtMs = 0;
     QString logoutReason;
     QString keptUser;
+    // logged out here (not a session the server ended): its notifications
+    // went with it, and a late tap on one must not show its empty slot
+    bool signedOff = false;
     QString verificationState = QStringLiteral("unknown");
     QString recoveryState = QStringLiteral("unknown");
     QString storeState;
@@ -956,6 +959,9 @@ signals:
     void inviteGone(const QString &roomId, int account);
     // the accounts or their unread counts changed
     void accountsChanged();
+    // logged out on this phone (not a session the server ended): Service.qml
+    // closes the account's notifications
+    void accountLoggedOut(int account);
     void accountMarksChanged();
     // another account is shown: its lists replace the others
     void shownAccountChanged();

@@ -2439,6 +2439,49 @@ def test_send_anyway_and_own_devices():
     assert '"send_anyway"' in code(ROOT / "core/src/protocol.rs")
 
 
+
+def test_logout_closes_the_accounts_notifications():
+    """mo's logout test 2026-12-29: four accounts logged out, their lines
+    stayed up, and a tap on one showed the empty login page of its slot.
+    A logout here (not a session the server ended, whose login page asks
+    again) closes every line of the account, also an earlier process's,
+    drops its entries from notified.json, and a late tap opens Rustrx as it
+    is. Planted-bugs: the expired session's lines closed too; only this
+    process's lines closed; another account's lines closed (prefix "1/"
+    against "11/"); the stand-in's own line closed for account 0; the tap
+    still showing the slot."""
+    c = code(ROOT / "src/Rustrx.cpp")
+    lo = c[c.index('type == QLatin1String("logged_out")'):]
+    lo = lo[:lo.index("refreshMerged();")]
+    assert 'a->signedOff = a->logoutReason != QLatin1String("session_expired");' in lo
+    assert "m_posted.accountGone(a->key);" in lo and "emit accountLoggedOut(a->key);" in lo
+    assert "a->signedOff = false;" in c[c.index('type == QLatin1String("logged_in")'):]
+    o = c[c.index("void Rustrx::openAccountRoom"):]
+    o = o[:o.index("\n}\n")]
+    assert "if (!a || a->signedOff)" in o and o.index("return;") < o.index("requestShow(key)")
+    g = code(ROOT / "src/NotifyGate.h")
+    assert "void accountGone(int account) const { dropAccounts([account](int key) { return key == account; }); }" in g
+    assert "return !keys.contains(key);" in g
+    drop = g[g.index("void dropAccounts(Drop drop) const"):g.index("QJsonObject read() const")]
+    assert "k.section(QLatin1Char('/'), 0, 0).toInt(&ok)" in drop and "if (ok && drop(key))" in drop
+    assert '"rooms"' in drop and '"rings"' in drop
+    # the entries of accounts gone from the phone go at the start, after the folders
+    start = c[c.index('"accounts: folder"'):]
+    assert start.index("startAccount(key, more.filePath") < start.index("m_posted.keepAccounts(QList<int>() << 0 << keys);")
+    s = code(ROOT / "qml/Service.qml")
+    assert "onAccountLoggedOut: service.closeAccount(account)" in s
+    f = s[s.index("function closeAccount(account)"):s.index("function closeNotification(account, roomId)")]
+    assert 'var p = account + "/"' in f
+    for call in ("closeNotification(account", "closeMissed(account", "closeJoins(account", "closeVerification(",
+                 "closeKnocks(account)", "stopRinging(", "standInNote.notifications()", "accountOfLine(all[i].remoteActions) === account"):
+        assert call in f, call
+    assert "return Number(args[0])" in f and "return 0" in f and "return -1" in f
+    assert '"open"' not in f[f.index("oldMethods"):]
+    # lines left by an earlier Rustrx for an account gone from the phone
+    old = s[s.index("function takeOverOld()"):s.index("function ringOf(actions)")]
+    assert "here[rustrx.accounts[a].key] = true" in old
+    assert "if (whose >= 0 && !here[whose])" in old and old.index("!here[whose]") < old.index("keepMissed(")
+
 # --- 0.9.4: the fresh-user click-through's bugs ---
 
 def test_a_verification_reaches_every_account_and_survives_a_switch():

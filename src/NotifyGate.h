@@ -213,6 +213,11 @@ public:
         write(all);
     }
     void ringEnded(int account, const QString &roomId) { remove(QStringLiteral("rings"), key(account, roomId)); }
+    // an account logged out here: none of its lines may act any more
+    void accountGone(int account) const { dropAccounts([account](int key) { return key == account; }); }
+    // at the start: the entries of accounts no longer on the phone (an
+    // earlier version left them at a logout)
+    void keepAccounts(const QList<int> &keys) const { dropAccounts([&keys](int key) { return !keys.contains(key); }); }
 
     // the event the room's line went up with ("" none): the app's first
     // sync finds counts that a process woken for a push never stored, and
@@ -261,6 +266,26 @@ public:
 private:
     static QString key(int account, const QString &roomId) { return QString::number(account) + QLatin1Char('/') + roomId; }
     static qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
+    template <typename Drop>
+    void dropAccounts(Drop drop) const
+    {
+        QJsonObject all = read();
+        bool changed = false;
+        for (const QString &group : { QStringLiteral("rooms"), QStringLiteral("rings") }) {
+            QJsonObject g = all.value(group).toObject();
+            for (const QString &k : g.keys()) {
+                bool ok = false;
+                const int key = k.section(QLatin1Char('/'), 0, 0).toInt(&ok);
+                if (ok && drop(key)) {
+                    g.remove(k);
+                    changed = true;
+                }
+            }
+            all.insert(group, g);
+        }
+        if (changed)
+            write(all);
+    }
     QJsonObject read() const
     {
         QFile f(m_path);
