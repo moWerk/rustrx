@@ -43,6 +43,8 @@ connecting fibres, because Rust.
 
 ## What's new in 0.9.6
 
+- **0.9.6.3: no more missing messages on the classic sync.** Messages that
+  came while Rustrx was closed now show in their room (thanks to Tine).
 - **0.9.6.2: security update.** matrix-rust-sdk 0.20.1 fixes six problems
   in device verification; logging out also takes that account's
   notifications along.
@@ -607,7 +609,7 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.6.2. Everything planned before 1.0 was done with 0.9.4, the
+- **Now:** 0.9.6.3. Everything planned before 1.0 was done with 0.9.4, the
   audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.
@@ -664,7 +666,7 @@ instead of looking at what other clients do:
 
 Thanks for bug reports and ideas to Brill, Cahoots, davodego, doctorflynt, dodoradio,
 dopi04, finceptum, Fuzzillogic, JimKnopfIoT, kempertom, Lowxorx, Luna-Terra-CG, Mephisto, MrHappy,
-Paludan, poetaster, projectmoon, raketti, Sharks, sopvkore and Tealk. Some of them did more:
+Paludan, poetaster, projectmoon, raketti, Sharks, sopvkore, Tealk and Tine. Some of them did more:
 
 - **dodoradio** tested nearly every build and designed much of Rustrx with
   the author.

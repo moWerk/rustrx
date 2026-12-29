@@ -5,6 +5,13 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## 0.9.6.3 (2026-12-29)
+
+**No more missing messages on the classic sync.** On an account that uses
+the classic sync (Settings > Accounts > Classic sync, needed for Beeper),
+messages that came while Rustrx was closed were notified but never showed
+in their room, not even after a restart. They now do. Thanks to Tine.
+
 ## 0.9.6.2 (2026-12-29)
 
 **Security update of the Matrix library.** matrix-rust-sdk 0.20.1 fixes

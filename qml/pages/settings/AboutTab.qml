@@ -90,7 +90,7 @@ SilicaFlickable {
         // and the release notes credit them (README's Credits keeps the same list)
         Label {
             readonly property var names: ["Brill", "Cahoots", "davodego", "doctorflynt", "dodoradio", "dopi04", "finceptum", "Fuzzillogic", "JimKnopfIoT", "kempertom",
-                                          "Lowxorx", "Luna-Terra-CG", "Mephisto", "MrHappy", "Paludan", "poetaster", "projectmoon", "raketti", "Sharks", "sopvkore", "Tealk"]
+                                          "Lowxorx", "Luna-Terra-CG", "Mephisto", "MrHappy", "Paludan", "poetaster", "projectmoon", "raketti", "Sharks", "sopvkore", "Tealk", "Tine"]
             x: Theme.horizontalPageMargin
             width: parent.width - 2 * x
             horizontalAlignment: Text.AlignHCenter
