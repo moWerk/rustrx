@@ -5,6 +5,20 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
+## Unreleased
+
+**Security update of the Matrix library.** matrix-rust-sdk 0.20.1 fixes
+six problems in device verification (RUSTSEC-2026-0699 to 0704): among
+them a homeserver slipping in its own signing key during QR verification
+of your own devices, an emoji verification swapped for another one while
+it runs, and in-room verification requests used to reach encrypted
+history. Nothing changes in how you use Rustrx.
+
+**Logging out takes its notifications along.** The notifications of an
+account you log out of now go at once, and an old one tapped later opens
+Rustrx as it is instead of an empty login page. Left-over ones from
+earlier logouts go at the next start.
+
 ## 0.9.6.1 (2026-12-28)
 
 **Send anyway.** A message held back because of an unverified device
