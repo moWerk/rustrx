@@ -79,13 +79,33 @@ pub(crate) const VERIFY_NAME_TIMEOUT: Duration = Duration::from_secs(5);
 /// rooms up to this many members: every member's devices are read from
 /// the crypto store, and a larger room says nothing.
 pub(crate) const ROOM_TRUST_MAX_MEMBERS: usize = 200;
-/// How room keys are shared, the one place to change it (session.rs): a
-/// send fails rather than reach a person we verified whose identity
-/// changed, or a device of theirs they did not verify themselves; everyone
-/// else's devices get the keys (the author, 12-07: the default, no switch).
-/// The SDK's default would be AllDevices.
-pub(crate) fn room_key_strategy() -> matrix_sdk_base::crypto::CollectStrategy {
-    matrix_sdk_base::crypto::CollectStrategy::ErrorOnVerifiedUserProblem
+/// How room keys are shared, the one place to change it (session.rs).
+/// Relaxed (restricted mode off): a send fails rather than reach a person
+/// we verified whose identity changed, or a device of theirs they did not
+/// verify themselves; everyone else's devices get the keys (the author,
+/// 12-07). The SDK's default would be AllDevices.
+/// Restricted (0.9.7, MSC4153): only devices their owner cross-signed get
+/// keys, the others get m.unverified withheld; a person without
+/// cross-signing gets none, and nothing is sent while this device is not
+/// verified itself (the send queue's CrossVerificationRequired).
+pub(crate) fn room_key_strategy(restricted: bool) -> matrix_sdk_base::crypto::CollectStrategy {
+    if restricted {
+        matrix_sdk_base::crypto::CollectStrategy::IdentityBasedStrategy
+    } else {
+        matrix_sdk_base::crypto::CollectStrategy::ErrorOnVerifiedUserProblem
+    }
+}
+
+/// What a received message's sending device must be to be decrypted.
+/// Relaxed: none set, the SDK's default (Untrusted: every message is
+/// decrypted, an unsigned device's with a red mark). Restricted (MSC4153):
+/// CrossSignedOrLegacy, so a device its owner did not cross-sign is
+/// refused (a placeholder line with its cause, serialize.rs), while keys
+/// from the backup, an import or a forward ("legacy") still decrypt.
+pub(crate) fn decryption_settings(restricted: bool) -> Option<matrix_sdk_base::crypto::DecryptionSettings> {
+    restricted.then_some(matrix_sdk_base::crypto::DecryptionSettings {
+        sender_device_trust_requirement: matrix_sdk_base::crypto::TrustRequirement::CrossSignedOrLegacy,
+    })
 }
 /// A logout waits this long for the server; after it, the phone's side is
 /// done anyway (the SDK alone would retry for up to 15 minutes).
@@ -336,3 +356,23 @@ pub(crate) const AUTO_SAVE_LATE_WINDOW_MS: u64 = 24 * 60 * 60 * 1000;
 /// A room setting this device sent is shown over the room's own state
 /// until the sync brings it, at most this long (moderation.rs, Sent).
 pub(crate) const SENT_OVERLAY_MAX: Duration = Duration::from_secs(120);
+
+#[cfg(test)]
+mod restricted_tests {
+    use super::*;
+    use matrix_sdk_base::crypto::{CollectStrategy, TrustRequirement};
+
+    /// Relaxed keeps the strategy of 0.9.2 and the SDK's decryption
+    /// default (nothing set); restricted shares by cross-signing and
+    /// decrypts only cross-signed or legacy senders (0.9.7, MSC4153).
+    /// Planted-bug: the two strategies swapped; restricted with
+    /// CrossSigned (backup history lost); relaxed with a requirement set.
+    #[test]
+    fn restricted_mode_picks_strategy_and_decryption() {
+        assert_eq!(room_key_strategy(false), CollectStrategy::ErrorOnVerifiedUserProblem);
+        assert_eq!(room_key_strategy(true), CollectStrategy::IdentityBasedStrategy);
+        assert!(decryption_settings(false).is_none());
+        let strict = decryption_settings(true).expect("restricted sets a requirement");
+        assert!(matches!(strict.sender_device_trust_requirement, TrustRequirement::CrossSignedOrLegacy));
+    }
+}

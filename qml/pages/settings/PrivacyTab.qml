@@ -64,6 +64,33 @@ SilicaFlickable {
 
         // the way into the settings search (the author's spec, 12-01)
 
+        // restricted mode (0.9.7, MSC4153; one for the whole app, in
+        // Rustrx's own file): room keys only to devices their owner
+        // verified, their messages only, this phone verified to send, and
+        // the lax settings off (each says so). Offered only with every
+        // store encrypted (rustrx.restrictedAvailable); changing it builds
+        // the accounts' clients anew (src/Rustrx.cpp applyRestricted)
+        //% "Encryption"
+        SectionHeader { text: qsTrId("rustrx-se-encryption") }
+
+        TextSwitch {
+            objectName: "restricted-mode"
+            //: Settings > Privacy: the switch for MSC4153's stricter encryption
+            //% "Restricted mode"
+            text: qsTrId("rustrx-la-restricted-mode")
+            description: rustrx.restrictedAvailable || rustrx.restrictedMode
+                         //: under the switch Restricted mode
+                         //% "Your messages are encrypted only for devices their owners verified, and messages from other devices are not shown. This phone must be verified to send. Settings that weaken the protection are turned off."
+                         ? qsTrId("rustrx-la-restricted-mode-hint")
+                         //: under the switch Restricted mode, greyed out: the phone keeps an account's data unencrypted (no Sailfish Secrets)
+                         //% "Needs every account's data on this phone encrypted with Sailfish Secrets."
+                         : qsTrId("rustrx-la-restricted-mode-unavailable")
+            enabled: rustrx.restrictedAvailable || rustrx.restrictedMode
+            checked: rustrx.restrictedMode
+            automaticCheck: false
+            onClicked: app.settings.restrictedMode = !rustrx.restrictedMode
+        }
+
         //% "Read receipts"
         SectionHeader { text: qsTrId("rustrx-se-receipts") }
 
@@ -142,12 +169,15 @@ SilicaFlickable {
         }
 
         // a card under a link: the server fetches the page, so it learns the
-        // link (the author's ask, 0.8.7); the core checks the room again
+        // link (the author's ask, 0.8.7); the core checks the room again.
+        // Restricted mode: never in encrypted rooms, so Everywhere shows as
+        // Unencrypted rooms only and is not taken (the chosen value kept)
         ChoiceBox {
+            id: previewsBox
             objectName: "link-previews"
             //% "Link previews"
             label: qsTrId("rustrx-la-link-previews")
-            value: app.settings.linkPreviews
+            value: rustrx.restrictedMode && app.settings.linkPreviews === "everywhere" ? "unencrypted" : app.settings.linkPreviews
             choices: [{
                 //% "Off"
                 value: "off", text: qsTrId("rustrx-me-link-previews-off"),
@@ -162,9 +192,12 @@ SilicaFlickable {
                 //% "Everywhere"
                 value: "everywhere", text: qsTrId("rustrx-me-link-previews-everywhere"),
                 //% "Also in encrypted rooms. Your server fetches each page, so it learns the links sent to you there, which the encryption otherwise keeps from it."
-                hint: qsTrId("rustrx-la-link-previews-everywhere-hint")
+                hint: !rustrx.restrictedMode ? qsTrId("rustrx-la-link-previews-everywhere-hint") : qsTrId("rustrx-la-not-in-restricted")
             }]
-            onChosen: app.settings.linkPreviews = value
+            onChosen: {
+                if (rustrx.restrictedMode && value === "everywhere") previewsBox.revert(qsTrId("rustrx-la-not-in-restricted"))
+                else app.settings.linkPreviews = value
+            }
         }
 
         //% "Pictures and videos"
@@ -178,22 +211,25 @@ SilicaFlickable {
             objectName: "metadata-level"
             //% "Leave out when sending"
             label: qsTrId("rustrx-la-metadata-level")
+            // restricted mode: all of it, greyed and saying so; the chosen
+            // level kept for after (src/Media.cpp)
+            enabled: !rustrx.restrictedMode
             value: Math.max(0, Math.min(2, rustrx.metadataLevel))
             choices: [{
                 //% "Nothing"
                 value: 0, text: qsTrId("rustrx-me-metadata-keep"),
                 //% "Pictures and videos go as the camera saved them, with the place and time they were taken."
-                hint: qsTrId("rustrx-la-metadata-keep-hint")
+                hint: !rustrx.restrictedMode ? qsTrId("rustrx-la-metadata-keep-hint") : qsTrId("rustrx-la-not-in-restricted")
             }, {
                 //% "The location"
                 value: 1, text: qsTrId("rustrx-me-metadata-location"),
                 //% "Where a picture or video was taken goes; the rest stays (time, camera, which way up)."
-                hint: qsTrId("rustrx-la-metadata-location-hint")
+                hint: !rustrx.restrictedMode ? qsTrId("rustrx-la-metadata-location-hint") : qsTrId("rustrx-la-not-in-restricted")
             }, {
                 //% "All metadata"
                 value: 2, text: qsTrId("rustrx-me-metadata-all"),
                 //% "Pictures and videos leave without the place and time they were taken, the camera and anything else it noted, only which way up they are."
-                hint: qsTrId("rustrx-la-metadata-all-hint")
+                hint: !rustrx.restrictedMode ? qsTrId("rustrx-la-metadata-all-hint") : qsTrId("rustrx-la-not-in-restricted")
             }]
             onChosen: rustrx.metadataLevel = value
         }

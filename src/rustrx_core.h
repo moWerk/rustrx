@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * C ABI of librustrx (core/src/lib.rs). Kept by hand: eight functions. */
+ * C ABI of librustrx (core/src/lib.rs). Kept by hand: nine functions. */
 #ifndef RUSTRX_CORE_H
 #define RUSTRX_CORE_H
 
@@ -12,6 +12,8 @@ typedef void (*rustrx_event_callback)(void *ctx, const char *json);
 const char *rustrx_version(void);
 /* the store's key from sailfish-secrets; before rustrx_start, once */
 int rustrx_set_store_key(const char *key);
+/* restricted mode (MSC4153) on (non-zero) or off; before rustrx_start */
+int rustrx_set_restricted(int on);
 /* a core for one account's data folder; its number (0, 1, ...), below 0 on failure */
 int rustrx_start(const char *data_dir, rustrx_event_callback cb, void *ctx);
 /* to the first account's core */

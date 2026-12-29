@@ -21,10 +21,11 @@ def read(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
-def step(info, next153, open_room, room):
+def step(info, next153, open_room, room, restricted=None):
     src = read("qml/call-gate.js").replace(".pragma library", "")
-    script = src + "\nprocess.stdout.write(JSON.stringify(elementCallStep(%s, %s, %s, %s)))" % (
-        json.dumps(info), json.dumps(next153), json.dumps(open_room), json.dumps(room))
+    script = src + "\nprocess.stdout.write(JSON.stringify(elementCallStep(%s, %s, %s, %s, %s)))" % (
+        json.dumps(info), json.dumps(next153), json.dumps(open_room), json.dumps(room),
+        "undefined" if restricted is None else json.dumps(restricted))
     out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 
@@ -56,6 +57,24 @@ def step(info, next153, open_room, room):
 ])
 def test_where_an_element_call_start_goes(info, next153, open_room, room, want):
     assert step(info, next153, open_room, room) == want
+
+
+@needs_node
+@pytest.mark.parametrize("info, open_room, restricted, want", [
+    # restricted mode: no Element Call where the room is encrypted, or its
+    # state is not known (planted-bug: `info.encrypted === true` lets the
+    # unknown through; planted-bug: the check after "return")
+    ({"encrypted": True}, "", True, "restricted"),
+    ({}, "", True, "restricted"),
+    (None, "", True, "restricted"),
+    ({"encrypted": True}, "!a", True, "restricted"),
+    # unencrypted rooms carry no keys: as before
+    ({"encrypted": False}, "", True, "start"),
+    # relaxed (planted-bug: the step without `restricted === true`)
+    ({"encrypted": True}, "", False, "start"),
+])
+def test_restricted_mode_offers_no_element_call_in_encrypted_rooms(info, open_room, restricted, want):
+    assert step(info, True, open_room, "!a", restricted) == want
 
 
 def test_the_addon_link_is_the_openrepos_page():

@@ -507,6 +507,8 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
         connect(store, &PrivateStore::changed, this, [this, store](const QString &key) {
             if (key == QLatin1String("linkPreviews"))
                 forgetPreviews();
+            if (key == QLatin1String("restrictedMode"))
+                applyRestricted();
             // "Notifications on this phone": push registrations follow
             if (key == QLatin1String("silentAccounts"))
                 applySilence();
@@ -533,6 +535,16 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // the store's key from sailfish-secrets, if it works here; without it the
     // store stays unencrypted (community ports without sailfish-secrets)
     handStoreKeyOn();
+    // restricted mode before any core starts: the first client is built
+    // with it (the app, the stand-in and a push wake alike)
+    rustrx_set_restricted(restrictedMode() ? 1 : 0);
+    m_media->setRestricted(restrictedMode());
+    qInfo() << "startup: restricted mode" << (restrictedMode() ? "on" : "off");
+    // whether it can be switched on follows the stores and the logins
+    connect(this, &Rustrx::encryptionChanged, this, &Rustrx::restrictedModeChanged);
+    connect(this, &Rustrx::keyStateChanged, this, &Rustrx::restrictedModeChanged);
+    connect(this, &Rustrx::stateChanged, this, &Rustrx::restrictedModeChanged);
+    connect(this, &Rustrx::accountsChanged, this, &Rustrx::restrictedModeChanged);
     m_handleEvent = staticMetaObject.method(staticMetaObject.indexOfMethod(
             QMetaObject::normalizedSignature("handleEvent(QVariantMap)").constData()));
     if (!m_handleEvent.isValid())
@@ -1059,18 +1071,65 @@ QVariantMap Rustrx::shrinkingVideos() const
     return m_media->shrinking();
 }
 
-bool Rustrx::debugLog() const
+bool Rustrx::debugLogKept() const
 {
     return m_settings.value(QLatin1String(Keys::kDebugLog), Keys::kDebugLogDefault).toBool();
 }
 
+bool Rustrx::debugLog() const
+{
+    return !restrictedMode() && debugLogKept();
+}
+
 void Rustrx::setDebugLog(bool on)
 {
-    if (on == debugLog())
+    // restricted mode: the switch is not offered, its value kept for after
+    if (restrictedMode() || on == debugLogKept())
         return;
     m_settings.setValue(QLatin1String(Keys::kDebugLog), on);
     DebugLog::setEnabled(on);
     emit settingsChanged();
+}
+
+bool Rustrx::restrictedMode() const
+{
+    PrivateStore *store = PrivateStore::instance();
+    return (store ? store->value(QStringLiteral("restrictedMode"))
+                  : PrivateStore::defaultValue(QStringLiteral("restrictedMode"))).toBool();
+}
+
+bool Rustrx::restrictedAvailable() const
+{
+    if (!m_haveKey)
+        return false;
+    for (const Account *a : m_accounts)
+        if (a->loggedIn && a->storeState != QLatin1String("encrypted"))
+            return false;
+    return true;
+}
+
+void Rustrx::applyRestricted()
+{
+    const bool on = restrictedMode();
+    // the switch is offered only with every store encrypted; set by hand
+    // in the file otherwise, it goes back
+    if (on && !restrictedAvailable()) {
+        qWarning() << "restricted mode: not available without an encrypted store, switched off again";
+        if (PrivateStore *store = PrivateStore::instance())
+            store->setValue(QStringLiteral("restrictedMode"), false);
+        return;
+    }
+    qInfo() << "restricted mode:" << (on ? "on" : "off");
+    rustrx_set_restricted(on ? 1 : 0);
+    m_media->setRestricted(on);
+    DebugLog::setEnabled(debugLog());
+    // every core: a logged-in one builds its client anew (the key strategy
+    // and the decryption are fixed per client)
+    for (Account *a : m_accounts)
+        commandTo(a->key, { { "cmd", "set_restricted_mode" }, { "on", on } });
+    forgetPreviews();
+    emit settingsChanged();
+    emit restrictedModeChanged();
 }
 
 bool Rustrx::callsRelayOnly() const
@@ -1979,7 +2038,8 @@ QVariantMap Rustrx::linkPreview(const QString &roomId, const QString &url)
             : PrivateStore::defaultValue(QStringLiteral("linkPreviews")).toString();
     if (mode == QLatin1String("off"))
         return QVariantMap();
-    if (mode != QLatin1String("everywhere")) {
+    // restricted mode: never in an encrypted room (the core holds it too)
+    if (mode != QLatin1String("everywhere") || restrictedMode()) {
         const QVariantMap info = roomInfo(roomId);
         if (!info.contains(QStringLiteral("encrypted")) || info.value(QStringLiteral("encrypted")).toBool())
             return QVariantMap();
@@ -2857,6 +2917,13 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
             qInfo() << "auto save: placed";
         else if (shown)
             emit mediaExported(ev.value("event_id").toString(), ev.value("path").toString());
+    } else if (type == QLatin1String("restricted_mode")) {
+        // a core took the switch (its client built anew where logged in)
+        qInfo() << "restricted mode: account" << a->key << (ev.value("on").toBool() ? "on" : "off");
+    } else if (type == QLatin1String("send_held")) {
+        // restricted mode held a message for a changed identity: the room's
+        // banner and the composer say so, the error event follows
+        qInfo() << "restricted mode: account" << a->key << "send held for" << ev.value("users").toList().size() << "people";
     } else if (type == QLatin1String("error")) {
         // the core logged its message already (redacted there: a file's path goes)
         qWarning().noquote() << "core error: account" << a->key << ev.value("cmd").toString();

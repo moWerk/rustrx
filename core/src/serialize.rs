@@ -1289,7 +1289,13 @@ fn content_json(o: &mut Map<String, Value>, content: &TimelineItemContent, react
                     put(o, "ended", r.end_time.is_some());
                 }
                 MsgLikeKind::Redacted => put(o, "type", "redacted"),
-                MsgLikeKind::UnableToDecrypt(_) => put(o, "type", "utd"),
+                MsgLikeKind::UnableToDecrypt(m) => {
+                    put(o, "type", "utd");
+                    // refused by restricted mode's trust requirement: why
+                    if let Some(cause) = utd_cause(m) {
+                        put(o, "utd_cause", cause);
+                    }
+                }
                 MsgLikeKind::LiveLocation(share) => {
                     // a place as the rows know it, plus the share's end and
                     // whether it still runs (stopped, or its time up when
@@ -2522,6 +2528,30 @@ pub(crate) fn send_error_encryption(error: &matrix_sdk::Error) -> bool {
     }
 }
 
+/// Why a message was not decrypted, where the sender's device was the
+/// reason (restricted mode's trust requirement, consts.rs; relaxed mode
+/// never refuses one): "unsigned_device", its owner did not verify it;
+/// "unknown_device", the device cannot be found securely (deleted, not
+/// fetched yet); "identity_changed", the sender's verified identity
+/// changed. None for any other cause (missing keys and the like), which
+/// stays the plain "can't decrypt" line.
+pub(crate) fn utd_cause(m: &matrix_sdk_ui::timeline::EncryptedMessage) -> Option<&'static str> {
+    match m {
+        matrix_sdk_ui::timeline::EncryptedMessage::MegolmV1AesSha2 { cause, .. } => utd_cause_name(*cause),
+        _ => None,
+    }
+}
+
+pub(crate) fn utd_cause_name(cause: matrix_sdk_base::crypto::types::events::UtdCause) -> Option<&'static str> {
+    use matrix_sdk_base::crypto::types::events::UtdCause;
+    match cause {
+        UtdCause::UnsignedDevice => Some("unsigned_device"),
+        UtdCause::UnknownDevice => Some("unknown_device"),
+        UtdCause::VerificationViolation => Some("identity_changed"),
+        _ => None,
+    }
+}
+
 /// A send the room-key strategy refused (ErrorOnVerifiedUserProblem,
 /// session.rs), with the people it is about: "identity", a person we
 /// verified has a new identity (Element X's "verified user changed
@@ -2542,6 +2572,10 @@ pub(crate) fn send_problem(error: &matrix_sdk::Error) -> Option<(&'static str, V
                 .collect();
             Some(("unsigned_device", user_device_map.keys().map(|u| u.to_string()).collect(), devices))
         }
+        // restricted mode (IdentityBasedStrategy): this device is not
+        // verified, or the account has no cross-signing; nothing encrypted
+        // goes out until it is ("Verify this phone")
+        matrix_sdk::QueueWedgeError::CrossVerificationRequired => Some(("unverified_phone", Vec::new(), Vec::new())),
         _ => None,
     }
 }
@@ -2592,6 +2626,40 @@ mod send_error_tests {
         let queued = matrix_sdk::Error::SendQueueWedgeError(Box::new(matrix_sdk::QueueWedgeError::InsecureDevices { user_device_map: devices }));
         assert_eq!(send_problem(&queued), Some(("unsigned_device", people, want)));
         assert_eq!(send_problem(&matrix_sdk::Error::NoOlmMachine), None);
+    }
+
+    /// Restricted mode's refusal while this phone is unverified, or the
+    /// account has no cross-signing: "unverified_phone", as the queue keeps
+    /// it and as the encryption step raised it (both SDK errors).
+    /// Planted-bug: only the queue's form, or SendingFromUnverifiedDevice
+    /// left out (a generic failure without "Verify this phone").
+    #[test]
+    fn an_unverified_phone_is_its_own_reason() {
+        use matrix_sdk_base::crypto::{OlmError, SessionRecipientCollectionError};
+        let none = Some(("unverified_phone", Vec::<String>::new(), Vec::<serde_json::Value>::new()));
+        let kept = matrix_sdk::Error::SendQueueWedgeError(Box::new(matrix_sdk::QueueWedgeError::CrossVerificationRequired));
+        assert_eq!(send_problem(&kept), none);
+        for raised in [SessionRecipientCollectionError::SendingFromUnverifiedDevice, SessionRecipientCollectionError::CrossSigningNotSetup] {
+            let e = matrix_sdk::Error::OlmError(Box::new(OlmError::SessionRecipientCollectionError(raised)));
+            assert_eq!(send_problem(&e), none);
+        }
+    }
+
+
+    /// A message the trust requirement refused says why; every other
+    /// cause is the plain line.
+    /// Planted-bug: UnknownDevice left out, or SentBeforeWeJoined named.
+    #[test]
+    fn a_refused_senders_message_names_its_cause() {
+        use super::utd_cause_name;
+        use matrix_sdk_base::crypto::types::events::UtdCause;
+        assert_eq!(utd_cause_name(UtdCause::UnsignedDevice), Some("unsigned_device"));
+        assert_eq!(utd_cause_name(UtdCause::UnknownDevice), Some("unknown_device"));
+        assert_eq!(utd_cause_name(UtdCause::VerificationViolation), Some("identity_changed"));
+        for other in [UtdCause::Unknown, UtdCause::SentBeforeWeJoined, UtdCause::WithheldBySender,
+                      UtdCause::WithheldForUnverifiedOrInsecureDevice, UtdCause::HistoricalMessageAndBackupIsDisabled] {
+            assert_eq!(utd_cause_name(other), None, "{other:?}");
+        }
     }
 
     #[test]

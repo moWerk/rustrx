@@ -56,6 +56,12 @@ impl Core {
 
     pub(crate) async fn handle(&'static self, command: Command) -> Result<()> {
         use Command::*;
+        // restricted mode: no message into a room where someone's changed
+        // identity is not accepted yet (trust.rs; the reply from a
+        // notification holds itself, as a failed reply kept as draft)
+        if let Some(room) = message_room(&command) {
+            self.refuse_held_send(room).await?;
+        }
         match command {
             // --- session (session.rs) ---
             ProbeServer { user, homeserver } => self.probe_server(user, homeserver).await,
@@ -86,6 +92,7 @@ impl Core {
                 Ok(())
             }
             SetClassicSync { classic } => self.set_classic_sync(classic).await,
+            SetRestrictedMode { on } => self.set_restricted_mode(on).await,
             SyncPause => self.sync_pause().await,
             SyncResume => self.sync_resume().await,
             Logout => self.logout().await,
@@ -460,5 +467,28 @@ impl Core {
             TurnServer => self.turn_server().await,
             DevRing { room_id } => self.dev_ring(&room_id).await,
         }
+    }
+}
+
+/// The room a command puts a message into, for restricted mode's identity
+/// hold (trust.rs `refuse_held_send`); none for every other command.
+fn message_room(command: &Command) -> Option<&str> {
+    use Command::*;
+    match command {
+        SendText { room_id, .. }
+        | SendSticker { room_id, .. }
+        | SendLocation { room_id, .. }
+        | LiveLocationStart { room_id, .. }
+        | SendFile { room_id, .. }
+        | SendGallery { room_id, .. }
+        | React { room_id, .. }
+        | Edit { room_id, .. }
+        | PollVote { room_id, .. }
+        | PollStart { room_id, .. }
+        | PollEnd { room_id, .. }
+        | PollEdit { room_id, .. }
+        | RetrySend { room_id, .. } => Some(room_id),
+        Forward { to_room, .. } => Some(to_room),
+        _ => None,
     }
 }

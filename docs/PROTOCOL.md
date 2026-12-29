@@ -1,9 +1,13 @@
 # The core protocol
 
 Rustrx is two halves: the Rust core (`core/`, matrix-rust-sdk) and the Qt/QML
-UI. They talk through six C functions (`src/rustrx_core.h`) and JSON:
+UI. They talk through C functions (`src/rustrx_core.h`) and JSON:
 
 - `rustrx_version()`: the core's version.
+- `rustrx_set_restricted(on)`: restricted mode (0.9.7, MSC4153) for the
+  whole process, before `rustrx_start`, in every process (the app, the
+  stand-in, a push wake): the first client is built with it. Changed while
+  running by `set_restricted_mode`.
 - `rustrx_set_store_key(key)`: the store's key from sailfish-secrets, once,
   before `rustrx_start`. It is the store's passphrase and seals
   `session.json` (the access and refresh tokens); without it both stay
@@ -51,6 +55,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `password_reset` | `password`, `logout_devices?` (default true) | `password_reset` (`done`, `not_confirmed`, `error`) |
 | `restore` | | `ready` (as at start); the saved session opened again after the store key arrived late (`rustrx_set_store_key` first); ignored while logged in |
 | `set_classic_sync` | `classic` (true: the classic /sync; false: the server's choice, sliding sync where advertised) | the session stops and is restored with it: `logged_in` (its `sliding_sync`), then `rooms`; for servers whose sliding sync sends only part of the rooms |
+| `set_restricted_mode` | `on` (restricted mode for the whole app; the app sends it to every account's core) | refused with `error` for on while this account's store is not encrypted; else, logged in and built with the other mode, the session stops, the event cache is emptied (what it kept was decrypted under the other mode) and the session is restored: `logged_in`, `rooms`; then `restricted_mode`. Restricted: room keys only to devices their owner cross-signed (`IdentityBasedStrategy`), messages only from such devices or legacy sessions (`CrossSignedOrLegacy`), `send_anyway` and `call_start` in a room that is or may be encrypted refused, `url_preview` never in such a room, no received file saved by itself, plain http refused at login also on the home network, and a message into an encrypted room refused while someone there has a changed identity not accepted (`send_held`, then `error`) |
 | `sync_pause` | — | the app is in the background and push brings the messages: the sync service stops, unless a call, a live location share this phone runs or a message on its way out needs it (sliding sync only); answered by `sync_paused` |
 | `sync_resume` | — | the sync service again after `sync_pause` (the app in front, a push, the safety check); answered by `sync_paused` with `paused` false |
 | `logout` | | `logged_out` |
@@ -96,7 +101,7 @@ Fields marked `?` may be absent or `null`; unknown extra fields are ignored.
 | `get_media` | `room_id`, `event_id`, `thumb?`, `dest_dir?` (a copy for other apps: the UI's staging folder, from where `place_saved` puts it into the folder for its kind), `index?` (that item of a `gallery` row: fetched, cached and exported as that picture or video alone) | `media` |
 | `place_saved` | `path` (a staged file: in a folder of its own under the staging folder `auto_save_config` named), `dest_dir`, `event_id`, `auto?` (a new file in `dest_dir` under the staged name or, taken, with the event id before it, then numbered; a taken name that holds the same bytes, a regular file, is answered instead of a new copy; the staged copy goes either way, auto_save.rs; `auto`: one saved by itself, whose failure is only logged) | `media_placed` |
 | `fetch_emote` | `mxc` (a custom emoji's address) | `emote`; none for one over 256 KiB or not a JPEG, PNG, GIF or WebP (it stays its name) |
-| `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
+| `url_preview` | `room_id`, `link` (an http(s) address from a message, at most 2048 bytes), `mode` (the setting: `off`, `unencrypted`, `everywhere`) | `url_preview`; nothing where `mode` does not allow it in this room (`unencrypted`: only a room known to be unencrypted; in restricted mode `everywhere` counts as `unencrypted`). The server's `preview_url` (authenticated media, Matrix 1.11; the SDK falls back to media/v3 on older servers) fetches the page. The link is never logged |
 | `image_packs` | `room_id` | `image_packs`; a second one later when the kept packs, asked again in the background, changed. Both names are read: `im.ponies.room_emotes` and `m.room.image_pack` (state), `im.ponies.emote_rooms` and `m.image_pack.rooms` (the enabled lists, each naming packs of its own type), `im.ponies.user_emotes` (the own pack; the spec has no stable one) |
 | `room_preview` | `room_or_alias`, `via?` | `room_preview` |
 | `knock` | `room_or_alias`, `reason?`, `via?` | `knocked` |
@@ -185,7 +190,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `room_trust` | `room_id` | `room_trust` |
 | `verify_device` | `user_id` (someone else), `device_id` (one of their devices: a to-device request to it alone) | `verification` |
 | `set_device_blocked` | `user_id` (someone else), `device_id`, `blocked` (true: the SDK's blacklist, it gets no room keys from us; false: its trust from cross-signing again), `room_id?` | `user_info` |
-| `send_anyway` | `room_id`, `devices` (each `{user_id, device_id}`, as a refused message's `send_error_devices`; one's own allowed) | none: the devices get the local trust "ignored" (the user's explicit choice; keys go to them, the room-key strategy no longer refuses them), and every message of the room kept as failed for `unsigned_device` is sent again |
+| `send_anyway` | `room_id`, `devices` (each `{user_id, device_id}`, as a refused message's `send_error_devices`; one's own allowed) | `error` in restricted mode; else none: the devices get the local trust "ignored" (the user's explicit choice; keys go to them, the room-key strategy no longer refuses them), and every message of the room kept as failed for `unsigned_device` is sent again |
 | `discard_room_key` | `room_id` (encrypted; the next message goes with a new key) | `room_key_discarded` |
 | `recovery_recover` | `recovery_key` | `recovery_done` |
 | `recovery_enable`, `recovery_reset` | `passphrase?` (opens the backup too, beside the recovery key; `recovery_recover` takes it as its `recovery_key`) | `recovery_key` |
@@ -259,7 +264,7 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 ### Calls (docs/CALLS.md)
 | cmd | fields | answered by |
 |---|---|---|
-| `call_start` | `room_id`, `voice?`, `skip_lobby?` (ignored since 0.9.3: the lobby is always skipped), `allow_calls?` (the answer to `calls_closed`: true opens calls to everyone, false calls as it is) | `call_url`, then `call_message`; where members may not take part and we may change that, without `allow_calls` only `calls_closed` (nothing starts, a running call stays); with false where we may not take part ourselves, `error` |
+| `call_start` | `room_id` (in restricted mode an unencrypted room only: the widget driver shares the call's keys with every device; `error` otherwise), `voice?`, `skip_lobby?` (ignored since 0.9.3: the lobby is always skipped), `allow_calls?` (the answer to `calls_closed`: true opens calls to everyone, false calls as it is) | `call_url`, then `call_message`; where members may not take part and we may change that, without `allow_calls` only `calls_closed` (nothing starts, a running call stays); with false where we may not take part ourselves, `error` |
 | `call_message` | `data` (a widget API postMessage from the page) | `call_message` |
 | `call_end` | | `call_ended` |
 | `call_decline` | `room_id`, `event_id` (the ring) | |
@@ -356,6 +361,8 @@ Every pack write (`add_user_emote*`, `pack_*`) runs under one lock: the newest c
 | `sas` | `flow_id`, `state`, `emojis?`, `decimals?`, `reason?` |
 | `qr_verification` | `flow_id`, `state` (`shown`: `width`, `modules`, this device's code; `scanned`: the other device read it, the user confirms; `confirmed`; `reciprocated`: we read theirs and wait for them; `done`; `cancelled`: `reason`) |
 | `identity_warnings` | `room_id` (the open room), `warnings`: `{user_id, name, state}` (`pin_violation`: their identity changed since it was first seen; `verification_violation`: it changed after we verified it); the full list on every change, empty when none is left; only while the room's page is open and for an encrypted room |
+| `send_held` | `room_id`, `users` (their user IDs): restricted mode refused a message into this room until each one's changed identity is accepted (`identity_pin`); the command's `error` follows |
+| `restricted_mode` | `on`: the answer to `set_restricted_mode`, after the client was built anew |
 | `room_trust` | `room_id`, `state` (`unsigned`: a member has a device its owner did not verify; `verified`: we verified every other member; `""` otherwise, and for unencrypted rooms or rooms over 200 members), `unsigned_members` |
 | `verification_state` | `state` (`verified`, `unverified`, `unknown`) |
 | `recovery_state` | `state` (`enabled`, `disabled`, `incomplete`, `unknown`) |
@@ -469,7 +476,7 @@ Date dividers carry `ts`. Events carry `event_id` (absent for a local echo),
 `txn_id`, `sender`, `sender_name`, `sender_ambiguous` (only when true: another member
 has this display name, so the UI adds the user ID), `sender_avatar` (the sender's picture as an mxc address, where they have one: the picture beside a group's run of messages), `is_own`, `ts`, `read_by` (the names of those whose read receipt sits here, neither ours nor the sender's), `read_by_ids` (their user IDs, in the same order: each name in its person's colour), `read_markers` (`{user_id, name, avatar?, ts?}`, `avatar` the picture's mxc address, `ts` when the receipt was made (ms; absent where it has no time), listed in the message's details: every receipt here but ours, the sender's too, the newest first; the pictures beside the bubble), `own_read` (true on the
 message our own read receipt is on: the unread count runs from it), `editable`,
-`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `local_echo` (only when true: still our local echo; with `sent` the server took it (it has its `event_id`) but its copy has not come back through the sync, which makes it a remote item, in the room), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue; `identity`, a person we verified has a new identity, `unsigned_device`, a person we verified has a device they did not verify themselves (both refused by the room-key strategy, ErrorOnVerifiedUserProblem, and kept as failed until sent again), with `send_error_users`, their user IDs, and for `unsigned_device` `send_error_devices`, each device as `{user_id, device_id}`: blocking them (`set_device_blocked`) lets the message go when sent again, the strategy withholds the keys from a blocked device; or `send_anyway` sends it to them),
+`highlight` (mentions us), `send_state` (`sending`, `failed`, `sent`), `local_echo` (only when true: still our local echo; with `sent` the server took it (it has its `event_id`) but its copy has not come back through the sync, which makes it a remote item, in the room), `send_error` (with `failed`: `too_large`, the server takes no file or event this large; `encryption`, a key request before the event (keys/claim, keys/query, sendToDevice) got no answer, tried again by the queue; `identity`, a person we verified has a new identity, `unsigned_device`, a person we verified has a device they did not verify themselves (both refused by the room-key strategy, ErrorOnVerifiedUserProblem, and kept as failed until sent again); `unverified_phone`, restricted mode only: this device is not verified, or the account has no cross-signing (IdentityBasedStrategy, the SDK's CrossVerificationRequired), with `send_error_users`, their user IDs, and for `unsigned_device` `send_error_devices`, each device as `{user_id, device_id}`: blocking them (`set_device_blocked`) lets the message go when sent again, the strategy withholds the keys from a blocked device; or `send_anyway` sends it to them),
 `shield` (`red:<code>`, `grey:<code>` for unverified or unverifiable senders),
 `shared_by` and `shared_by_name` (only on a message whose key came in an MSC4268 key bundle, the room's earlier history handed over at an invitation: the user ID and the name of the member who shared it; the UI says "shared by" in place of "not verifiable"),
 `reactions` (`{key, count, me, senders}`; `senders` the user ids, each once, in the order they reacted), `reply_to` (`{event_id, sender, sender_name, sender_ambiguous, body, voice}`; `voice` true when the original is a voice message: the quote says "Voice message"; left out on a thread message whose reply is only the thread's fallback, `is_falling_back`),
@@ -479,7 +486,7 @@ message our own read receipt is on: the unread count runs from it), `editable`,
 recorded as a voice message `voice`: true), `gallery` (several pictures or videos in one message, MSC4274's `dm.filament.gallery`: `caption` (its body, when not empty), `html`, `items`, each with the fields of an `image` or `video` row and its `type`; `spoiler` when any item is marked; a gallery with another kind of item, none, or more than 20 is a `text` row with its body),
 `sticker`, `location` (`geo_uri`; a live location share (MSC3489) also `live_until`, its end in ms since the epoch, `live`, false once stopped or its time was up when the row was made, and with its newest position `geo_uri` and `located_at`, that position's time; no `geo_uri` before the first), `poll` (`body` the question, `answers`:
 `{id, text, count, mine}`, `max_selections`, `disclosed` (false for an undisclosed poll, whose counts the UI hides until `ended`), `ended`), `verification`,
-`membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet).
+`membership` and `state` (`body`, one line), `redacted`, `utd` (not decrypted yet; `utd_cause` where restricted mode's trust requirement refused the sender's device: `unsigned_device`, its owner did not verify it; `unknown_device`, it cannot be found securely; `identity_changed`, the sender's verified identity changed).
 
 `membership` and `state` rows of the open room carry `reactions` too, in the
 same shape. The SDK's timeline keeps none for state events, so the core

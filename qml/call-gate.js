@@ -7,12 +7,17 @@
 //            never a second start, which would end the running call first
 //  "addon"   an encrypted room without the Gecko 153 add-on: Element Call
 //            would stop with E2EE_NOT_SUPPORTED, so the add-on's page instead
+//  "restricted" restricted mode in a room that is or may be encrypted: the
+//            SDK's widget driver sends the call's keys to every device,
+//            signed or not, so no Element Call there (the core refuses too)
 //  "start"   everything else; unencrypted rooms keep the system WebView
 // `info` is the room's entry (rustrx.roomInfo), `next153` whether the call
-// page runs on the add-on, `openCallRoom` the room of the open call page ("").
+// page runs on the add-on, `openCallRoom` the room of the open call page (""),
+// `restricted` rustrx.restrictedMode.
 var addonUrl = "https://openrepos.net/content/aviarus/sailfish-browser-next153"
 
-function elementCallStep(info, next153, openCallRoom, roomId) {
+function elementCallStep(info, next153, openCallRoom, roomId, restricted) {
+    if (restricted === true && !(info && info.encrypted === false)) return "restricted"
     if (roomId && openCallRoom === roomId) return "return"
     if (info && info.encrypted === true && !next153) return "addon"
     return "start"

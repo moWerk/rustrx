@@ -155,6 +155,9 @@ QtObject {
     // (rooms without encryption only), "everywhere"; Privacy,
     // app.linkPreviewsIn (the core checks it again)
     property alias linkPreviews: own.linkPreviews
+    // restricted mode (Privacy; MSC4153): rustrx.restrictedMode follows it
+    // and rebuilds the clients (src/Rustrx.cpp applyRestricted)
+    property alias restrictedMode: own.restrictedMode
 
     // when Rustrx is closed: "push", "background" or "off"; "" until chosen
     property alias closedMode: own.closedMode

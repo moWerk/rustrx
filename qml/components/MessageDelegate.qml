@@ -353,6 +353,9 @@ ListItem {
     // not verify; the menu opens their page (model.send_error_users)
     readonly property bool identityChanged: failed && model.send_error === "identity"
     readonly property bool unsignedDevice: failed && model.send_error === "unsigned_device"
+    // restricted mode: this phone is not verified (or the account has no
+    // cross-signing), so nothing encrypted goes out; the menu verifies it
+    readonly property bool unverifiedPhone: failed && model.send_error === "unverified_phone"
     readonly property string refusedFor: (identityChanged || unsignedDevice) && model.send_error_users && model.send_error_users.length
                                          ? model.send_error_users[0] : ""
     // those unsigned devices ({user_id, device_id}, the core's send_problem)
@@ -1296,6 +1299,17 @@ ListItem {
                             }
                             text: {
                                 if (codeShown) return ""
+                                // refused by restricted mode's trust requirement
+                                // (the core's utd_cause): why, never "waiting"
+                                //: placeholder line in a chat: a message restricted mode does not show, sent from a device its owner did not verify
+                                //% "From a device its owner has not verified. Not shown in restricted mode."
+                                if (msgType === "utd" && model.utd_cause === "unsigned_device") return qsTrId("rustrx-la-utd-unsigned-device")
+                                //: placeholder line in a chat: a message restricted mode does not show, its sending device cannot be checked (deleted, or not known yet)
+                                //% "From a device that cannot be checked. Not shown in restricted mode."
+                                if (msgType === "utd" && model.utd_cause === "unknown_device") return qsTrId("rustrx-la-utd-unknown-device")
+                                //: placeholder line in a chat: a message restricted mode does not show, its sender's verified identity changed
+                                //% "From someone whose verified identity changed. Not shown in restricted mode."
+                                if (msgType === "utd" && model.utd_cause === "identity_changed") return qsTrId("rustrx-la-utd-identity-changed")
                                 //% "Waiting for the key to decrypt this message"
                                 if (msgType === "utd") return qsTrId("rustrx-la-utd")
                                 //% "Message removed"
@@ -1944,6 +1958,10 @@ ListItem {
                                           //: a message not sent: someone the user verified has a device they did not verify themselves; the message's menu blocks it or sends anyway
                                           //% "Not sent: someone you verified has a device they did not verify. Block it or choose Send anyway in this message's menu."
                                           ? qsTrId("rustrx-la-not-sent-unsigned-device3")
+                                          : msg.unverifiedPhone
+                                          //: a message not sent in restricted mode: this phone is not verified yet; the message's menu has Verify this phone
+                                          //% "Not sent: in restricted mode this phone must be verified first. Choose Verify this phone in this message's menu, then send again."
+                                          ? qsTrId("rustrx-la-not-sent-unverified-phone")
                                           //% "Not sent. Tap to send again."
                                           : qsTrId("rustrx-la-not-sent-tap")
                                 }
@@ -2474,7 +2492,8 @@ ListItem {
                                           // Your devices, Send anyway, Block, Discard
                                           msg.menuRoom((reactionRow.shown ? 1 : 0) + (cancellable ? 1 : 0)
                                                        + (failed ? (tooLarge ? 1 : 2) : 0) + (refusedFor.length ? 1 : 0)
-                                                       + (refusedDevices.length ? 1 : 0) + (blockable.length ? 1 : 0)))
+                                                       + (refusedDevices.length && !rustrx.restrictedMode ? 1 : 0) + (blockable.length ? 1 : 0)
+                                                       + (unverifiedPhone ? 1 : 0)))
             }
             // the reactions first: the five most used at a tap, the menu
             // closes after one; "more" opens the emoji picker for this message
@@ -2556,12 +2575,21 @@ ListItem {
             }
             // refused for unverified devices: send to them anyway, by the
             // user's explicit choice (#11)
+            // never in restricted mode (the core refuses it too)
             MenuItem {
-                visible: msg.refusedDevices.length > 0
+                visible: msg.refusedDevices.length > 0 && !rustrx.restrictedMode
                 //: a message not sent because of unverified devices: sends it to them anyway
                 //% "Send anyway"
                 text: qsTrId("rustrx-me-send-anyway")
                 onClicked: msg.sendAnyway()
+            }
+            // restricted mode, this phone unverified: the way to verify it
+            // (app.verifyThisPhone: another device or the recovery key)
+            MenuItem {
+                visible: msg.unverifiedPhone
+                //% "Verify this phone"
+                text: qsTrId("rustrx-bt-verify-device")
+                onClicked: app.verifyThisPhone()
             }
             // refused for an unverified session of one's own: the own devices,
             // where it is verified or signed out

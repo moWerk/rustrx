@@ -2429,7 +2429,7 @@ def test_send_anyway_and_own_devices():
     item = d[d.rindex("MenuItem {", 0, at):]
     item = item[:item.index("}") + 1]
     assert "visible: msg.refusedDevices.length > 0" in item and "onClicked: msg.sendAnyway()" in item
-    assert "+ (refusedDevices.length ? 1 : 0)" in d
+    assert "+ (refusedDevices.length && !rustrx.restrictedMode ? 1 : 0)" in d
     assert "visible: msg.refusedFor.length > 0 && !msg.ownDevicesOnly" in d
     assert 'qsTrId("rustrx-la-not-sent-own-device")' in d and "pages/settings/DevicesPage.qml" in d
     c = code(ROOT / "core/src/core/trust.rs")
@@ -2863,3 +2863,118 @@ def test_streams_in_aliencall_and_media_stays_media():
     m = code(ROOT / "src/main.cpp")
     assert "NEMO_RESOURCE_CLASS_OVERRIDE" not in m and "kEnvResourceClass" not in m
     assert m.index("serviceComponent.create()") < m.index("SailfishApp::createView()")
+
+
+# --- restricted mode (0.9.7, MSC4153) ---
+
+def test_restricted_mode_is_handed_in_before_any_core_starts():
+    """The key strategy and the decryption are fixed when a client is
+    built, and rustrx_start restores at once: the flag goes in before the
+    first core, in the constructor every process runs (app, stand-in, push
+    wake). Planted-bug: rustrx_set_restricted after startAccount(0, ...)."""
+    r = code(ROOT / "src/Rustrx.cpp")
+    assert r.index("rustrx_set_restricted(restrictedMode() ? 1 : 0);") < r.index("m_cur = startAccount(0, dataDir)")
+    s = code(ROOT / "core/src/core/session.rs")
+    build = s[s.index("pub(crate) async fn build_client_with("):s.index("pub(crate) fn save_session(")]
+    assert "let restricted = crate::restricted();" in build
+    assert "room_key_strategy(restricted)" in build and "decryption_settings(restricted)" in build
+
+
+def test_restricted_mode_lives_in_rustrx_s_own_file():
+    """Another app can write dconf, so the switch is a PrivateSettings key,
+    its default the one constant in Keys.h, and its first value is written
+    once at start (an install from before keeps it off when the default
+    changes). Planted-bug: the alias on the dconf group (look.restrictedMode).
+    Planted-bug: main.cpp without setOnce."""
+    s = read("qml/components/Settings.qml")
+    assert "property alias restrictedMode: own.restrictedMode" in s
+    dconf = s[s.index("property QtObject dconfGroup"):]
+    assert "restrictedMode" not in dconf
+    assert '{ "restrictedMode", Keys::kRestrictedModeDefault }' in read("src/PrivateSettings.cpp")
+    assert len(re.findall(r"kRestrictedModeDefault\s*=", read("src/Keys.h"))) == 1
+    m = code(ROOT / "src/main.cpp")
+    assert 'privateSettings.setOnce(QStringLiteral("restrictedMode"), restricted)' in m
+    assert "Handover::sessionOnDisk(dataDir) ? false : Keys::kRestrictedModeDefault" in m
+
+
+def test_restricted_mode_rebuilds_every_core():
+    """A change reaches every account's core, which builds its client anew
+    with the event cache emptied. Planted-bug: the command to the shown
+    account only (command instead of commandTo in the loop). Planted-bug:
+    no clear_all_rooms (relaxed copies of refused messages stay shown)."""
+    r = code(ROOT / "src/Rustrx.cpp")
+    fn = r[r.index("void Rustrx::applyRestricted()"):]
+    fn = fn[:fn.index("\n}\n")]
+    assert "rustrx_set_restricted(on ? 1 : 0)" in fn
+    assert 'for (Account *a : m_accounts)\n        commandTo(a->key, { { "cmd", "set_restricted_mode" }, { "on", on } });' in fn
+    assert "if (on && !restrictedAvailable())" in fn
+    s = code(ROOT / "core/src/core/session.rs")
+    fn = s[s.index("pub(crate) async fn set_restricted_mode("):s.index("pub(crate) async fn logout(")]
+    assert 'self.store_state() != "encrypted"' in fn
+    assert fn.index("take_login()") < fn.index("clear_all_rooms()") < fn.index("self.restore().await")
+
+
+def test_restricted_mode_is_held_in_the_core():
+    """The menus only hide what restricted mode forbids; any caller of the
+    command protocol meets the core's refusal. Planted-bug: send_anyway
+    without refuse_in_restricted_mode. Planted-bug: url_preview takes the
+    UI's mode as it is. Planted-bug: the identity hold only in the QML."""
+    t = code(ROOT / "core/src/core/trust.rs")
+    fn = t[t.index("pub(crate) async fn send_anyway("):]
+    fn = fn[:fn.index("let client =")]
+    assert 'refuse_in_restricted_mode("send anyway")?;' in fn
+    c = code(ROOT / "core/src/core/call.rs")
+    fn = c[c.index("pub(crate) async fn call_start("):]
+    assert fn.index("refuse_in_restricted_mode(") < fn.index("self.call_end().await")
+    lp = code(ROOT / "core/src/core/link_preview.rs")
+    assert "effective_mode(PreviewMode::parse(mode)" in lp and "crate::restricted())" in lp
+    a = code(ROOT / "core/src/core/auto_save.rs")
+    assert "if !saved(&cfg, choice, received, crate::restricted())" in a
+    h = code(ROOT / "core/src/core/commands.rs")
+    fn = h[h.index("pub(crate) async fn handle("):]
+    assert fn.index("self.refuse_held_send(room).await?") < fn.index("match command {")
+    for name in ("SendText", "SendFile", "Edit", "React", "RetrySend", "PollStart"):
+        assert re.search(r"\b%s \{ room_id, \.\. \}" % name, h[h.index("fn message_room("):]), name
+    assert "self.refuse_held_send(room_id).await?" in code(ROOT / "core/src/core/timeline.rs")
+
+
+def test_every_forced_setting_says_so():
+    """Each setting restricted mode overrides stays visible, greyed out,
+    with "Not available in restricted mode." (the author, 12-29), and
+    keeps the chosen value for relaxed mode. Planted-bug: the auto-save
+    switch without its line. Planted-bug: the debug log switch still on."""
+    line = 'qsTrId("rustrx-la-not-in-restricted")'
+    for rel, key in (("qml/pages/settings/AppTab.qml", 'objectName: "auto-save"'),
+                     ("qml/pages/settings/AccountTab.qml", 'objectName: "debug-log"'),
+                     ("qml/pages/settings/PrivacyTab.qml", 'objectName: "metadata-level"'),
+                     ("qml/pages/PrototypeNotice.qml", 'text: qsTrId("rustrx-la-prototype-keep-log")'),
+                     ("qml/pages/RoomInfoPage.qml", "id: autoSaveBox")):
+        s = read(rel)
+        item = s[s.index(key):]
+        item = item[:item.index("\n        }\n") if "\n        }\n" in item else len(item)]
+        assert "enabled: " in item and "!rustrx.restrictedMode" in item, rel
+        assert line in item, rel
+    s = read("qml/pages/settings/PrivacyTab.qml")
+    box = s[s.index('objectName: "link-previews"'):s.index('objectName: "metadata-level"')]
+    assert 'rustrx.restrictedMode && value === "everywhere"' in box and line in box
+    r = code(ROOT / "src/Rustrx.cpp")
+    assert "return !restrictedMode() && debugLogKept();" in r
+    assert "if (m_restricted)\n        return 2;" in code(ROOT / "src/Media.cpp")
+
+
+def test_restricted_refusals_say_why():
+    """A message refused because this phone is unverified says so and
+    offers Verify this phone; a message refused for its sender's device
+    names the cause; Send anyway is not offered. Planted-bug: the menu item
+    without its count in menuRoom. Planted-bug: the unsigned-device line
+    after the plain "Waiting for the key" one (never shown)."""
+    d = read("qml/components/MessageDelegate.qml")
+    assert 'readonly property bool unverifiedPhone: failed && model.send_error === "unverified_phone"' in d
+    assert "+ (unverifiedPhone ? 1 : 0)" in d
+    item = d[d.index("visible: msg.unverifiedPhone"):]
+    assert "app.verifyThisPhone()" in item[:item.index("}")]
+    assert "visible: msg.refusedDevices.length > 0 && !rustrx.restrictedMode" in d
+    i = d.index('model.utd_cause === "unsigned_device"')
+    assert i < d.index('if (msgType === "utd") return qsTrId("rustrx-la-utd")')
+    assert '"utd_cause"' in read("src/TimelineModel.cpp")
+    assert 'put(o, "utd_cause", cause)' in read("core/src/serialize.rs")

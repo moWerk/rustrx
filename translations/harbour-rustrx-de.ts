@@ -7437,5 +7437,60 @@
             <extracomment>the main page, once after an account&apos;s first login while it has no key backup</extracomment>
             <translation>Dein Konto hat noch kein Key-Backup. Tippe, um es einzuschalten. Dann kann ein neues Telefon deine verschlüsselten Nachrichten lesen.</translation>
         </message>
+        <message id="rustrx-la-banner-identity-reset-held">
+            <source>%1&apos;s identity was reset. Your messages here wait until you review it. Tap to review it.</source>
+            <extracomment>restricted mode: %1 the person&apos;s name in the room; their page has Dismiss the warning, which lets the messages go</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-block-no-effect">
+            <source>Blocking has no effect in restricted mode.</source>
+            <extracomment>person&apos;s page, under a blocked device, and a notice on Block, in restricted mode: the block is ignored there (a device its owner verified still gets keys)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-not-in-restricted">
+            <source>Not available in restricted mode.</source>
+            <extracomment>a setting, choice or action restricted mode turns off (Settings &gt; Privacy)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-not-sent-unverified-phone">
+            <source>Not sent: in restricted mode this phone must be verified first. Choose Verify this phone in this message&apos;s menu, then send again.</source>
+            <extracomment>a message not sent in restricted mode: this phone is not verified yet; the message&apos;s menu has Verify this phone</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-restricted-mode">
+            <source>Restricted mode</source>
+            <extracomment>Settings &gt; Privacy: the switch for MSC4153&apos;s stricter encryption</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-restricted-mode-hint">
+            <source>Your messages are encrypted only for devices their owners verified, and messages from other devices are not shown. This phone must be verified to send. Settings that weaken the protection are turned off.</source>
+            <extracomment>under the switch Restricted mode</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-restricted-mode-unavailable">
+            <source>Needs every account&apos;s data on this phone encrypted with Sailfish Secrets.</source>
+            <extracomment>under the switch Restricted mode, greyed out: the phone keeps an account&apos;s data unencrypted (no Sailfish Secrets)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-utd-identity-changed">
+            <source>From someone whose verified identity changed. Not shown in restricted mode.</source>
+            <extracomment>placeholder line in a chat: a message restricted mode does not show, its sender&apos;s verified identity changed</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-utd-unknown-device">
+            <source>From a device that cannot be checked. Not shown in restricted mode.</source>
+            <extracomment>placeholder line in a chat: a message restricted mode does not show, its sending device cannot be checked (deleted, or not known yet)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-la-utd-unsigned-device">
+            <source>From a device its owner has not verified. Not shown in restricted mode.</source>
+            <extracomment>placeholder line in a chat: a message restricted mode does not show, sent from a device its owner did not verify</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
+        <message id="rustrx-no-send-held">
+            <source>Not sent: review the changed identity in the banner above first.</source>
+            <extracomment>restricted mode: a message not sent while someone&apos;s changed identity waits for review (the banner above the field)</extracomment>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
 </TS>

@@ -161,7 +161,12 @@ int main(int argc, char *argv[])
     }
     Perf::mark("main", 0);
     Perf::mark("app");
-    DebugLog::setEnabled(QSettings(Rustrx::settingsFile(), QSettings::IniFormat).value(QLatin1String(Keys::kDebugLog), Keys::kDebugLogDefault).toBool());
+    // restricted mode (Settings > Privacy) as the private file has it, or
+    // its first value as written below: no debug log in it
+    const bool restricted = QSettings(Rustrx::settingsFile(), QSettings::IniFormat)
+            .value(QStringLiteral("settings/restrictedMode"),
+                   Handover::sessionOnDisk(dataDir) ? false : Keys::kRestrictedModeDefault).toBool();
+    DebugLog::setEnabled(!restricted && QSettings(Rustrx::settingsFile(), QSettings::IniFormat).value(QLatin1String(Keys::kDebugLog), Keys::kDebugLogDefault).toBool());
     // perf: twemoji when its names are in (a worker thread; after the log is set up)
     Twemoji::start(SailfishApp::pathTo(QStringLiteral("qml/twemoji")).toLocalFile());
 
@@ -291,6 +296,10 @@ int main(int argc, char *argv[])
         DconfOld dconf;
         privateSettings.migrate(dconf);
     }
+    // restricted mode's first value, once: off where a login is on the
+    // phone already (an install from before 0.9.7), else the default; so a
+    // later change of the default never switches an existing install
+    privateSettings.setOnce(QStringLiteral("restrictedMode"), restricted);
     // ~/.local/share/harbour-rustrx/harbour-rustrx: session, store, media
     Rustrx rustrx(dataDir);
     Perf::mark("rustrx");

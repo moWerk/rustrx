@@ -195,13 +195,24 @@ QVariantMap Media::shrinking() const
 
 int Media::metadataLevel() const
 {
+    if (m_restricted)
+        return 2;
     return qBound(0, m_settings->value(QLatin1String(Keys::kMetadataLevel), Keys::kMetadataLevelDefault).toInt(), 2);
+}
+
+void Media::setRestricted(bool on)
+{
+    if (on == m_restricted)
+        return;
+    m_restricted = on;
+    emit settingsChanged();
 }
 
 void Media::setMetadataLevel(int level)
 {
     level = qBound(0, level, 2);
-    if (level == metadataLevel())
+    // restricted mode: not offered, the chosen level kept for after
+    if (m_restricted || level == metadataLevel())
         return;
     m_settings->setValue(QLatin1String(Keys::kMetadataLevel), level);
     emit settingsChanged();

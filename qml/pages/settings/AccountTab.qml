@@ -814,7 +814,9 @@ SilicaFlickable {
             //% "Keep a debug log"
             text: qsTrId("rustrx-la-debug-log")
             //% "Rustrx notes what it does in a small file on the phone. If something goes wrong, share it with the developer, so nobody has to make it happen again. It holds room and user IDs, never message texts or passwords."
-            description: qsTrId("rustrx-la-debug-log-hint")
+            description: !rustrx.restrictedMode ? qsTrId("rustrx-la-debug-log-hint") : qsTrId("rustrx-la-not-in-restricted")
+            // restricted mode: off, greyed and saying so (src/Rustrx.cpp)
+            enabled: !rustrx.restrictedMode
             checked: rustrx.debugLog
             automaticCheck: false
             onClicked: rustrx.debugLog = !rustrx.debugLog

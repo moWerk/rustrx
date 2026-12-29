@@ -208,8 +208,11 @@ Page {
                 onClicked: roomPictureChoice.pickPicture()
             }
             // every room: a call through Element Call (the author's name, 0.8.9)
+            // not in restricted mode where the room is or may be encrypted:
+            // the widget driver gives the call's keys to every device
+            // (call-gate.js; the core refuses too)
             MenuItem {
-                visible: !page.isSpace && app.call.state === "idle"
+                visible: !page.isSpace && app.call.state === "idle" && !(rustrx.restrictedMode && info.encrypted !== false)
                 //: a call with everyone in the room through Element Call (in an encrypted room it needs the Gecko 153 add-on)
                 //% "Element group call"
                 text: qsTrId("rustrx-me-call-element")
@@ -859,14 +862,15 @@ Page {
             ChoiceBox {
                 id: autoSaveBox
                 visible: !page.isSpace
-                enabled: page.autoSave.length > 0
+                // restricted mode: nothing is saved, greyed and saying so
+                enabled: page.autoSave.length > 0 && !rustrx.restrictedMode
                 //: room page: choice of whether what others send here is saved on the phone by itself
                 //% "Save received media"
                 label: qsTrId("rustrx-la-room-auto-save")
                 value: page.autoSave
                 //: under the choice Save received media on a room's page
                 //% "Pictures, videos, sounds and files from others here, from now on. Default does what Save received media in the app settings says."
-                readonly property string hint: qsTrId("rustrx-la-room-auto-save-hint")
+                readonly property string hint: !rustrx.restrictedMode ? qsTrId("rustrx-la-room-auto-save-hint") : qsTrId("rustrx-la-not-in-restricted")
                 choices: [
                     //: choice of Save received media on a room's page: as the app settings say
                     //% "Default"

@@ -1403,6 +1403,8 @@ impl Core {
 
     async fn send_and_wait(&self, room_id: &str, body: &str) -> Result<()> {
         use matrix_sdk::send_queue::RoomSendQueueUpdate;
+        // restricted mode's hold (trust.rs): a failed reply, kept as draft
+        self.refuse_held_send(room_id).await?;
         let room = self.room(room_id).await?;
         let queue = room.send_queue();
         // subscribed before the send: its echo and its outcome come after

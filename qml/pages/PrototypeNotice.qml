@@ -57,7 +57,8 @@ NoticeDialog {
         //% "Keep the debug log"
         text: qsTrId("rustrx-la-prototype-keep-log")
         //% "Can be changed any time in Settings."
-        description: qsTrId("rustrx-la-prototype-keep-log-hint")
+        description: !rustrx.restrictedMode ? qsTrId("rustrx-la-prototype-keep-log-hint") : qsTrId("rustrx-la-not-in-restricted")
+        enabled: !rustrx.restrictedMode
         checked: rustrx.debugLog
         automaticCheck: false
         onClicked: rustrx.debugLog = !rustrx.debugLog

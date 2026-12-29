@@ -497,6 +497,15 @@ Page {
     // the people here whose identity changed ({user_id, name, state}): the
     // first one's warning above the composer, as Element X shows one
     property var identityWarnings: []
+    // restricted mode (MSC4153): nothing goes out while a changed identity
+    // (not a verified one's: the key strategy refuses that itself) is not
+    // accepted on the person's page; the core holds it too (trust.rs)
+    readonly property bool sendHeld: {
+        if (!rustrx.restrictedMode) return false
+        for (var i = 0; i < identityWarnings.length; i++)
+            if (identityWarnings[i].state === "pin_violation") return true
+        return false
+    }
 
     // the room's picture beside its name in the header, kept current with
     // the room list (a new picture comes with the sync)
@@ -1098,9 +1107,13 @@ Page {
                           //: %1 the person's name in the room
                           //% "%1's verified identity was reset. Tap to review it."
                           ? qsTrId("rustrx-la-banner-identity-reset-verified").arg(warning.name)
+                          : !page.sendHeld
                           //: %1 the person's name in the room
                           //% "%1's identity was reset. Tap to review it."
-                          : qsTrId("rustrx-la-banner-identity-reset").arg(warning.name)
+                          ? qsTrId("rustrx-la-banner-identity-reset").arg(warning.name)
+                          //: restricted mode: %1 the person's name in the room; their page has Dismiss the warning, which lets the messages go
+                          //% "%1's identity was reset. Your messages here wait until you review it. Tap to review it."
+                          : qsTrId("rustrx-la-banner-identity-reset-held").arg(warning.name)
                 }
             }
 
@@ -1138,6 +1151,10 @@ Page {
                 roomId: page.roomId
                 drafts: true
                 offersNewMedia: true
+                //: restricted mode: a message not sent while someone's changed identity waits for review (the banner above the field)
+                //% "Not sent: review the changed identity in the banner above first."
+                held: page.sendHeld ? qsTrId("rustrx-no-send-held") : ""
+
                 typing: true
                 packs: page.packs
                 emojiOpen: emojiDock.open

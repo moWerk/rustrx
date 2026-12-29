@@ -59,9 +59,14 @@ fn local_ip(ip: IpAddr) -> bool {
 }
 
 /// The host of a homeserver reached over plain http away from the phone
-/// and the home network (audit NET-3), None when it is fine.
+/// and the home network (audit NET-3), None when it is fine; in
+/// restricted mode the home network is no exception (0.9.7).
 pub(crate) fn insecure_http(homeserver: &url::Url) -> Option<String> {
-    if homeserver.scheme() != "http" || local_host(homeserver) {
+    insecure_http_in(homeserver, crate::restricted())
+}
+
+pub(crate) fn insecure_http_in(homeserver: &url::Url, restricted: bool) -> Option<String> {
+    if homeserver.scheme() != "http" || (!restricted && local_host(homeserver)) {
         return None;
     }
     Some(homeserver.host_str().unwrap_or("").to_owned())
@@ -249,6 +254,18 @@ mod tests {
         assert_eq!(with_refusal(json!({}), &wrapped)["reason"], "insecure_http");
         // any other error adds nothing
         assert_eq!(with_refusal(json!({"cmd": "x"}), &anyhow::anyhow!("other")), json!({"cmd": "x"}));
+    }
+
+    /// Restricted mode takes away the home network's exception: plain
+    /// http is refused everywhere; https always passes.
+    /// Planted-bug: insecure_http_in ignores `restricted`.
+    #[test]
+    fn restricted_mode_refuses_plain_http_at_home_too() {
+        for home in ["http://localhost:8008/", "http://192.168.2.15:8008/", "http://[fd00::1]/"] {
+            assert_eq!(insecure_http_in(&url(home), false), None, "{home}");
+            assert!(insecure_http_in(&url(home), true).is_some(), "{home}");
+        }
+        assert_eq!(insecure_http_in(&url("https://192.168.2.15/"), true), None);
     }
 
     /// A typed address is refused before anything is built or asked: a

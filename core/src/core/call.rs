@@ -814,6 +814,14 @@ impl Core {
     /// answers "calls_closed" and nothing starts, a running call stays.
     pub(crate) async fn call_start(&'static self, room_id: &str, voice: bool, allow: Option<bool>) -> Result<()> {
         let room = self.room(room_id).await?;
+        // restricted mode: the SDK's widget driver sends the call's media
+        // keys to every device of the members (CollectStrategy::AllDevices,
+        // matrix-sdk 0.20.1 encryption/mod.rs), signed or not; so no Element
+        // Call in an encrypted room (an unknown state counts as encrypted).
+        // Native calls share by cross-signing and stay (rtc.rs)
+        if !matches!(room.encryption_state(), matrix_sdk::EncryptionState::NotEncrypted) {
+            super::trust::refuse_in_restricted_mode("an Element group call in an encrypted room")?;
+        }
         if let Ok(levels) = self.effective_levels(&room).await {
             let access = call_access(&levels, room.own_user_id());
             if call_opening(access, allow) == CallOpening::Ask {

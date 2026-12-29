@@ -41,6 +41,9 @@ Column {
     property var packs: []
     // the emoji picker is open: the button shows it
     property bool emojiOpen
+    // why sending waits, said instead of sending (the text stays): restricted
+    // mode's hold after someone's identity changed (RoomPage); "" sends
+    property string held: ""
     // the messages Up edits from (a hardware keyboard): the room's timeline
     // or the thread's
     property var timeline
@@ -235,6 +238,10 @@ Column {
             Qt.inputMethod.commit()
         var text = input.text.trim()
         if (text.length === 0) return
+        if (held.length) {
+            Notices.show(held)
+            return
+        }
         // "/react <text>" while replying reacts to that message (as in nheko);
         // in the room only, as before
         var command = rootId.length ? null : text.match(/^\/react\s+([\s\S]+)$/)

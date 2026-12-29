@@ -1952,9 +1952,12 @@ ApplicationWindow {
     // everyone, false calls as it is; not given, the core may ask
     function startElementCall(roomId, allowCalls) {
         var open = elementCallPage ? elementCallPage.roomId : ""
-        var step = CallGate.elementCallStep(rustrx.roomInfo(roomId), callEngineNext153(), open, roomId)
+        var step = CallGate.elementCallStep(rustrx.roomInfo(roomId), callEngineNext153(), open, roomId, rustrx.restrictedMode)
         console.log("calls: start", step)
-        if (step === "return") {
+        //: a setting, choice or action restricted mode turns off (Settings > Privacy)
+        //% "Not available in restricted mode."
+        if (step === "restricted") Notices.show(qsTrId("rustrx-la-not-in-restricted"), Notice.Short)
+        else if (step === "return") {
             // from the chat attached to the call page: back to it
             if (pageStack.previousPage() === elementCallPage) pageStack.navigateBack()
             else pageStack.pop(elementCallPage)

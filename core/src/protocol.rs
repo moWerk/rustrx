@@ -66,6 +66,11 @@ pub(crate) enum Command {
     /// The classic /sync instead of sliding sync for this account, or back
     /// to the server's choice; the session restarts ("logged_in", "rooms").
     SetClassicSync { classic: bool },
+    /// Restricted mode (MSC4153) on or off for the whole app; a logged-in
+    /// session restarts with it ("logged_in", "rooms"), then
+    /// "restricted_mode". On is refused while this account's store is not
+    /// encrypted.
+    SetRestrictedMode { on: bool },
     /// The app is in the background and push brings the messages: the
     /// sync service stops, unless a call, a live location share or a
     /// message being sent needs it. Answered by "sync_paused" (paused, or
@@ -814,7 +819,7 @@ mod tests {
     /// is a reviewed act: update this list and docs/PROTOCOL.md.
     const COMMANDS: &[&str] = &[
         "probe_server", "login_password", "login_sso", "login_oauth", "login_qr", "qr_check_code", "qr_scanned", "grant_qr", "login_cancel",
-        "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "sync_pause", "sync_resume", "logout",
+        "register_start", "register_continue", "register_cancel", "password_reset_start", "password_reset", "restore", "set_classic_sync", "set_restricted_mode", "sync_pause", "sync_resume", "logout",
         "open_room", "close_room", "paginate_back", "paginate_forward", "event_at_time", "search_back", "search_back_stop", "timeline_resync", "send_text", "notification_reply", "send_sticker", "send_location",
         "live_location_start", "live_location_beacon", "live_location_stop",
         "open_thread", "close_thread", "save_draft", "retry_send", "thread_list", "close_thread_list", "mark_thread_read",
@@ -851,7 +856,7 @@ mod tests {
 
     /// How many fields the commands require, all together. Like COMMANDS, a
     /// change here is a change of the contract.
-    const REQUIRED_FIELDS: usize = 304;
+    const REQUIRED_FIELDS: usize = 305;
 
 
     /// The names serde knows, from its own error for an unknown tag

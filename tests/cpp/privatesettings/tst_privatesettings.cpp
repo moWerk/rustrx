@@ -105,6 +105,33 @@ private slots:
         // Planted-bug: autoSave's default true
         QCOMPARE(s.autoSave(), false);
         QCOMPARE(s.autoSaveSince(), qlonglong(0));
+        // 0.9.7: restricted mode off unless the default (Keys.h) changes.
+        // Planted-bug: restrictedMode's default true
+        QCOMPARE(s.restrictedMode(), false);
+    }
+
+    // restricted mode's first value (main.cpp): written once, kept after;
+    // a later start with another default leaves the file's value.
+    // Planted-bug: setOnce overwrites a value already in the file, or does
+    // not write the default itself (a later default reaches old installs).
+    void setOnceWritesTheFirstValueOnly()
+    {
+        const QString file = freshFile();
+        {
+            PrivateStore store(file);
+            store.setOnce(QStringLiteral("restrictedMode"), false);
+            QCOMPARE(store.value(QStringLiteral("restrictedMode")).toBool(), false);
+        }
+        QVERIFY(QSettings(file, QSettings::IniFormat).contains(QStringLiteral("settings/restrictedMode")));
+        {
+            PrivateStore store(file);
+            store.setOnce(QStringLiteral("restrictedMode"), true);
+            QCOMPARE(store.value(QStringLiteral("restrictedMode")).toBool(), false);
+            store.setValue(QStringLiteral("restrictedMode"), true);
+        }
+        PrivateStore store(file);
+        store.setOnce(QStringLiteral("restrictedMode"), false);
+        QCOMPARE(store.value(QStringLiteral("restrictedMode")).toBool(), true);
     }
 
     // the user's choices in dconf are in the file afterwards, typed, also

@@ -57,6 +57,9 @@ public:
     static QVariant defaultValue(const QString &key);
     QVariant value(const QString &key) const;
     void setValue(const QString &key, const QVariant &value);
+    // `value` written when the file has none for `key` yet (a first value
+    // that a later change of the default does not reach)
+    void setOnce(const QString &key, const QVariant &value);
 
 signals:
     void changed(const QString &key);
@@ -104,6 +107,7 @@ class PrivateSettings : public QObject
     Q_PROPERTY(QString ringtone READ ringtone WRITE setRingtone NOTIFY ringtoneChanged)
     Q_PROPERTY(QString messageTone READ messageTone WRITE setMessageTone NOTIFY messageToneChanged)
     Q_PROPERTY(QString roomTones READ roomTones WRITE setRoomTones NOTIFY roomTonesChanged)
+    Q_PROPERTY(bool restrictedMode READ restrictedMode WRITE setRestrictedMode NOTIFY restrictedModeChanged)
 public:
     explicit PrivateSettings(QObject *parent = nullptr);
 
@@ -167,6 +171,8 @@ public:
     void setMessageTone(const QString &v) { set("messageTone", v); }
     QString roomTones() const { return get("roomTones").toString(); }
     void setRoomTones(const QString &v) { set("roomTones", v); }
+    bool restrictedMode() const { return get("restrictedMode").toBool(); }
+    void setRestrictedMode(bool v) { set("restrictedMode", v); }
 
 signals:
     void sendReceiptsChanged();
@@ -199,6 +205,7 @@ signals:
     void ringtoneChanged();
     void messageToneChanged();
     void roomTonesChanged();
+    void restrictedModeChanged();
 
 private:
     QVariant get(const char *key) const;

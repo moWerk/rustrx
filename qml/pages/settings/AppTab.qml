@@ -832,8 +832,11 @@ SilicaFlickable {
             text: qsTrId("rustrx-la-auto-save")
             //: under the switch Save received media
             //% "Pictures, videos, sounds and documents from others go to Pictures, Videos, Music, Documents or Downloads, from now on. Not saved: files over 20 MB, and kinds the phone's apps should not open, such as HEIC or TIFF pictures, archives and installers; Save in a message's menu still keeps those. Where pictures wait for a tap, they are saved once loaded. A room's page can say otherwise."
-            description: qsTrId("rustrx-la-auto-save-hint")
-            checked: app.settings.autoSave
+            description: !rustrx.restrictedMode ? qsTrId("rustrx-la-auto-save-hint") : qsTrId("rustrx-la-not-in-restricted")
+            // restricted mode: off, greyed and saying so; the choice kept
+            // for after (the core saves nothing then, auto_save.rs)
+            enabled: !rustrx.restrictedMode
+            checked: app.settings.autoSave && !rustrx.restrictedMode
             automaticCheck: false
             onClicked: app.settings.autoSave = !app.settings.autoSave
         }

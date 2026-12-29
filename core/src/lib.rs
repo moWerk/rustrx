@@ -256,6 +256,29 @@ pub(crate) fn store_key() -> Option<&'static str> {
     STORE_KEY.get().map(|k| k.as_str()).filter(|k| !k.is_empty())
 }
 
+/// Restricted mode (0.9.7, MSC4153; Settings > Privacy): one switch for the
+/// whole app, kept in the app's private settings file and handed in by the
+/// app before rustrx_start, in every process (the app, the stand-in, a push
+/// wake), so the first client is built with it. Off until set; changed
+/// while running by "set_restricted_mode", which rebuilds the clients.
+static RESTRICTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn restricted() -> bool {
+    RESTRICTED.load(Ordering::Acquire)
+}
+
+pub(crate) fn set_restricted(on: bool) {
+    RESTRICTED.store(on, Ordering::Release);
+}
+
+/// Restricted mode on (non-zero) or off (0); call before rustrx_start.
+/// Returns 0.
+#[no_mangle]
+pub extern "C" fn rustrx_set_restricted(on: i32) -> i32 {
+    set_restricted(on != 0);
+    0
+}
+
 /// Set the store key; call before rustrx_start, or later, before the
 /// "restore" command, when the key came late (Secrets' prompt answered on a
 /// second try). Returns 0, or 1 when it was set already, 2 on a bad argument.

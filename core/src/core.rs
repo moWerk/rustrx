@@ -228,6 +228,9 @@ pub(crate) struct Core {
     /// background, push bringing the messages; sync.rs): its stopped state
     /// is not reported as a lost connection
     sync_paused: std::sync::atomic::AtomicBool,
+    /// restricted mode as this core's client was last built with it
+    /// (set_restricted_mode rebuilds a client built with the other)
+    built_restricted: std::sync::atomic::AtomicBool,
     /// one "sync_pause" or "sync_resume" at a time, each held for its whole
     /// body (sync.rs; every command runs as its own task)
     sync_pause_lock: Mutex<()>,
@@ -352,7 +355,7 @@ impl Core {
         let voip_seen = std::sync::Mutex::new(call::VoipSeen::load(&data_dir.join(call::VOIP_SEEN_FILE)));
         Core { rt, runtime: std::sync::Mutex::new(owned), commands: std::sync::Mutex::new(Vec::new()),
                stopped: std::sync::atomic::AtomicBool::new(false), login_busy: std::sync::atomic::AtomicBool::new(false),
-               sync_paused: std::sync::atomic::AtomicBool::new(false), sync_pause_lock: Mutex::new(()),
+               sync_paused: std::sync::atomic::AtomicBool::new(false), built_restricted: std::sync::atomic::AtomicBool::new(false), sync_pause_lock: Mutex::new(()),
                resume_seq: std::sync::atomic::AtomicU64::new(0),
                data_dir, emitter, state: Mutex::new(State::default()), sso_cancel: tokio::sync::Notify::new(), push_lock: Mutex::new(()), voip_seen,
                ring_rooms: Mutex::new(call::RingRooms::default()), rtc: Mutex::new(rtc::CallSlot::default()), auto_delete: auto_delete::AutoDelete::default(),

@@ -35,6 +35,17 @@ impl PreviewMode {
     }
 }
 
+/// The setting as the core takes it: restricted mode allows no preview in
+/// an encrypted room, whatever the UI sends ("everywhere" is at most
+/// "unencrypted" then); relaxed takes the UI's word.
+pub(crate) fn effective_mode(mode: PreviewMode, restricted: bool) -> PreviewMode {
+    if restricted && mode == PreviewMode::Everywhere {
+        PreviewMode::Unencrypted
+    } else {
+        mode
+    }
+}
+
 /// Whether a room's link may go to the server, by the setting.
 pub(crate) fn preview_allowed(mode: PreviewMode, encryption: EncryptionState) -> bool {
     match mode {
@@ -126,7 +137,7 @@ impl Core {
     /// or with none of them where there is none. Nothing is sent (and
     /// nothing asked) where the setting does not allow it in this room.
     pub(crate) async fn url_preview(&'static self, room_id: &str, url: &str, mode: &str) -> Result<()> {
-        let mode = PreviewMode::parse(mode).context("unknown preview setting")?;
+        let mode = effective_mode(PreviewMode::parse(mode).context("unknown preview setting")?, crate::restricted());
         let room = self.room(room_id).await?;
         if !preview_allowed(mode, room.encryption_state()) {
             tracing::debug!("url preview: not in this room by the setting");
@@ -247,6 +258,22 @@ mod tests {
         assert!(preview_allowed(PreviewMode::Everywhere, Unknown));
         assert!(preview_allowed(PreviewMode::Everywhere, Encrypted));
         assert_eq!(PreviewMode::parse("on"), None);
+    }
+
+    /// Restricted mode holds "everywhere" to unencrypted rooms in the core
+    /// (the UI's mode is not trusted for it); relaxed keeps every mode.
+    /// Planted-bug: effective_mode ignores `restricted`, or turns
+    /// "everywhere" off (unencrypted rooms lose their previews).
+    #[test]
+    fn restricted_mode_keeps_previews_out_of_encrypted_rooms() {
+        use EncryptionState::*;
+        let strict = effective_mode(PreviewMode::Everywhere, true);
+        assert!(!preview_allowed(strict, Encrypted));
+        assert!(!preview_allowed(strict, Unknown));
+        assert!(preview_allowed(strict, NotEncrypted));
+        assert_eq!(effective_mode(PreviewMode::Everywhere, false), PreviewMode::Everywhere);
+        assert_eq!(effective_mode(PreviewMode::Off, true), PreviewMode::Off);
+        assert_eq!(effective_mode(PreviewMode::Unencrypted, true), PreviewMode::Unencrypted);
     }
 
     /// Only http(s) links with a host, not too long. Planted-bug: accept

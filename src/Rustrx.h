@@ -187,6 +187,11 @@ class Rustrx : public QObject, protected QDBusContext
     // secrets_refused (another app holds Rustrx's place in Secrets, SEC2);
     // "" before login
     Q_PROPERTY(QString storeState READ storeState NOTIFY encryptionChanged)
+    // restricted mode (PrivateSettings' restrictedMode, Settings > Privacy):
+    // on, and whether it can be switched on here: the store key from
+    // sailfish-secrets and every logged-in account's store encrypted
+    Q_PROPERTY(bool restrictedMode READ restrictedMode NOTIFY restrictedModeChanged)
+    Q_PROPERTY(bool restrictedAvailable READ restrictedAvailable NOTIFY restrictedModeChanged)
     Q_PROPERTY(QString openRoomId READ openRoomId NOTIFY openRoomChanged)
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY unreadChanged)
     Q_PROPERTY(int unreadChats READ unreadChats NOTIFY unreadChanged)
@@ -474,8 +479,12 @@ public:
     void setInvitesOnly(bool on);
     bool lowOnly() const;
     void setLowOnly(bool on);
+    // the switch as it is kept, and as it acts: never in restricted mode
+    bool debugLogKept() const;
     bool debugLog() const;
     void setDebugLog(bool on);
+    bool restrictedMode() const;
+    bool restrictedAvailable() const;
     bool pushPause() const;
     void setPushPause(bool on);
     bool callsRelayOnly() const;
@@ -822,6 +831,7 @@ signals:
     void roomFilterChanged();
     void syncStateChanged();
     void encryptionChanged();
+    void restrictedModeChanged();
     void openRoomChanged();
     void unreadChanged();
     // `detail`: the core's event; a refusal the UI words itself carries
@@ -1234,6 +1244,9 @@ private:
     QHash<QString, QVariantMap> m_previews;
     QSet<QString> m_previewsAsked;
     void forgetPreviews();
+    // restricted mode switched (the private file's restrictedMode): the
+    // cores' flag and clients, the debug log, the previews asked
+    void applyRestricted();
     // the core's auto_save_config for a: "Save received media", when it
     // went on, the media autoload setting, the size limit, the staging folder
     void pushAutoSave(Account *a);

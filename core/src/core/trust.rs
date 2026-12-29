@@ -147,6 +147,55 @@ impl Core {
         }
     }
 
+    /// Restricted mode (MSC4153: a client SHOULD prevent sending to someone
+    /// whose identity changed without acknowledging the change): the people
+    /// in this encrypted room whose identity changed since it was first
+    /// seen here, not accepted yet (pin_violation); empty when relaxed, or
+    /// in a room without encryption. The open room's set is the one its
+    /// banner shows; another room (a notification's reply, a forward) asks
+    /// the SDK once, whose first answer is the room's current state.
+    /// A verified person's change is the key strategy's own refusal.
+    pub(crate) async fn identity_hold(&self, room_id: &str) -> Result<Vec<String>> {
+        if !crate::restricted() {
+            return Ok(Vec::new());
+        }
+        let room = self.room(room_id).await?;
+        if !room.encryption_state().is_encrypted() {
+            return Ok(Vec::new());
+        }
+        let open = self.identity_warnings.lock().ok().and_then(|all| all.get(room.room_id()).cloned());
+        let users = match open {
+            Some(set) => set.into_iter().filter(|(_, kind)| *kind == "pin_violation").map(|(u, _)| u.to_string()).collect(),
+            None => {
+                let mut stream = Box::pin(room.subscribe_to_identity_status_changes().await?);
+                // the first item, ready at once, is the room's state; none
+                // when nobody is in a violation
+                match stream.next().now_or_never() {
+                    Some(Some(changes)) => changes
+                        .iter()
+                        .filter(|c| warning_name(&c.changed_to) == Some("pin_violation"))
+                        .map(|c| c.user_id.to_string())
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            }
+        };
+        Ok(users)
+    }
+
+    /// The hold before a message goes into a room (commands.rs): refused,
+    /// with "send_held" naming who, until each change is accepted on their
+    /// page (identity_pin).
+    pub(crate) async fn refuse_held_send(&self, room_id: &str) -> Result<()> {
+        let users = self.identity_hold(room_id).await?;
+        if users.is_empty() {
+            return Ok(());
+        }
+        tracing::info!(people = users.len(), "restricted mode: send held for a changed identity");
+        self.emit(json!({"ev": "send_held", "room_id": room_id, "users": users}));
+        bail!("not sent: someone's identity changed; accept it on their page first (restricted mode)")
+    }
+
     /// The person's changed identity accepted as theirs ("pin_violation"
     /// gone); the room's warning goes through the SDK's stream.
     pub(crate) async fn identity_pin(&self, user_id: &str, room_id: Option<&str>) -> Result<()> {
@@ -194,8 +243,11 @@ impl Core {
     /// too, which Block leaves out), and the room's messages held for
     /// unverified devices go again. A device blocked meanwhile stays
     /// blocked.
+    /// Refused in restricted mode (MSC4153: no keys to devices their owner
+    /// did not cross-sign), whoever sends the command.
     pub(crate) async fn send_anyway(&self, room_id: &str, devices: &[(String, String)]) -> Result<()> {
         use matrix_sdk::send_queue::LocalEchoContent;
+        refuse_in_restricted_mode("send anyway")?;
         let client = self.client().await?;
         let room = self.room(room_id).await?;
         let mut ignored = 0;
@@ -315,6 +367,16 @@ impl Core {
         self.emit(ev);
         Ok(())
     }
+}
+
+/// The refusal of what restricted mode does not allow (send anyway, an
+/// Element group call in an encrypted room), in the core: the menus only
+/// hide it, any caller of the command protocol meets this.
+pub(crate) fn refuse_in_restricted_mode(what: &str) -> Result<()> {
+    if crate::restricted() {
+        bail!("{what}: not available in restricted mode");
+    }
+    Ok(())
 }
 
 /// A device's local trust for Block (BlackListed) and Unblock (Unset:

@@ -52,8 +52,10 @@ public:
     void setDownscaleImages(bool on);
     // what goes out of a picture or video before it is sent: 0 nothing,
     // 1 the place, 2 all metadata (Keys::kMetadataLevel)
+    // (2 in restricted mode, setRestricted; the chosen level is kept)
     int metadataLevel() const;
     void setMetadataLevel(int level);
+    void setRestricted(bool on);
     // videos sent smaller: 0 as they are, 1 to 4 Large to Tiny (Keys::kVideoTierEdge)
     int videoTier() const;
     void setVideoTier(int tier);
@@ -130,6 +132,8 @@ private slots:
     void removeFile(const QString &path);
 
 private:
+    // restricted mode (Rustrx::applyRestricted): all metadata goes
+    bool m_restricted = false;
     // an avatar picture upright, at most 512 px, in the cache; its path and size
     QString prepareAvatar(const QString &path, const QString &cmd, QSize *size);
     // files go to the core in the order they were sent; one waiting for its

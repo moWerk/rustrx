@@ -167,6 +167,13 @@ fn wanted(cfg: &Config, choice: Option<Choice>, r: Received) -> bool {
     since > 0 && r.ts >= since && !r.held && r.size.is_some_and(|s| s <= cfg.max_bytes)
 }
 
+/// `wanted`, and never in restricted mode (0.9.7): decrypted files would
+/// leave the app for folders every app reads; the switch and the rooms'
+/// choices stay as they are, for relaxed mode.
+fn saved(cfg: &Config, choice: Option<Choice>, r: Received, restricted: bool) -> bool {
+    !restricted && wanted(cfg, choice, r)
+}
+
 /// A message's file: its size and whether it is a voice message; None for
 /// anything else (text, a location, a sticker) and for an edit.
 fn media_of(content: &RoomMessageEventContent) -> Option<(Option<u64>, bool)> {
@@ -301,7 +308,7 @@ impl Core {
             held(&cfg.autoload, is_dm, join_rule_name(room.join_rule().as_ref()))
         };
         let received = Received { ts: u64::from(ev.origin_server_ts.0), size, held };
-        if !wanted(&cfg, choice, received) {
+        if !saved(&cfg, choice, received, crate::restricted()) {
             tracing::debug!(room = %room.room_id(), event = %ev.event_id, ?received, "auto save: not wanted");
             return Ok(());
         }
@@ -524,6 +531,18 @@ mod tests {
         let back = Choice { mode: Mode::Default, since: 40 };
         assert!(!wanted(&cfg(true, 10), Some(back), got(30, Some(1))));
         assert!(wanted(&cfg(true, 10), Some(back), got(40, Some(1))));
+    }
+
+    /// Restricted mode saves nothing, the switch on or a room on Save;
+    /// relaxed is `wanted` as it was.
+    /// Planted-bug: `saved` ignores `restricted`, or a room's Save wins over it.
+    #[test]
+    fn restricted_mode_saves_nothing() {
+        let save = Choice { mode: Mode::Save, since: 1 };
+        assert!(saved(&cfg(true, 1), None, got(5, Some(1)), false));
+        assert!(!saved(&cfg(true, 1), None, got(5, Some(1)), true));
+        assert!(saved(&cfg(false, 0), Some(save), got(5, Some(1)), false));
+        assert!(!saved(&cfg(false, 0), Some(save), got(5, Some(1)), true));
     }
 
     /// The size must be known and within the limit; a held one waits.

@@ -214,7 +214,7 @@ TimelineModel::TimelineModel(QObject *parent)
                             "emotes", "body_html", "caption_html", "thread_html", "send_error", "own_read",
                             "sender_ambiguous", "blurhash", "blur_url", "voice", "read_markers", "sender_avatar", "read_by_ids", "local_echo",
                             "live", "live_until", "located_at", "spoiler", "send_error_users", "server_notice", "send_error_devices",
-                            "items", "gallery_media", "gallery_thumbs" };
+                            "items", "gallery_media", "gallery_thumbs", "utd_cause" };
     m_table.set(names);
     m_htmlRole = m_table.role(QStringLiteral("html"));
     m_reactionsRole = m_table.role(QStringLiteral("reactions"));

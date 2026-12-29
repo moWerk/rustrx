@@ -411,6 +411,11 @@ Page {
                         // sent first: loaded false takes the rows, this one with them
                         if (!blocked) { rustrx.command(c); page.loaded = false; return }
                         var core = rustrx, p = page
+                        // restricted mode: the SDK's identity-based sharing
+                        // ignores the block (matrix-sdk-crypto 0.20.1), so a
+                        // device its owner verified still gets keys; said so,
+                        // and blocked all the same for relaxed mode
+                        if (rustrx.restrictedMode) Notices.show(qsTrId("rustrx-la-block-no-effect"))
                         //: remorse on a person's device: it gets no keys to your messages from now on
                         //% "Blocking the device"
                         remorseAction(qsTrId("rustrx-re-block-device"), function () { core.command(c); p.loaded = false })
@@ -486,9 +491,13 @@ Page {
                             truncationMode: TruncationMode.Fade
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.errorColor
-                            //: person's page, under one of their devices the user blocked
-                            //% "Blocked: gets no keys to your messages"
-                            text: qsTrId("rustrx-la-device-blocked")
+                            text: !rustrx.restrictedMode
+                                  //: person's page, under one of their devices the user blocked
+                                  //% "Blocked: gets no keys to your messages"
+                                  ? qsTrId("rustrx-la-device-blocked")
+                                  //: person's page, under a blocked device, and a notice on Block, in restricted mode: the block is ignored there (a device its owner verified still gets keys)
+                                  //% "Blocking has no effect in restricted mode."
+                                  : qsTrId("rustrx-la-block-no-effect")
                         }
                     }
                 }

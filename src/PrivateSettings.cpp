@@ -15,6 +15,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "PrivateSettings.h"
+#include "Keys.h"
 
 #include <QDebug>
 #include <QMetaMethod>
@@ -91,6 +92,11 @@ static const QList<Entry> &entries()
         { "ringtone", QString() },
         { "messageTone", QString() },
         { "roomTones", QStringLiteral("{}") },
+        // restricted mode (Privacy, 0.9.7, MSC4153): room keys only to
+        // devices their owner cross-signed, their messages only, and the
+        // lax settings off. Here: another app must not switch it off. Its
+        // first value is written once at start (main.cpp, Keys.h)
+        { "restrictedMode", Keys::kRestrictedModeDefault },
     };
     return list;
 }
@@ -165,6 +171,15 @@ void PrivateStore::setValue(const QString &key, const QVariant &value)
     // written by QSettings itself on the next turn of the event loop, and at the end
     m_settings.setValue(kGroup + key, v);
     emit changed(key);
+}
+
+void PrivateStore::setOnce(const QString &key, const QVariant &value)
+{
+    if (!entry(key) || m_settings.contains(kGroup + key))
+        return;
+    // taken out first, so even the default counts as a change and is written
+    m_values.remove(key);
+    setValue(key, value);
 }
 
 bool PrivateStore::migrate(OldValues &old)

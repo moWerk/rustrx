@@ -503,7 +503,14 @@ impl Core {
 
     /// `known`: the sync flavour from a previous login, which skips discovery.
     pub(crate) async fn build_client_with(&self, server: &str, with_store: bool, known: Option<bool>) -> Result<Client> {
-        tracing::info!(%server, with_store, ?known, "client: building");
+        // restricted mode is fixed per client: read once here, for the key
+        // strategy and the decryption below (a change rebuilds the client,
+        // set_restricted_mode); the line shows which every process used
+        let restricted = crate::restricted();
+        tracing::info!(%server, with_store, ?known, restricted, "client: building");
+        if with_store {
+            self.built_restricted.store(restricted, std::sync::atomic::Ordering::Release);
+        }
         let mut secret = if with_store { self.store_secret()? } else { None };
         let store_dir = self.data_dir.join(STORE_DIR);
         if let (Some(s), Some(key)) = (secret.as_ref(), crate::store_key()) {
@@ -529,8 +536,9 @@ impl Core {
                 // or unverified device fails (the identity warning can fire);
                 // the send queue keeps it as failed (serialize.rs
                 // `send_problem`), and an invitation that hands over the
-                // room's history to such a person fails the same way
-                .with_room_key_recipient_strategy(room_key_strategy())
+                // room's history to such a person fails the same way;
+                // restricted: only cross-signed devices get keys
+                .with_room_key_recipient_strategy(room_key_strategy(restricted))
                 // the room's earlier keys go with an invitation where its
                 // history is shared (MSC4268), and come with one: the SDK's
                 // default since 0.17, pinned so a change of it is seen
@@ -557,6 +565,10 @@ impl Core {
             }
             if let Some(kind) = &index {
                 b = b.search_index_store(kind.clone());
+            }
+            // restricted only: relaxed keeps the SDK's default (consts.rs)
+            if let Some(settings) = decryption_settings(restricted) {
+                b = b.with_decryption_settings(settings);
             }
             if server.starts_with("http://") || server.starts_with("https://") {
                 b.homeserver_url(server)
@@ -1397,6 +1409,45 @@ impl Core {
         if !self.restore().await? {
             bail!("the session could not be restored");
         }
+        Ok(())
+    }
+
+    /// Restricted mode on or off for the whole app (lib.rs `restricted`;
+    /// the app sends this to every account's core when the switch changes,
+    /// and hands the value in before each start). The key strategy and the
+    /// decryption are fixed when a client is built (build_client_with), so
+    /// a logged-in session stops and is restored from the same store, as
+    /// for the sync flavour: no logout, the rooms come again. The event
+    /// cache is emptied in between: what it kept was decrypted under the
+    /// other mode (a relaxed copy of a message restricted mode refuses, or
+    /// a refused one relaxed mode reads), and the rooms load anew under
+    /// this one. On is refused while this account's store is not encrypted
+    /// (the switch is offered only then). Answered by "restricted_mode".
+    pub(crate) async fn set_restricted_mode(&'static self, on: bool) -> Result<()> {
+        if on && self.store_state() != "encrypted" {
+            bail!("restricted mode needs an encrypted store (sailfish-secrets)");
+        }
+        crate::set_restricted(on);
+        let built = self.state.lock().await.client.is_some();
+        // every account's core hears it; the first one sets the flag, so
+        // each looks at the mode its own client was built with
+        let was = self.built_restricted.load(std::sync::atomic::Ordering::Acquire);
+        if built && was != on {
+            if self.load_session()?.is_some() {
+                tracing::info!(on, "restricted mode: rebuilding the client");
+                let teardown = self.state.lock().await.take_login();
+                if let Some(cache) = teardown.stop().await.as_ref().and_then(|old| old.event_cache()) {
+                    if let Err(e) = cache.clear_all_rooms().await {
+                        tracing::warn!("restricted mode: event cache not emptied: {e}");
+                    }
+                }
+                if !self.restore().await? {
+                    bail!("the session could not be restored");
+                }
+            }
+        }
+        tracing::info!(on, "restricted mode");
+        self.emit(json!({"ev": "restricted_mode", "on": on}));
         Ok(())
     }
 
