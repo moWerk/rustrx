@@ -43,6 +43,9 @@ connecting fibres, because Rust.
 
 ## What's new in 0.9.6
 
+- **0.9.6.2: security update.** matrix-rust-sdk 0.20.1 fixes six problems
+  in device verification; logging out also takes that account's
+  notifications along.
 - **0.9.6.1: Send anyway.** A message held back because of an unverified
   device (often a bridge's, or an old session of your own) can go anyway
   from its menu (thanks to kempertom).
@@ -604,7 +607,7 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.6.1. Everything planned before 1.0 was done with 0.9.4, the
+- **Now:** 0.9.6.2. Everything planned before 1.0 was done with 0.9.4, the
   audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.

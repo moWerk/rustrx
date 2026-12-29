@@ -5,7 +5,7 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-## Unreleased
+## 0.9.6.2 (2026-12-29)
 
 **Security update of the Matrix library.** matrix-rust-sdk 0.20.1 fixes
 six problems in device verification (RUSTSEC-2026-0699 to 0704): among
