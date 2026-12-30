@@ -2643,6 +2643,8 @@ void Rustrx::handleEvent(const QVariantMap &ev)
         // page's to word, as a login's
         if (cmd == QLatin1String("probe_server") && ev.contains(QStringLiteral("reason")))
             emit loginError(ev.value("message").toString(), ev);
+        else if (ev.value(QStringLiteral("reason")).toString() == QLatin1String("send_held"))
+            emit sendHeldRefused();
         else if (!isLoginCommand(cmd) && cmd != QLatin1String("voip_send"))
             emit errorOccurred(cmd, ev.value("message").toString());
     } else if (type == QLatin1String("identity_warnings")) {

@@ -3031,3 +3031,20 @@ def test_the_open_room_follows_a_rebuilt_client():
     t = read("qml/pages/ThreadPage.qml")
     assert 'held: page.sendHeld ? qsTrId("rustrx-no-send-held") : ""' in t
     assert "p.sendHeld !== undefined" in t
+
+
+def test_a_held_send_is_worded_by_the_window():
+    """Restricted mode's refusal of a held message ("Send again", a forward)
+    came as the core's English error after "Sending failed." (jp26, 12-30):
+    the core marks it a send_held refusal, the bridge passes it on as its
+    own signal, the window shows the composer's text. Planted-bug: the
+    refusal a plain bail! again (no reason). Planted-bug: the bridge's
+    check after the generic errorOccurred."""
+    t = code(ROOT / "core/src/core/trust.rs")
+    fn = t[t.index("pub(crate) async fn refuse_held_send("):]
+    fn = fn[:fn.index("\n    }\n")]
+    assert 'reason: "send_held"' in fn
+    r = code(ROOT / "src/Rustrx.cpp")
+    i = r.index('== QLatin1String("send_held"))\n            emit sendHeldRefused();')
+    assert i < r.index("emit errorOccurred(cmd, ev.value(\"message\").toString());")
+    assert 'onSendHeldRefused: Notices.show(qsTrId("rustrx-no-send-held"))' in read("qml/harbour-rustrx.qml")

@@ -1131,6 +1131,9 @@ ApplicationWindow {
         onSas: if (data.state !== "cancelled" && data.state !== "done") logVerification("sas", data)
         onQrVerification: if (data.state !== "cancelled" && data.state !== "done") logVerification("qr", data)
         onVerificationRequested: openPendingVerification(flowId, account)
+        // restricted mode held a message ("Send again", a forward, a
+        // picture): the composer's own words for it
+        onSendHeldRefused: Notices.show(qsTrId("rustrx-no-send-held"))
         onErrorOccurred: {
             // a chat asked for by a link that could not be made: no later
             // room may open in its place

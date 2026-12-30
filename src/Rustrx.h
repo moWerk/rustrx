@@ -848,6 +848,9 @@ signals:
     // an encryption reset waits for its approval on this page
     void identityResetApproval(const QString &url);
     void errorOccurred(const QString &cmd, const QString &message);
+    // restricted mode held a message (the core's send_held refusal): the
+    // window words it, in place of the core's English error
+    void sendHeldRefused();
     // every account's (data.account), so a request to an account not shown
     // reaches the user and a flow survives a switch (0.9.4 F28): who
     // follows one filters by account and flow, as two accounts on this

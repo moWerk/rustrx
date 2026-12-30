@@ -193,7 +193,13 @@ impl Core {
         }
         tracing::info!(people = users.len(), "restricted mode: send held for a changed identity");
         self.emit(json!({"ev": "send_held", "room_id": room_id, "users": users}));
-        bail!("not sent: someone's identity changed; accept it on their page first (restricted mode)")
+        // a refusal the UI words itself ("send_held"), as the composer's notice
+        Err(super::checks::Refusal {
+            reason: "send_held",
+            fields: json!({}),
+            message: "not sent: someone's identity changed; accept it on their page first (restricted mode)".to_owned(),
+        }
+        .into())
     }
 
     /// The person's changed identity accepted as theirs ("pin_violation"
