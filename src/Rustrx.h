@@ -1209,6 +1209,9 @@ private:
     bool m_haveKey = false;
     bool m_storeKeyLost = false;
     QString m_openRoomId;
+    // the open room's hidden kinds, as last asked (openRoom): a reopen
+    // after restricted mode switched asks the same
+    QStringList m_openHide;
     // before the lists and m_media, which use it
     QSettings m_settings;
     // the stand-in's and push-woken process's requests, the handover file
@@ -1247,6 +1250,9 @@ private:
     // restricted mode switched (the private file's restrictedMode): the
     // cores' flag and clients, the debug log, the previews asked
     void applyRestricted();
+    // the shown account's open room and thread asked again, from the
+    // newest, after its core built its client anew (restricted_mode)
+    void reopenAfterRebuild();
     // the core's auto_save_config for a: "Save received media", when it
     // went on, the media autoload setting, the size limit, the staging folder
     void pushAutoSave(Account *a);

@@ -2999,3 +2999,35 @@ def test_an_unreadable_message_shows_a_line():
     assert '"integrity_unchecked", "unreadable"' in m
     t = code(ROOT / "core/src/core/timeline.rs")
     assert "None if lenient.is_some() => match msgtype {" in t and "Self::fetch_unhashed(&client, c, thumb)" in t
+
+
+def test_restricted_mode_says_itself_as_a_warning():
+    """Restricted mode keeps the debug log off, and with it the info lines
+    in the system log: which mode a process (app, stand-in, push wake) runs
+    in is one warning at start, before any core, and at each switch.
+    Planted-bug: the start line back at qInfo."""
+    r = code(ROOT / "src/Rustrx.cpp")
+    line = 'qWarning().noquote() << "restricted mode:" << (restrictedMode() ? "on" : "off");'
+    assert line in r and r.index(line) < r.index("m_cur = startAccount(0, dataDir)")
+    fn = r[r.index("void Rustrx::applyRestricted()"):]
+    assert 'qWarning().noquote() << "restricted mode:" << (on ? "on" : "off");' in fn[:fn.index("\n}\n")]
+
+
+def test_the_open_room_follows_a_rebuilt_client():
+    """The room page left open under Settings kept the old client's
+    timeline, which ended with it (0.9.7): after a core's restricted_mode
+    the shown account's open room, and its thread, are asked again with the
+    same hidden kinds. The thread's composer holds its text as the room's
+    does. Planted-bug: reopenAfterRebuild not called. Planted-bug: the
+    thread composer without `held`."""
+    r = code(ROOT / "src/Rustrx.cpp")
+    ev = r[r.index('type == QLatin1String("restricted_mode")'):]
+    assert "if (a == m_cur)\n            reopenAfterRebuild();" in ev[:ev.index("} else if")]
+    fn = r[r.index("void Rustrx::reopenAfterRebuild()"):]
+    fn = fn[:fn.index("\n}\n")]
+    assert '{ "cmd", "open_room" }, { "room_id", m_openRoomId }, { "hide", m_openHide }' in fn
+    assert '{ "cmd", "open_thread" }' in fn
+    assert "m_openHide = hide;" in r
+    t = read("qml/pages/ThreadPage.qml")
+    assert 'held: page.sendHeld ? qsTrId("rustrx-no-send-held") : ""' in t
+    assert "p.sendHeld !== undefined" in t

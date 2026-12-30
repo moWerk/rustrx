@@ -539,7 +539,10 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // with it (the app, the stand-in and a push wake alike)
     rustrx_set_restricted(restrictedMode() ? 1 : 0);
     m_media->setRestricted(restrictedMode());
-    qInfo() << "startup: restricted mode" << (restrictedMode() ? "on" : "off");
+    // a warning, so it reaches the system log also when restricted mode
+    // keeps the debug log off (its info lines go nowhere then): which mode
+    // the app, the stand-in and a push wake run in, nothing else
+    qWarning().noquote() << "restricted mode:" << (restrictedMode() ? "on" : "off");
     // whether it can be switched on follows the stores and the logins
     connect(this, &Rustrx::encryptionChanged, this, &Rustrx::restrictedModeChanged);
     connect(this, &Rustrx::keyStateChanged, this, &Rustrx::restrictedModeChanged);
@@ -1119,7 +1122,7 @@ void Rustrx::applyRestricted()
             store->setValue(QStringLiteral("restrictedMode"), false);
         return;
     }
-    qInfo() << "restricted mode:" << (on ? "on" : "off");
+    qWarning().noquote() << "restricted mode:" << (on ? "on" : "off");
     rustrx_set_restricted(on ? 1 : 0);
     m_media->setRestricted(on);
     DebugLog::setEnabled(debugLog());
@@ -1929,8 +1932,22 @@ void Rustrx::openRoom(const QString &roomId, const QStringList &hide)
         m_openRoomId = roomId;
         emit openRoomChanged();
     }
+    m_openHide = hide;
     command({{"cmd", "open_room"}, {"room_id", roomId}, {"hide", hide}});
     askDmPresence(m_cur, m_cur->lists->roomInfo(roomId));
+}
+
+void Rustrx::reopenAfterRebuild()
+{
+    if (m_openRoomId.isEmpty())
+        return;
+    // from the newest, as at an open: the rows of the old client go
+    m_timeline->clear();
+    command({ { "cmd", "open_room" }, { "room_id", m_openRoomId }, { "hide", m_openHide } });
+    if (!m_threadRoot.isEmpty()) {
+        m_thread->clear();
+        command({ { "cmd", "open_thread" }, { "room_id", m_openRoomId }, { "thread_root", m_threadRoot } });
+    }
 }
 
 void Rustrx::askDmPresence(Account *a, const QVariantMap &row)
@@ -2918,8 +2935,12 @@ void Rustrx::handleAccountEvent(Account *a, const QString &type, const QVariantM
         else if (shown)
             emit mediaExported(ev.value("event_id").toString(), ev.value("path").toString());
     } else if (type == QLatin1String("restricted_mode")) {
-        // a core took the switch (its client built anew where logged in)
+        // a core took the switch (its client built anew where logged in):
+        // the room page left open under Settings follows (its timeline task
+        // went with the old client)
         qInfo() << "restricted mode: account" << a->key << (ev.value("on").toBool() ? "on" : "off");
+        if (a == m_cur)
+            reopenAfterRebuild();
     } else if (type == QLatin1String("send_held")) {
         // restricted mode held a message for a changed identity: the room's
         // banner and the composer say so, the error event follows

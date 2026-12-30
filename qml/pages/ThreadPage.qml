@@ -43,7 +43,21 @@ Page {
     readonly property bool mediaLoads: app.mediaLoadsIn(roomInfo)
     readonly property bool linkPreviews: app.linkPreviewsIn(roomInfo)
 
-    Component.onCompleted: rustrx.openThread(roomId, rootId)
+    Component.onCompleted: {
+        rustrx.openThread(roomId, rootId)
+        page.roomPage = pageStack.find(function (p) { return p !== page && p.roomId === page.roomId && p.sendHeld !== undefined })
+    }
+    // the room's page under this one: its identity warnings, and restricted
+    // mode's hold on sending (RoomPage.sendHeld), which holds a reply here too
+    property Item roomPage: null
+    readonly property bool sendHeld: roomPage !== null && roomPage.sendHeld === true
+    readonly property var heldFor: {
+        if (!sendHeld) return null
+        var all = roomPage.identityWarnings
+        for (var i = 0; i < all.length; i++)
+            if (all[i].state === "pin_violation") return all[i]
+        return null
+    }
     // what is typed stays as the thread's draft (a back swipe lost it)
     Component.onDestruction: {
         if (composer) composer.saveDraft()
@@ -192,11 +206,24 @@ Page {
 
             Item { width: 1; height: Theme.paddingMedium }
 
+            // restricted mode: why a reply waits, as on the room's page
+            Loader {
+                width: parent.width
+                active: page.heldFor !== null
+                sourceComponent: BannerItem {
+                    onClicked: pageStack.push(Qt.resolvedUrl("UserPage.qml"),
+                                              { userId: page.heldFor.user_id, roomId: page.roomId, name: page.heldFor.name })
+                    text: qsTrId("rustrx-la-banner-identity-reset-held").arg(page.heldFor ? page.heldFor.name : "")
+                }
+            }
+
             Composer {
                 id: composer
                 roomId: page.roomId
                 rootId: page.rootId
                 drafts: true
+                // the text stays while restricted mode holds sending
+                held: page.sendHeld ? qsTrId("rustrx-no-send-held") : ""
                 emojiOpen: emojiDock.open
                 timeline: rustrx.thread
                 //% "Reply in the thread"
