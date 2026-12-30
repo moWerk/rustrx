@@ -41,25 +41,18 @@ connecting fibres, because Rust.
 - **Push without Google.** UnifiedPush through a Sailfish distributor, or a
   small background stand-in when there is none.
 
-## What's new in 0.9.6
+## What's new in 0.9.7
 
-- **0.9.6.3: no more missing messages on the classic sync.** Messages that
-  came while Rustrx was closed now show in their room (thanks to Tine).
-- **0.9.6.2: security update.** matrix-rust-sdk 0.20.1 fixes six problems
-  in device verification; logging out also takes that account's
-  notifications along.
-- **0.9.6.1: Send anyway.** A message held back because of an unverified
-  device (often a bridge's, or an old session of your own) can go anyway
-  from its menu (thanks to kempertom).
-- **A seek bar** for voice messages, audio files and videos: the dot
-  follows the playback, a tap or a drag jumps there.
-- **Bubbles with one sharper corner**, where the message comes from:
-  bottom right for your own, top left (the name) for others'.
-- **Mute in the room list:** a room's long press offers Mute where Leave
-  was; leaving is in Room info.
-- **Notifications:** muting a room sticks, a muted room leaves "Hide
-  muted" at once, and opening Rustrx after a push no longer announces the
-  message a second time (thanks to Cahoots and sopvkore).
+- **Restricted mode**, a switch in Settings > Privacy, off by default: your
+  messages are encrypted only for devices their owners verified (MSC4153),
+  messages from other devices are not shown, and the settings that weaken
+  the protection are off while it is on.
+- **Bridges:** pictures and files that a bridge sent without their checksum
+  show and open again (Beeper's), and a message Rustrx can't read shows a
+  line instead of nothing.
+- **Gentler on servers that limit requests:** the search index rests for
+  hours after a "too many requests".
+- **The settings search understands English** on a phone in any language.
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -609,7 +602,7 @@ instead of looking at what other clients do:
 
 ## Status and roadmap
 
-- **Now:** 0.9.6.3. Everything planned before 1.0 was done with 0.9.4, the
+- **Now:** 0.9.7. Everything planned before 1.0 was done with 0.9.4, the
   audit release. From "let's build a client" to 0.2.0 in one evening, used daily
   on the Jolla Phone 2026 since, and developed and maintained for the
   long run.

@@ -5,7 +5,7 @@ newest release is in the [README](README.md); the release
 pages on [GitHub](https://github.com/moWerk/rustrx/releases) have the notes
 for every version, with the download.
 
-## Unreleased
+## 0.9.7 (2026-12-30)
 
 **Restricted mode.** A switch in Settings > Privacy, off by default, for
 the stricter encryption of MSC4153: your messages are encrypted only for
