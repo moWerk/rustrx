@@ -3048,3 +3048,19 @@ def test_a_held_send_is_worded_by_the_window():
     i = r.index('== QLatin1String("send_held"))\n            emit sendHeldRefused();')
     assert i < r.index("emit errorOccurred(cmd, ev.value(\"message\").toString());")
     assert 'onSendHeldRefused: Notices.show(qsTrId("rustrx-no-send-held"))' in read("qml/harbour-rustrx.qml")
+
+
+def test_restricted_not_sent_reasons_offer_no_send_anyway():
+    """Restricted mode has no Send anyway (the core refuses it), so a
+    message held for unverified devices (one failed in relaxed mode)
+    tells the restricted texts there, which leave it out; relaxed keeps the
+    old ones. Planted-bug: the restricted check dropped (the Send anyway
+    clause shown in restricted mode)."""
+    d = read("qml/components/MessageDelegate.qml")
+    own = d.index('msg.unsignedDevice && msg.ownDevicesOnly && rustrx.restrictedMode')
+    other = d.index('msg.unsignedDevice && rustrx.restrictedMode && !msg.ownDevicesOnly')
+    old_own = d.index('qsTrId("rustrx-la-not-sent-own-device")')
+    old_other = d.index('qsTrId("rustrx-la-not-sent-unsigned-device3")')
+    assert own < old_own and other < old_own and own < old_other
+    assert d.index('qsTrId("rustrx-la-not-sent-own-device-restricted")') < old_own
+    assert d.index('qsTrId("rustrx-la-not-sent-unsigned-device-restricted")') < old_own

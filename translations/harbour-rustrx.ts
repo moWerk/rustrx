@@ -7502,5 +7502,15 @@
         <extracomment>placeholder line in a chat for a message whose form Rustrx cannot read (another client shows it)</extracomment>
         <translation type="unfinished"></translation>
     </message>
+    <message id="rustrx-la-not-sent-own-device-restricted">
+        <source>Not sent: one of your own sessions is not verified. Verify or sign it out under Settings &gt; Accounts &gt; Devices.</source>
+        <extracomment>restricted mode: a message not sent: one of the user&apos;s own other sessions is not verified; keep the path as the settings show it</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message id="rustrx-la-not-sent-unsigned-device-restricted">
+        <source>Not sent: someone you verified has a device they did not verify. Ask them to verify it.</source>
+        <extracomment>restricted mode: a message not sent: someone the user verified has a device they did not verify themselves</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

@@ -1955,6 +1955,15 @@ ListItem {
                                           //: a message not sent: someone the user verified has new encryption keys; the message's menu opens their page (verify again or withdraw the verification)
                                           //% "Not sent: someone you verified has a new identity. Open their page from this message's menu, verify them again or withdraw the verification, then send again."
                                           ? qsTrId("rustrx-la-not-sent-identity")
+                                          // restricted mode offers no Send anyway: its own words
+                                          : msg.unsignedDevice && msg.ownDevicesOnly && rustrx.restrictedMode
+                                          //: restricted mode: a message not sent: one of the user's own other sessions is not verified; keep the path as the settings show it
+                                          //% "Not sent: one of your own sessions is not verified. Verify or sign it out under Settings > Accounts > Devices."
+                                          ? qsTrId("rustrx-la-not-sent-own-device-restricted")
+                                          : msg.unsignedDevice && rustrx.restrictedMode && !msg.ownDevicesOnly
+                                          //: restricted mode: a message not sent: someone the user verified has a device they did not verify themselves
+                                          //% "Not sent: someone you verified has a device they did not verify. Ask them to verify it."
+                                          ? qsTrId("rustrx-la-not-sent-unsigned-device-restricted")
                                           : msg.unsignedDevice && msg.ownDevicesOnly
                                           //: a message not sent: one of the user's own other sessions is not verified; keep the path as the settings show it
                                           //% "Not sent: one of your own sessions is not verified. Verify or sign it out under Settings > Accounts > Devices, or choose Send anyway in this message's menu."
