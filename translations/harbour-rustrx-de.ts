@@ -7440,67 +7440,67 @@
         <message id="rustrx-la-banner-identity-reset-held">
             <source>%1&apos;s identity was reset. Your messages here wait until you review it. Tap to review it.</source>
             <extracomment>restricted mode: %1 the person&apos;s name in the room; their page has Dismiss the warning, which lets the messages go</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Die Identität von %1 wurde zurückgesetzt. Deine Nachrichten hier warten, bis du sie prüfst. Tippe, um sie zu prüfen.</translation>
         </message>
         <message id="rustrx-la-block-no-effect">
             <source>Blocking has no effect in restricted mode.</source>
             <extracomment>person&apos;s page, under a blocked device, and a notice on Block, in restricted mode: the block is ignored there (a device its owner verified still gets keys)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Blockieren wirkt im eingeschränkten Modus nicht.</translation>
         </message>
         <message id="rustrx-la-not-in-restricted">
             <source>Not available in restricted mode.</source>
             <extracomment>a setting, choice or action restricted mode turns off (Settings &gt; Privacy)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Im eingeschränkten Modus nicht verfügbar.</translation>
         </message>
         <message id="rustrx-la-not-sent-unverified-phone">
             <source>Not sent: in restricted mode this phone must be verified first. Choose Verify this phone in this message&apos;s menu, then send again.</source>
             <extracomment>a message not sent in restricted mode: this phone is not verified yet; the message&apos;s menu has Verify this phone</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Nicht gesendet: Im eingeschränkten Modus muss dieses Telefon zuerst verifiziert sein. Wähle „Dieses Telefon verifizieren“ im Menü dieser Nachricht und sende dann erneut.</translation>
         </message>
         <message id="rustrx-la-restricted-mode">
             <source>Restricted mode</source>
             <extracomment>Settings &gt; Privacy: the switch for MSC4153&apos;s stricter encryption</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Eingeschränkter Modus</translation>
         </message>
         <message id="rustrx-la-restricted-mode-hint">
             <source>Your messages are encrypted only for devices their owners verified, and messages from other devices are not shown. This phone must be verified to send. Settings that weaken the protection are turned off.</source>
             <extracomment>under the switch Restricted mode</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Deine Nachrichten werden nur für Geräte verschlüsselt, die ihre Besitzer verifiziert haben, und Nachrichten von anderen Geräten werden nicht angezeigt. Dieses Telefon muss zum Senden verifiziert sein. Einstellungen, die den Schutz schwächen, sind ausgeschaltet.</translation>
         </message>
         <message id="rustrx-la-restricted-mode-unavailable">
             <source>Needs every account&apos;s data on this phone encrypted with Sailfish Secrets.</source>
             <extracomment>under the switch Restricted mode, greyed out: the phone keeps an account&apos;s data unencrypted (no Sailfish Secrets)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Nur wenn die Daten jedes Kontos auf diesem Telefon mit Sailfish Secrets verschlüsselt sind.</translation>
         </message>
         <message id="rustrx-la-utd-identity-changed">
             <source>From someone whose verified identity changed. Not shown in restricted mode.</source>
             <extracomment>placeholder line in a chat: a message restricted mode does not show, its sender&apos;s verified identity changed</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Von jemandem, dessen verifizierte Identität sich geändert hat. Im eingeschränkten Modus nicht angezeigt.</translation>
         </message>
         <message id="rustrx-la-utd-unknown-device">
             <source>From a device that cannot be checked. Not shown in restricted mode.</source>
             <extracomment>placeholder line in a chat: a message restricted mode does not show, its sending device cannot be checked (deleted, or not known yet)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Von einem Gerät, das sich nicht prüfen lässt. Im eingeschränkten Modus nicht angezeigt.</translation>
         </message>
         <message id="rustrx-la-utd-unsigned-device">
             <source>From a device its owner has not verified. Not shown in restricted mode.</source>
             <extracomment>placeholder line in a chat: a message restricted mode does not show, sent from a device its owner did not verify</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Von einem Gerät, das sein Besitzer nicht verifiziert hat. Im eingeschränkten Modus nicht angezeigt.</translation>
         </message>
         <message id="rustrx-no-send-held">
             <source>Not sent: review the changed identity in the banner above first.</source>
             <extracomment>restricted mode: a message not sent while someone&apos;s changed identity waits for review (the banner above the field)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Nicht gesendet: Prüfe zuerst die geänderte Identität im Banner oben.</translation>
         </message>
         <message id="rustrx-la-integrity-unchecked">
             <source>Integrity not checked: this file came without its checksum.</source>
             <extracomment>a message&apos;s details: its encrypted file came without the checksum that proves it unchanged</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Integrität nicht geprüft: Diese Datei kam ohne ihre Prüfsumme.</translation>
         </message>
         <message id="rustrx-la-unreadable">
             <source>A message Rustrx can&apos;t read</source>
             <extracomment>placeholder line in a chat for a message whose form Rustrx cannot read (another client shows it)</extracomment>
-            <translation type="unfinished"></translation>
+            <translation>Eine Nachricht, die Rustrx nicht lesen kann</translation>
         </message>
     </context>
 </TS>
