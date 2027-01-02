@@ -7,8 +7,9 @@ for every version, with the download.
 
 ## 0.9.7 (2026-12-30)
 
-**Restricted mode.** A switch in Settings > Privacy, off by default, for
-the stricter encryption of MSC4153: your messages are encrypted only for
+**Restricted mode.** A switch in Settings > Privacy for the stricter
+encryption of MSC4153, on for new installs (if you already use Rustrx,
+it stays off until you switch it on): your messages are encrypted only for
 devices their owners verified, and messages from other devices are not
 shown (a line says why). This phone must be verified to send; a message
 that waits for that says so, with Verify this phone in its menu. Send
@@ -18,8 +19,8 @@ messages to their room until you review it. The settings that weaken the
 protection are off while it is on and say so: saving received media,
 the debug log, link previews in encrypted rooms and keeping metadata in
 pictures; a plain http server is refused also on the home network. Only
-with every account's data encrypted by Sailfish Secrets. Off again,
-everything is as before.
+with every account's data encrypted by Sailfish Secrets; on a phone
+without it, it stays off. Off again, everything is as before.
 
 **Pictures and files from bridges that left out their checksum.** Some
 bridges (Beeper's) send encrypted files without the checksum that proves

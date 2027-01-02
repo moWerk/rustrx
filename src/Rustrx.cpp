@@ -535,6 +535,15 @@ Rustrx::Rustrx(const QString &dataDir, QObject *parent)
     // the store's key from sailfish-secrets, if it works here; without it the
     // store stays unencrypted (community ports without sailfish-secrets)
     handStoreKeyOn();
+    // restricted mode needs the encrypted store: on a phone without a
+    // working Sailfish Secrets it never starts on (the new installs'
+    // default would otherwise run it with the store unencrypted)
+    if (restrictedMode() && !m_haveKey) {
+        qWarning() << "restricted mode: no store key on this phone, switched off";
+        if (PrivateStore *store = PrivateStore::instance())
+            store->setValue(QStringLiteral("restrictedMode"), false);
+        DebugLog::setEnabled(debugLog());
+    }
     // restricted mode before any core starts: the first client is built
     // with it (the app, the stand-in and a push wake alike)
     rustrx_set_restricted(restrictedMode() ? 1 : 0);

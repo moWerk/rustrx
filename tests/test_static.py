@@ -2883,6 +2883,29 @@ def test_restricted_mode_is_handed_in_before_any_core_starts():
     assert "room_key_strategy(restricted)" in build and "decryption_settings(restricted)" in build
 
 
+def test_restricted_default_reaches_new_installs_only_and_never_locks_out():
+    """The author's decision (2027-01-02, the forum poll tied; his vote):
+    restricted mode is on for new installs. An install that already has a
+    login when the first value is written keeps it off (main.cpp), so no
+    existing user is switched over; a phone without a working Sailfish
+    Secrets never starts restricted (the default is turned off at start,
+    the debug log follows at once); and the switch stays usable while the
+    mode is on, so it can always be turned off. Planted-bugs: the default
+    for existing logins; the fallback missing or after the first core; the
+    switch disabled while on."""
+    assert "static const bool kRestrictedModeDefault = true;" in read("src/Keys.h")
+    m = code(ROOT / "src/main.cpp")
+    assert "Handover::sessionOnDisk(dataDir) ? false : Keys::kRestrictedModeDefault" in m
+    assert 'privateSettings.setOnce(QStringLiteral("restrictedMode"), restricted);' in m
+    r = code(ROOT / "src/Rustrx.cpp")
+    fb = r.index("if (restrictedMode() && !m_haveKey) {")
+    assert r.index("handStoreKeyOn();") < fb < r.index("rustrx_set_restricted(restrictedMode() ? 1 : 0);")
+    block = r[fb:r.index("rustrx_set_restricted(restrictedMode() ? 1 : 0);")]
+    assert 'store->setValue(QStringLiteral("restrictedMode"), false);' in block and "DebugLog::setEnabled(debugLog());" in block
+    q = code(ROOT / "qml/pages/settings/PrivacyTab.qml")
+    assert "enabled: rustrx.restrictedAvailable || rustrx.restrictedMode" in q
+
+
 def test_restricted_mode_lives_in_rustrx_s_own_file():
     """Another app can write dconf, so the switch is a PrivateSettings key,
     its default the one constant in Keys.h, and its first value is written

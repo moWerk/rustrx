@@ -35,7 +35,7 @@ static const bool kDebugLogDefault = true;
 // MSC4153) for a new install: the one place to change it. An install with
 // a login on the phone when its first value is written keeps it off
 // (main.cpp); a later change of this reaches new installs only
-static const bool kRestrictedModeDefault = false;
+static const bool kRestrictedModeDefault = true;
 // a room's count rose before its newest message came: the notification
 // waits this long at most for the message it is about (RoomLists::announce)
 static const int kNotifyLatestWaitMs = 2000;

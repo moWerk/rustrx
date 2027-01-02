@@ -43,7 +43,8 @@ connecting fibres, because Rust.
 
 ## What's new in 0.9.7
 
-- **Restricted mode**, a switch in Settings > Privacy, off by default: your
+- **Restricted mode**, a switch in Settings > Privacy, on for new installs
+  (existing installs keep it off until you switch it on): your
   messages are encrypted only for devices their owners verified (MSC4153),
   messages from other devices are not shown, and the settings that weaken
   the protection are off while it is on.
