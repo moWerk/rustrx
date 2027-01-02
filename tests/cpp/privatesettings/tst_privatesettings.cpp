@@ -105,9 +105,11 @@ private slots:
         // Planted-bug: autoSave's default true
         QCOMPARE(s.autoSave(), false);
         QCOMPARE(s.autoSaveSince(), qlonglong(0));
-        // 0.9.7: restricted mode off unless the default (Keys.h) changes.
-        // Planted-bug: restrictedMode's default true
-        QCOMPARE(s.restrictedMode(), false);
+        // 0.9.7: restricted mode on for a new install (the author's
+        // decision, 2027-01-02); an install with a login keeps it off
+        // through setOnce in main.cpp (setOnceWritesTheFirstValueOnly).
+        // Planted-bug: restrictedMode's default false
+        QCOMPARE(s.restrictedMode(), true);
     }
 
     // restricted mode's first value (main.cpp): written once, kept after;
