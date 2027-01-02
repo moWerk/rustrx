@@ -35,6 +35,12 @@ an hour and longer instead of trying again every minute all night.
 find a setting whatever the phone's language: "hide join" finds Hide
 joins, leaves and changes on a German phone too.
 
+**Quieter logs.** The Matrix library warns about every message it cannot
+decrypt yet, again at each sync: thousands of lines in a few minutes on
+one phone, each a write to the system log and the debug log. Now the first
+three of each kind a minute are logged in full, and one line says how
+many more there were. Thanks to Lowxorx for measuring it.
+
 ## 0.9.6.3 (2026-12-29)
 
 **No more missing messages on the classic sync.** On an account that uses

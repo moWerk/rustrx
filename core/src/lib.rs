@@ -18,6 +18,7 @@
 
 mod consts;
 mod core;
+mod lognoise;
 mod protocol;
 mod redact;
 mod serialize;
@@ -26,7 +27,7 @@ mod testutil;
 
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 pub type EventCallback = extern "C" fn(ctx: *mut c_void, json: *const c_char);
 
@@ -232,6 +233,23 @@ fn is_other_devices_keys(line: &str) -> bool {
 // ids); rtc.rs logs the steps worth keeping itself, without ids
 pub(crate) const DEFAULT_LOG: &str = "warn,rustrx=info,matrix_sdk_crypto::backups=error";
 
+/// The process's log: the filter's rules, the noise limit and the fmt
+/// layer writing through `writer` (rustrx_start's LogWriter, a buffer in
+/// the tests).
+pub(crate) fn log_subscriber<W>(rules: &str, limit: lognoise::NoiseLimit, writer: W) -> impl tracing::Subscriber + Send + Sync
+where
+    W: for<'a> tracing_subscriber::fmt::MakeWriter<'a> + Send + Sync + 'static,
+{
+    use tracing_subscriber::layer::SubscriberExt;
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(rules))
+        .with_ansi(false)
+        .without_time()
+        .with_writer(writer)
+        .finish()
+        .with(limit)
+}
+
 /// Account data that is not there yet is answered with a 404, which the SDK
 /// logs as an ERROR before it hands back "none": the custom emoji packs ask
 /// for theirs (packs.rs), and none is the usual answer. Only the reads in
@@ -314,13 +332,13 @@ pub extern "C" fn rustrx_start(data_dir: *const c_char, cb: EventCallback, ctx: 
     // RUSTRX_PERF=1 (set by the app for its perf-log flag too): the perf: lines
     let perf = if std::env::var("RUSTRX_PERF").as_deref() == Ok("1") { ",rustrx::perf=debug" } else { "" };
     let rules = std::env::var("RUSTRX_LOG").unwrap_or_else(|_| DEFAULT_LOG.into());
-    let filter = tracing_subscriber::EnvFilter::new(format!("{rules}{perf}"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(false)
-        .without_time()
-        .with_writer(|| LogWriter::default())
-        .try_init();
+    // the SDK's undecryptable-event warnings, a few a minute and a count (lognoise.rs)
+    let sink: lognoise::Sink = Arc::new(|line: &str| {
+        let _ = std::io::Write::write_all(&mut LogWriter::default(), format!("{line}\n").as_bytes());
+    });
+    let limit = lognoise::NoiseLimit::new(sink, Arc::new(std::time::Instant::now), true);
+    // try_init, as fmt's did: also the log crate's lines (tracing-log)
+    let _ = tracing_subscriber::util::SubscriberInitExt::try_init(log_subscriber(&format!("{rules}{perf}"), limit, || LogWriter::default()));
     // the first account's start makes the runtime, the others share it
     let Some(rt) = shared_runtime() else { return -3 };
     // a panicking task would otherwise vanish: into the debug log, and to

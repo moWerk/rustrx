@@ -53,6 +53,8 @@ connecting fibres, because Rust.
 - **Gentler on servers that limit requests:** the search index rests for
   hours after a "too many requests".
 - **The settings search understands English** on a phone in any language.
+- **Quieter logs:** the Matrix library's warnings about messages it can't
+  decrypt yet are summed up once a minute.
 
 Every detail, and all earlier releases: [CHANGELOG.md](CHANGELOG.md).
 
@@ -674,7 +676,8 @@ Paludan, poetaster, projectmoon, raketti, Sharks, sopvkore, Tealk and Tine. Some
 - **Lowxorx**'s questions led to the security review guide, and Lowxorx's
   pull request #5, the first outside code contribution, brought more slash
   commands, "Read by" without the sender and the typing indicator above
-  the message field.
+  the message field. Lowxorx's measurements on a Sailfish port made the
+  log quieter about messages that cannot be decrypted.
 - **Paludan**'s pull request #6 brought native MatrixRTC calls, so Rustrx
   calls and answers Element X users, and #7 made calls follow USB-C,
   wired and Bluetooth headsets. His train-call find also halved the delay
